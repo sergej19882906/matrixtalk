@@ -49,6 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.ChatRoom
 import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.model.UiEvent
+import com.matrix.messenger.data.repository.StoredAccount
 import com.matrix.messenger.platform.rememberFilePicker
 import com.matrix.messenger.ui.components.MatrixAvatar
 import com.matrix.messenger.ui.components.TimeFormat
@@ -109,6 +111,10 @@ fun HomeScreen(
     onOpenSpace: (String) -> Unit,
     /** Room currently open in the two-pane right pane, highlighted in the list. */
     selectedRoomId: String? = null,
+    /** Sign in to one more account (Element X «Add account»); the current one stays. */
+    onAddAccount: () -> Unit = {},
+    /** Another account became the active one: every screen of the previous one must go. */
+    onAccountSwitched: () -> Unit = {},
     viewModel: HomeViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -150,12 +156,17 @@ fun HomeScreen(
             when (event) {
                 is UiEvent.NavigateToChat -> onRoomClick(event.roomId)
                 is UiEvent.NavigateToLogin -> onLogout()
-                is UiEvent.OpenSpaces -> onOpenSpaces()
+                is UiEvent.AccountSwitched -> onAccountSwitched()
                 is UiEvent.OpenSpaces -> onOpenSpaces()
                 is UiEvent.ShowSnackbar -> snackbarHostState.showSnackbar(event.message)
                 else -> {}
             }
         }
+    }
+
+    // Other accounts are ordered by the registry; the active one is shown first.
+    val otherAccounts = remember(uiState.accounts, uiState.activeAccountId) {
+        uiState.accounts.filter { it.id != uiState.activeAccountId }
     }
 
     Scaffold(
@@ -168,19 +179,92 @@ fun HomeScreen(
                     }
                     // Element X: one avatar button in the corner opening the account menu
                     Box {
-                        IconButton(onClick = { avatarMenuExpanded = true }) {
-                            MatrixAvatar(
-                                name = uiState.currentUser?.displayName
-                                    ?: uiState.currentUser?.userId,
-                                avatarUrl = uiState.currentUser?.avatarUrl,
-                                size = 32.dp,
-                                shape = CircleShape
-                            )
+                        if (uiState.isSwitchingAccount) {
+                            CircularProgressIndicator(Modifier.size(24.dp))
+                        } else {
+                            IconButton(onClick = { avatarMenuExpanded = true }, enabled = !uiState.isSwitchingAccount) {
+                                MatrixAvatar(
+                                    name = uiState.currentUser?.displayName
+                                        ?: uiState.currentUser?.userId,
+                                    avatarUrl = uiState.currentUser?.avatarUrl,
+                                    size = 32.dp,
+                                    shape = CircleShape
+                                )
+                            }
                         }
                         DropdownMenu(
                             expanded = avatarMenuExpanded,
                             onDismissRequest = { avatarMenuExpanded = false }
                         ) {
+                            // The active account with its own row; tapping it edits the profile.
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = uiState.currentUser?.displayName
+                                                ?: uiState.currentUser?.userId.orEmpty(),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = uiState.currentUser?.userId.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
+                                leadingIcon = {
+                                    MatrixAvatar(
+                                        name = uiState.currentUser?.displayName
+                                            ?: uiState.currentUser?.userId,
+                                        avatarUrl = uiState.currentUser?.avatarUrl,
+                                        size = 36.dp,
+                                        shape = CircleShape
+                                    )
+                                },
+                                onClick = {
+                                    avatarMenuExpanded = false
+                                    profileDialogVisible = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Настройки") },
+                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                onClick = {
+                                    avatarMenuExpanded = false
+                                    onSettings()
+                                }
+                            )
+                            // --- other accounts: tap to switch, Element X account switcher style ---
+                            if (otherAccounts.isNotEmpty()) {
+                                HorizontalDivider()
+                                otherAccounts.forEach { account ->
+                                    AccountMenuItem(
+                                        account = account,
+                                        onClick = {
+                                            avatarMenuExpanded = false
+                                            // A signed-out account can only be signed in again (it is replaced then).
+                                            if (account.needsAuth) onAddAccount() else viewModel.switchAccount(account.id)
+                                        },
+                                        onRemove = {
+                                            avatarMenuExpanded = false
+                                            viewModel.askToRemoveAccount(account)
+                                        }
+                                    )
+                                }
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Добавить аккаунт") },
+                                leadingIcon = { Icon(Icons.Default.AccountCircle, contentDescription = null) },
+                                onClick = {
+                                    avatarMenuExpanded = false
+                                    onAddAccount()
+                                }
+                            )
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("Создать чат") },
                                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -221,6 +305,7 @@ fun HomeScreen(
                                     onSettings()
                                 }
                             )
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("Выйти") },
                                 leadingIcon = { Icon(Icons.Default.Logout, contentDescription = null) },
@@ -445,6 +530,27 @@ fun HomeScreen(
             }
         )
     }
+    // Deleting an account also deletes its room keys: the dialog names the consequence.
+    uiState.accountToRemove?.let { account ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelRemoveAccount,
+            title = { Text("Удалить аккаунт?") },
+            text = {
+                Text(
+                    "Локальные данные аккаунта ${account.userId} — история, ключи шифрования и " +
+                        "настройки — будут удалены с этого устройства."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmRemoveAccount) {
+                    Text("Удалить", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelRemoveAccount) { Text("Отмена") }
+            }
+        )
+    }
     if (showCreateChatDialog) {
         AlertDialog(
             onDismissRequest = { showCreateChatDialog = false },
@@ -507,6 +613,60 @@ fun HomeScreen(
             }
         )
     }
+}
+
+/** One inactive account in the account menu: avatar with unread badge, name, and its state. */
+@Composable
+private fun AccountMenuItem(account: StoredAccount, onClick: () -> Unit, onRemove: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(
+                    text = account.displayName ?: account.userId,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (account.needsAuth) "Сессия истекла — войдите заново" else account.userId,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        leadingIcon = {
+            Box {
+                MatrixAvatar(
+                    name = account.displayName,
+                    avatarUrl = account.avatarUrl,
+                    size = 36.dp,
+                    shape = CircleShape
+                )
+                if (!account.needsAuth && account.unreadRooms > 0) {
+                    UnreadBadge(
+                        count = account.unreadRooms,
+                        muted = false,
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    )
+                }
+            }
+        },
+        // A signed-out account has no usable session: the only way to drop it is here.
+        trailingIcon = if (account.needsAuth) {
+            {
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Удалить аккаунт",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else null,
+        onClick = onClick
+    )
 }
 
 @Composable

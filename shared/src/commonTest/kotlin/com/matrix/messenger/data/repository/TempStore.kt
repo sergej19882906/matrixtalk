@@ -26,4 +26,35 @@ class TempStore(private val dispatcher: CoroutineDispatcher) {
         legacyReader = { legacy },
         ioDispatcher = dispatcher
     )
+
+    /** Same in-memory file semantics for the other account stores. */
+    fun openRegistry(): AccountRegistryStore = AccountRegistryStore(
+        path = { "test-only/accounts.json" },
+        reader = {
+            check(!failReads) { "injected read failure" }
+            committed?.copyOf()
+        },
+        atomicWriter = { _, bytes ->
+            check(!failWrites) { "injected atomic replacement failure" }
+            onWrite?.invoke()
+            committed = bytes.copyOf()
+            writes++
+        },
+        ioDispatcher = dispatcher
+    )
+
+    fun openAccountPrefs(): AccountPreferencesStore = AccountPreferencesStore(
+        path = { "test-only/account/settings.json" },
+        reader = {
+            check(!failReads) { "injected read failure" }
+            committed?.copyOf()
+        },
+        atomicWriter = { _, bytes ->
+            check(!failWrites) { "injected atomic replacement failure" }
+            onWrite?.invoke()
+            committed = bytes.copyOf()
+            writes++
+        },
+        ioDispatcher = dispatcher
+    )
 }

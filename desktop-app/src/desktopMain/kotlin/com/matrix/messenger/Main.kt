@@ -38,12 +38,14 @@ fun main() {
     application {
     val matrixRepository: MatrixRepository = koinInject()
     var isReady by remember { mutableStateOf(false) }
-    var startDestination by remember { mutableStateOf(Screen.Login.route) }
+    var startDestination by remember { mutableStateOf(Screen.Login.createRoute()) }
 
     LaunchedEffect(Unit) {
         try {
             matrixRepository.initialize()
-            if (matrixRepository.currentUser.first() != null) {
+            // Signed in = an account with a usable session, even when its client
+            // could not be restored yet (offline): the next start retries.
+            if (matrixRepository.accounts.value?.activeAccount != null) {
                 startDestination = Screen.Home.route
             }
         } catch (t: Throwable) {

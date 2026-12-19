@@ -84,6 +84,11 @@ open class SessionPreferencesStore(
         val proxyPassword: String? = null
     ) {
         fun pinState() = StoredPinState(pinHash, pinFailedAttempts, pinRetryAtEpochMillis)
+
+        fun session(): SessionStore.Session? =
+            if (homeServer != null && userId != null && deviceId != null && accessToken != null) {
+                SessionStore.Session(homeServer, userId, deviceId, accessToken)
+            } else null
     }
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -122,22 +127,25 @@ open class SessionPreferencesStore(
         }
     }
 
-    suspend fun save(session: SessionStore.Session) = mutex.withLock {
-        save(load().copy(homeServer = session.homeServer, userId = session.userId,
-            deviceId = session.deviceId, accessToken = session.accessToken))
-    }
+    /**
+     * Session written by versions before multi-account, null after the migration: credentials
+     * live in [AccountRegistry]. The pre-v1.14.4 DataStore is consulted only when this file
+     * does not exist.
+     */
+    suspend fun readLegacySession(): SessionStore.Session? = mutex.withLock { load().session() }
 
-    suspend fun read(): SessionStore.Session? = mutex.withLock {
-        load().let { p ->
-            if (p.homeServer != null && p.userId != null && p.deviceId != null && p.accessToken != null) {
-                SessionStore.Session(p.homeServer, p.userId, p.deviceId, p.accessToken)
-            } else null
-        }
-    }
+    // Notification preferences of the single-account era; AccountsMigration copies them
+    // into the per-account AccountPreferencesStore.
+    suspend fun readLegacyMutedRooms(): List<String> = mutex.withLock { load().mutedRooms.orEmpty() }
+    suspend fun readLegacyRoomNotificationLevels(): Map<String, String> =
+        mutex.withLock { load().roomNotificationLevels.orEmpty() }
+    suspend fun readLegacyDefaultNotificationLevel(): String? =
+        mutex.withLock { load().defaultNotificationLevel }
 
-    /** Drops credentials while keeping preferences and app-lock configuration. */
-    suspend fun clearSession() = mutex.withLock {
-        save(load().copy(accessToken = null, deviceId = null, userId = null))
+    /** Drops what moved into the account registry; preferences and app-lock configuration stay. */
+    suspend fun clearLegacyAccountData() = mutex.withLock {
+        save(load().copy(homeServer = null, deviceId = null, userId = null, accessToken = null,
+            mutedRooms = null, roomNotificationLevels = null, defaultNotificationLevel = null))
     }
 
     suspend fun clear() = mutex.withLock { save(StoredPrefs()) }
@@ -156,13 +164,6 @@ open class SessionPreferencesStore(
     suspend fun saveAudioInputDevice(device: String) = mutex.withLock {
         save(load().copy(audioInputDevice = device))
     }
-    suspend fun readMutedRooms(): List<String> = mutex.withLock { load().mutedRooms.orEmpty() }
-    suspend fun saveMutedRooms(rooms: List<String>) = mutex.withLock { save(load().copy(mutedRooms = rooms)) }
-    suspend fun readRoomNotificationLevels(): Map<String, String> =
-        mutex.withLock { load().roomNotificationLevels.orEmpty() }
-    suspend fun saveRoomNotificationLevels(levels: Map<String, String>) = mutex.withLock {
-        save(load().copy(roomNotificationLevels = levels))
-    }
     suspend fun readPinHash(): String? = mutex.withLock { load().pinHash }
     suspend fun readPinState(): StoredPinState = mutex.withLock { load().pinState() }
     suspend fun savePinHash(hash: String?) = mutex.withLock {
@@ -172,10 +173,6 @@ open class SessionPreferencesStore(
         require(state.failedAttempts >= 0 && state.retryAtEpochMillis >= 0)
         save(load().copy(pinHash = state.credential, pinFailedAttempts = state.failedAttempts,
             pinRetryAtEpochMillis = state.retryAtEpochMillis))
-    }
-    suspend fun readDefaultNotificationLevel(): String? = mutex.withLock { load().defaultNotificationLevel }
-    suspend fun saveDefaultNotificationLevel(level: String?) = mutex.withLock {
-        save(load().copy(defaultNotificationLevel = level))
     }
     suspend fun readProxySettings(): ProxySettings? = mutex.withLock {
         val prefs = load()

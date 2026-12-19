@@ -1,7 +1,10 @@
 package com.matrix.messenger
 
-import com.matrix.messenger.data.repository.SessionStore
+import com.matrix.messenger.data.repository.AccountRegistry
+import com.matrix.messenger.data.repository.AccountRegistryStore
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.data.repository.SessionStore
+import com.matrix.messenger.data.repository.StoredAccount
 import com.matrix.messenger.di.sharedModule
 import kotlinx.coroutines.runBlocking
 import org.koin.core.context.startKoin
@@ -13,13 +16,21 @@ import org.koin.java.KoinJavaComponent.getKoin
  * installer environment where DataStore's sun.misc.Unsafe dependency was missing.
  */
 fun main(): Unit = runBlocking {
-    // 1. Prefs store must work (write path) on runtimes WITHOUT sun.misc.Unsafe
-    SessionStore.clear()
-    SessionStore.save(SessionStore.Session("https://smoke.test", "@smoke:test", "DEV", "TOK"))
-    val stored = SessionStore.read()
-    check(stored?.accessToken == "TOK") { "SessionStore roundtrip failed: $stored" }
+    // Isolated profile: the test must neither touch nor migrate the real desktop data,
+    // and the login attempt below would otherwise sign a staging account into it.
+    val sandbox = java.nio.file.Files.createTempDirectory("matrixtalk-smoke").toFile()
+    System.setProperty("user.home", sandbox.absolutePath)
+
+    // 1. Account registry and preferences must work (write path) on runtimes WITHOUT sun.misc.Unsafe
+    val account = StoredAccount(
+        id = AccountRegistryStore.newAccountId(), userId = "@smoke:test", deviceId = "DEV",
+        homeServer = "https://smoke.test", accessToken = "TOK",
+    )
+    AccountRegistry.upsert(account, makeActive = true)
+    check(AccountRegistry.read().activeAccount?.accessToken == "TOK") { "AccountRegistry roundtrip failed" }
     SessionStore.saveThemeMode("dark")
     check(SessionStore.readThemeMode() == "dark") { "Theme mode roundtrip failed" }
+    AccountRegistry.remove(account.id)
     SessionStore.clear()
     println("STORE: OK (no Unsafe required)")
 
@@ -35,11 +46,18 @@ fun main(): Unit = runBlocking {
                 .build()
         )
     }
-    if (imageResult.getOrNull() is coil3.request.SuccessResult) {
-        println("COIL: OK (network image loaded)")
-    } else {
-        println("COIL FAIL: ${imageResult.exceptionOrNull()?.stackTraceToString()}")
-        kotlin.system.exitProcess(1)
+    val image = imageResult.getOrNull()
+    // A failure that comes from the network proves the fetcher was reached. A lost
+    // ServiceLoader registration never gets that far: no fetcher is found for the data.
+    val imageError = (image as? coil3.request.ErrorResult)?.throwable ?: imageResult.exceptionOrNull()
+    when {
+        image is coil3.request.SuccessResult -> println("COIL: OK (network image loaded)")
+        imageError is java.io.IOException || imageError?.javaClass?.simpleName == "HttpException" ->
+            println("COIL: SKIPPED (image host unreachable: $imageError)")
+        else -> {
+            println("COIL FAIL: ${imageError?.stackTraceToString()}")
+            kotlin.system.exitProcess(1)
+        }
     }
 
     startKoin { modules(sharedModule) }

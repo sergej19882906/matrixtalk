@@ -40,6 +40,9 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
+    /** Element X «Add account»: a second session is added; the running one is kept. */
+    addAccount: Boolean = false,
+    onCancel: () -> Unit = {},
     viewModel: LoginViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -60,6 +63,11 @@ fun LoginScreen(
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
+        if (addAccount) {
+            TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.TopStart)) {
+                Text("‹ Назад")
+            }
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -92,7 +100,11 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Войдите в свой аккаунт",
+                text = if (addAccount) {
+                    "Войдите в другой аккаунт — текущий останется в списке"
+                } else {
+                    "Войдите в свой аккаунт"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -215,7 +227,7 @@ fun LoginScreen(
                     )
                 } else {
                     Text(
-                        text = "Войти",
+                        text = if (addAccount) "Добавить аккаунт" else "Войти",
                         style = MaterialTheme.typography.titleMedium
                     )
                 }

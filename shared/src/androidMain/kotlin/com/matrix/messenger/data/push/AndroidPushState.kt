@@ -20,11 +20,24 @@ data class AndroidPushState(
     val reason: String? = null,
     val endpoint: String? = null,
     val activeEndpoint: String? = null,
+    /** Users whose homeserver holds a pusher for [activeEndpoint]: one pusher per account. */
+    val registeredUserIds: List<String> = emptyList(),
+    /** Pre-multi-account fields; only read to migrate a stored single-owner state. */
     val ownerUserId: String? = null,
+    /** Endpoints whose pusher must be deleted on every signed-in account. */
     val removals: List<String> = emptyList(),
     val deferredRemovals: Map<String, List<String>> = emptyMap(),
     val delivered: List<String> = emptyList(),
-)
+) {
+    /**
+     * A single-owner state written by an older version: its owner had the active endpoint
+     * registered. Deferred removals of long-gone accounts cannot be sent any more.
+     */
+    fun withAccounts(): AndroidPushState =
+        if (registeredUserIds.isEmpty() && ownerUserId != null && activeEndpoint != null) {
+            copy(registeredUserIds = listOf(ownerUserId), deferredRemovals = emptyMap())
+        } else copy(deferredRemovals = emptyMap())
+}
 
 /** One process-wide DataStore and lock; endpoint secrets are never diagnostic text. */
 object AndroidPushStateStore {
@@ -33,7 +46,7 @@ object AndroidPushStateStore {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun decode(value: String?): AndroidPushState = value?.let {
-        runCatching { json.decodeFromString<AndroidPushState>(it) }.getOrNull()
+        runCatching { json.decodeFromString<AndroidPushState>(it).withAccounts() }.getOrNull()
     } ?: AndroidPushState()
 
     suspend fun read(context: Context): AndroidPushState = decode(context.pushDataStore.data.first()[key])

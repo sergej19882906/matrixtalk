@@ -8,6 +8,7 @@ import com.matrix.messenger.data.model.ConnectionState
 import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.model.UiState
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.data.repository.StoredAccount
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -42,7 +43,14 @@ data class HomeUiState(
     /** Room ids belonging to the selected space (loaded on selection). */
     val selectedSpaceRoomIds: Set<String> = emptySet(),
     /** Direct-chat roomId -> peer is online (polled). */
-    val peerOnline: Map<String, Boolean> = emptyMap()
+    val peerOnline: Map<String, Boolean> = emptyMap(),
+    /** Every known account for the switcher (the active one included). */
+    val accounts: List<StoredAccount> = emptyList(),
+    val activeAccountId: String? = null,
+    /** True while another account's client replaces the running one. */
+    val isSwitchingAccount: Boolean = false,
+    /** Signed-out account the user asked to forget; awaits confirmation. */
+    val accountToRemove: StoredAccount? = null
 )
 
 class HomeViewModel(
@@ -85,6 +93,62 @@ class HomeViewModel(
         viewModelScope.launch {
             matrixRepository.getSpacesFlow().flowOn(Dispatchers.Default).collect { spaces ->
                 _uiState.value = _uiState.value.copy(spaces = spaces)
+            }
+        }
+        viewModelScope.launch {
+            matrixRepository.accounts.collect { snapshot ->
+                _uiState.value = _uiState.value.copy(
+                    accounts = snapshot?.accounts.orEmpty(),
+                    activeAccountId = snapshot?.activeAccountId,
+                    // An account removed elsewhere must not linger in the confirmation dialog.
+                    accountToRemove = _uiState.value.accountToRemove?.takeIf { pending ->
+                        snapshot?.account(pending.id) != null
+                    }
+                )
+            }
+        }
+        viewModelScope.launch {
+            matrixRepository.accountNotices.collect { _events.send(UiEvent.ShowSnackbar(it)) }
+        }
+    }
+
+    /** Replaces the running client by the one of [accountId]; screens are rebuilt on [UiEvent.AccountSwitched]. */
+    fun switchAccount(accountId: String) {
+        if (_uiState.value.isSwitchingAccount || accountId == _uiState.value.activeAccountId) return
+        _uiState.value = _uiState.value.copy(isSwitchingAccount = true)
+        viewModelScope.launch {
+            try {
+                matrixRepository.switchAccount(accountId)
+                _events.send(UiEvent.AccountSwitched)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _events.send(UiEvent.ShowSnackbar("Не удалось переключить аккаунт: ${e.message ?: "ошибка"}"))
+            } finally {
+                _uiState.value = _uiState.value.copy(isSwitchingAccount = false)
+            }
+        }
+    }
+
+    fun askToRemoveAccount(account: StoredAccount) {
+        _uiState.value = _uiState.value.copy(accountToRemove = account)
+    }
+
+    fun cancelRemoveAccount() {
+        _uiState.value = _uiState.value.copy(accountToRemove = null)
+    }
+
+    /** Forgets a signed-out account and deletes its local data (its session cannot be ended server-side). */
+    fun confirmRemoveAccount() {
+        val account = _uiState.value.accountToRemove ?: return
+        _uiState.value = _uiState.value.copy(accountToRemove = null)
+        viewModelScope.launch {
+            try {
+                matrixRepository.removeAccount(account.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _events.send(UiEvent.ShowSnackbar("Не удалось удалить аккаунт: ${e.message ?: "ошибка"}"))
             }
         }
     }

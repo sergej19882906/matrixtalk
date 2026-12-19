@@ -51,6 +51,7 @@ import androidx.navigation.navArgument
 import com.matrix.messenger.data.model.CallState
 import com.matrix.messenger.ui.settings.PinLockScreen
 import com.matrix.messenger.data.repository.CallRepository
+import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.ui.bridges.BridgesScreen
 import com.matrix.messenger.ui.call.CallScreen
 import com.matrix.messenger.ui.chat.ChatScreen
@@ -62,10 +63,28 @@ import org.koin.compose.koinInject
 fun AppNavigation(
     navController: NavHostController,
     startDestination: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Room a notification asked to open; opened as soon as the home screen exists (after the PIN gate). */
+    pendingRoomId: String? = null,
+    onPendingRoomConsumed: () -> Unit = {},
 ) {
     val callRepository: CallRepository = koinInject()
     val callState by callRepository.callState.collectAsState()
+    val matrixRepository: MatrixRepository = koinInject()
+    val accounts by matrixRepository.accounts.collectAsState()
+
+    // After a sign-out another account takes over; only the last one leads to the login screen.
+    val openAfterSignOut: () -> Unit = {
+        val next = accounts?.activeAccount
+        navController.navigate(if (next != null) Screen.Home.route else Screen.Login.createRoute()) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
+    // Nothing of the previous account's screen stack may survive a switch.
+    val rebuildAfterSwitch: () -> Unit = {
+        navController.navigate(Screen.Home.route) { popUpTo(0) { inclusive = true } }
+    }
+    val addAccount: () -> Unit = { navController.navigate(Screen.Login.createRoute(addAccount = true)) }
 
     val appLock = AppLockManager
     val lockState by appLock.state.collectAsState()
@@ -107,18 +126,24 @@ fun AppNavigation(
         startDestination = startDestination,
         modifier = modifier
     ) {
-        composable(Screen.Login.route) {
+        composable(
+            route = Screen.Login.route,
+            arguments = listOf(navArgument("add") { type = NavType.BoolType; defaultValue = false })
+        ) { backStackEntry ->
             LoginScreen(
-                onLoginSuccess = {
-                    navController.navigate(Screen.Home.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
-                    }
-                }
+                addAccount = backStackEntry.arguments?.getBoolean("add") == true,
+                onCancel = { navController.popBackStack() },
+                onLoginSuccess = rebuildAfterSwitch
             )
         }
 
         composable(Screen.Home.route) {
-            TwoPaneHome(navController)
+            TwoPaneHome(
+                navController,
+                onLogout = openAfterSignOut,
+                pendingRoomId = pendingRoomId,
+                onPendingRoomConsumed = onPendingRoomConsumed
+            )
         }
 
         composable(Screen.Bridges.route) {
@@ -227,13 +252,11 @@ fun AppNavigation(
             )
         ) { backStackEntry ->
             val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
-            var session by remember(roomId) {
-                mutableStateOf<com.matrix.messenger.data.repository.SessionStore.Session?>(null)
-            }
+            var homeServer by remember(roomId) { mutableStateOf<String?>(null) }
             var sessionLoaded by remember(roomId) { mutableStateOf(false) }
             var sessionError by remember(roomId) { mutableStateOf<String?>(null) }
             LaunchedEffect(roomId) {
-                try { session = com.matrix.messenger.data.repository.SessionStore.read() }
+                try { homeServer = matrixRepository.activeHomeServer() }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { sessionError = "Не удалось загрузить данные сессии" }
                 finally { sessionLoaded = true }
@@ -242,7 +265,7 @@ fun AppNavigation(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 return@composable
             }
-            if (session == null) {
+            if (homeServer == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column {
                         Text(sessionError ?: "Для звонка необходимо войти в аккаунт")
@@ -251,10 +274,7 @@ fun AppNavigation(
                 }
                 return@composable
             }
-            val url = com.matrix.messenger.ui.call.elementCallUrl(
-                roomId,
-                session?.homeServer ?: ""
-            )
+            val url = com.matrix.messenger.ui.call.elementCallUrl(roomId, homeServer.orEmpty())
             com.matrix.messenger.ui.call.ElementCallScreen(
                 url = url,
                 onBack = { navController.popBackStack() }
@@ -271,11 +291,7 @@ fun AppNavigation(
             com.matrix.messenger.ui.settings.SettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onOpenDevices = { navController.navigate(Screen.Devices.route) },
-                onLogout = {
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                }
+                onLogout = openAfterSignOut
             )
         }
 
@@ -322,6 +338,16 @@ fun AppNavigation(
             )
         }
     }
+
+    // A notification tapped while another screen is open (the home screen handles its own
+    // case above) pushes the chat; the PIN gate and the nav graph are ready by now.
+    LaunchedEffect(pendingRoomId, lockState.initialized, lockState.locked) {
+        val roomId = pendingRoomId ?: return@LaunchedEffect
+        if (!lockState.initialized || lockState.locked) return@LaunchedEffect
+        if (navController.currentDestination?.route == Screen.Home.route) return@LaunchedEffect
+        onPendingRoomConsumed()
+        navController.navigate(Screen.Chat.createRoute(roomId))
+    }
 }
 
 /**
@@ -331,11 +357,25 @@ fun AppNavigation(
  * ChatScreen switches rooms itself via setRoomId.
  */
 @Composable
-private fun TwoPaneHome(navController: NavHostController) {
+private fun TwoPaneHome(
+    navController: NavHostController,
+    onLogout: () -> Unit,
+    pendingRoomId: String? = null,
+    onPendingRoomConsumed: () -> Unit = {},
+) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val wide = maxWidth >= TwoPaneMinWidth
         var selectedRoomId by androidx.compose.runtime.saveable.rememberSaveable {
             mutableStateOf<String?>(null)
+        }
+
+        // A notification tap is kept until this screen exists: the PIN gate and the
+        // account switch may have delayed it. Wide layout selects the right pane,
+        // narrow layout pushes the chat.
+        LaunchedEffect(pendingRoomId, wide) {
+            val roomId = pendingRoomId ?: return@LaunchedEffect
+            onPendingRoomConsumed()
+            if (wide) selectedRoomId = roomId else navController.navigate(Screen.Chat.createRoute(roomId))
         }
 
         if (!wide) {
@@ -343,10 +383,10 @@ private fun TwoPaneHome(navController: NavHostController) {
                 onRoomClick = { roomId ->
                     navController.navigate(Screen.Chat.createRoute(roomId))
                 },
-                onLogout = {
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(Screen.Home.route) { inclusive = true }
-                    }
+                onLogout = onLogout,
+                onAddAccount = { navController.navigate(Screen.Login.createRoute(addAccount = true)) },
+                onAccountSwitched = {
+                    navController.navigate(Screen.Home.route) { popUpTo(0) { inclusive = true } }
                 },
                 onOpenSpaces = { navController.navigate(Screen.Spaces.route) },
                 onBridges = { navController.navigate(Screen.Bridges.route) },
@@ -374,10 +414,10 @@ private fun TwoPaneHome(navController: NavHostController) {
             Box(modifier = Modifier.width(listWidth)) {
                 HomeScreen(
                     onRoomClick = { roomId -> selectedRoomId = roomId },
-                    onLogout = {
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(Screen.Home.route) { inclusive = true }
-                        }
+                    onLogout = onLogout,
+                    onAddAccount = { navController.navigate(Screen.Login.createRoute(addAccount = true)) },
+                    onAccountSwitched = {
+                        navController.navigate(Screen.Home.route) { popUpTo(0) { inclusive = true } }
                     },
                     onOpenSpaces = { navController.navigate(Screen.Spaces.route) },
                     onBridges = { navController.navigate(Screen.Bridges.route) },

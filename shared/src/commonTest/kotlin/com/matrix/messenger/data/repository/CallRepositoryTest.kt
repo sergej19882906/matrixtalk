@@ -78,6 +78,14 @@ class CallRepositoryTest {
         override suspend fun login(homeServer: String, username: String, password: String) = LoginResult.Error("test")
         override suspend fun loginWithToken(homeServer: String, userId: String, accessToken: String) = LoginResult.Error("test")
         override suspend fun logout() = Unit
+        override val accounts: StateFlow<AccountsSnapshot?> = MutableStateFlow(null)
+        override suspend fun switchAccount(accountId: String) = Unit
+        override suspend fun removeAccount(accountId: String) = Unit
+        override suspend fun activeHomeServer(): String? = null
+        override val accountNotices: Flow<String> = MutableSharedFlow()
+        override suspend fun syncAccountsForNotifications(roomId: String?, eventId: String?): Result<List<com.matrix.messenger.data.push.AccountNotifications>> = Result.success(emptyList())
+        override suspend fun setHttpPusherForAccount(accountId: String, pushKey: String, gatewayUrl: String, appId: String, deviceDisplayName: String): Result<Unit> = Result.success(Unit)
+        override suspend fun removeHttpPusherForAccount(accountId: String, pushKey: String, appId: String): Result<Unit> = Result.success(Unit)
         override fun getRoomsFlow(): Flow<List<ChatRoom>> = MutableStateFlow(emptyList())
         override fun getInvitesFlow(): Flow<List<ChatRoom>> = MutableStateFlow(emptyList())
         override fun getMessagesFlow(roomId: String): Flow<List<Message>> = MutableStateFlow(emptyList())
@@ -116,6 +124,7 @@ class CallRepositoryTest {
         override suspend fun sendPollEnd(roomId: String, pollEventId: String) = Unit
         override suspend fun getRoomShareLink(roomId: String): String? = null
         override suspend fun setDefaultNotificationLevel(level: RoomNotificationLevel) = Unit
+        override suspend fun getDefaultNotificationLevel(): RoomNotificationLevel = RoomNotificationLevel.ALL_MESSAGES
         override suspend fun sendVoiceMessage(roomId: String, filePath: String, durationMs: Long?, waveform: List<Int>, referenceEventId: String?) = Unit
         override suspend fun startVoiceBroadcast(roomId: String, chunkMs: Long) = Unit
         override suspend fun stopVoiceBroadcast(roomId: String) = Unit

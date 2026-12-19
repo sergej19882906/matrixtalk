@@ -39,7 +39,18 @@ expect fun attachmentsDir(): String
 
 expect fun sessionStorePath(): String
 
-expect fun createTrixnityRepositoriesModule(): org.koin.core.module.Module
+/**
+ * Opens the Trixnity store of [directory] on disk, or throws when that store cannot be
+ * opened (damaged, locked, not a file). Never falls back to an in-memory store: callers
+ * that must not mistake "unreadable" for "empty" depend on the failure.
+ */
+expect fun openTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module
+
+/**
+ * Trixnity store bound to [directory] (one directory per account); falls back to an
+ * in-memory store when it cannot be opened, so the app stays usable without persistence.
+ */
+expect fun createTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module
 
 /** Logs an error with optional stack trace (logcat on Android, file + stderr on Desktop). */
 expect fun logError(tag: String, message: String, throwable: Throwable? = null)

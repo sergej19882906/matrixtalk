@@ -10,13 +10,15 @@ import com.matrix.messenger.data.push.NTFY_DISTRIBUTOR
 import com.matrix.messenger.data.push.PushRegistrationSnapshot
 import com.matrix.messenger.data.push.PushRegistrationStatus
 import com.matrix.messenger.data.push.ntfyGateway
+import com.matrix.messenger.data.repository.AccountsDisk
 import com.matrix.messenger.data.repository.MatrixRepository
-import com.matrix.messenger.data.repository.SessionStore
+import com.matrix.messenger.data.repository.StoredAccount
 import com.matrix.messenger.service.REGISTER_PUSHER_WORK
 import com.matrix.messenger.service.cancelMessageNotifications
 import com.matrix.messenger.service.enqueueMessageNotifications
 import com.matrix.messenger.service.enqueuePusherRegistration
 import com.matrix.messenger.service.notificationsAllowed
+import com.matrix.messenger.service.removePusherEndpoint
 import androidx.work.WorkManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -36,27 +38,30 @@ fun validPushInstance(context: Context, instance: String): Boolean =
 
 actual fun observePushRegistration(): Flow<PushRegistrationSnapshot> = AndroidPushStateStore.observe(requireNotNull(appContext))
 
+/**
+ * Accounts push may act for. Workers and the Application can run before the UI, so the
+ * one-time migration is ensured here first: an unmigrated registry would read as "no accounts".
+ */
+private suspend fun signedInAccounts(): List<StoredAccount> = try {
+    AccountsDisk.ensureMigrated().signedIn
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    emptyList()
+}
+
 actual suspend fun reconcilePushRegistration() {
     val context = appContext ?: return
-    val session = SessionStore.read()
-    if (session == null || !notificationsAllowed(context)) {
+    val users = signedInAccounts().map { it.userId }
+    if (users.isEmpty() || !notificationsAllowed(context)) {
         stopPushNotifications()
         return
     }
     enqueueMessageNotifications(context)
     AndroidPushStateStore.mutex.withLock {
         var state = AndroidPushStateStore.read(context)
-        if (state.ownerUserId != session.userId) {
-            // Retain failed old-account removals, but never send them using the new account.
-            val deferred = state.deferredRemovals.toMutableMap()
-            state.ownerUserId?.let { owner ->
-                val keys = (deferred[owner].orEmpty() + state.removals + listOfNotNull(state.activeEndpoint, state.endpoint)).distinct()
-                if (keys.isNotEmpty()) deferred[owner] = keys
-            }
-            val removals = deferred.remove(session.userId).orEmpty()
-            state = AndroidPushState(generation = state.generation + 1, ownerUserId = session.userId,
-                removals = removals, deferredRemovals = deferred)
-        }
+        // Accounts that cannot sync any more have no pusher on this endpoint to keep.
+        state = state.copy(registeredUserIds = state.registeredUserIds.filter { it in users })
         // Migrate the previous unconfirmed pusher key for deletion, never to ACTIVE.
         val legacyPrefs = context.getSharedPreferences("unified_push", Context.MODE_PRIVATE)
         legacyPrefs.getString("endpoint", null)?.let { legacyEndpoint ->
@@ -82,6 +87,7 @@ actual suspend fun reconcilePushRegistration() {
         state = state.copy(generation = state.generation + 1,
             status = PushRegistrationStatus.PENDING, reason = null)
         AndroidPushStateStore.save(context, state)
+        // The worker then registers the pusher on every account that lacks it.
         if (state.endpoint != null || state.removals.isNotEmpty()) enqueuePusherRegistration(context, state.generation)
         try {
             UnifiedPush.registerApp(context, instance = MATRIX_PUSH_INSTANCE)
@@ -113,16 +119,18 @@ actual suspend fun stopPushNotifications() {
     UnifiedPush.unregisterApp(context, instance = MATRIX_PUSH_INSTANCE)
     AndroidPushStateStore.mutex.withLock {
         var state = AndroidPushStateStore.read(context)
-        val session = SessionStore.read()
-        if (session?.userId != state.ownerUserId || state.removals.isEmpty()) return@withLock
+        if (state.removals.isEmpty()) return@withLock
+        val accounts = signedInAccounts()
+        if (accounts.isEmpty()) {
+            // Pushers of removed accounts were removed when they were signed out.
+            AndroidPushStateStore.save(context, state.copy(removals = emptyList(), activeEndpoint = null))
+            return@withLock
+        }
         try {
             val repository = GlobalContext.get().get<MatrixRepository>()
-            val removed = withTimeoutOrNull(5000) {
+            val removed = withTimeoutOrNull(5_000L * accounts.size * state.removals.size) {
                 for (endpoint in state.removals) {
-                    repository.removeHttpPusher(endpoint, MATRIX_PUSH_APP_ID).getOrThrow()
-                    state = state.copy(removals = state.removals - endpoint,
-                        activeEndpoint = state.activeEndpoint?.takeUnless { it == endpoint })
-                    AndroidPushStateStore.save(context, state)
+                    state = removePusherEndpoint(context, repository, state, accounts, endpoint)
                 }
                 true
             } ?: false
@@ -137,3 +145,33 @@ actual suspend fun stopPushNotifications() {
         }
     }
 }
+
+actual suspend fun forgetPushAccount(account: StoredAccount) {
+    val context = appContext ?: return
+    AndroidPushStateStore.mutex.withLock {
+        var state = AndroidPushStateStore.read(context)
+        state = state.copy(
+            registeredUserIds = state.registeredUserIds - account.userId,
+            ownerUserId = state.ownerUserId?.takeUnless { it == account.userId }
+        )
+        if (!account.needsAuth && account.accessToken.isNotBlank()) {
+            // Remove its pusher while the token is still valid; sign-out follows right away.
+            val endpoints = (listOfNotNull(state.activeEndpoint, state.endpoint) + state.removals).distinct()
+            val repository = GlobalContext.get().get<MatrixRepository>()
+            val removed = withTimeoutOrNull(10_000L) {
+                endpoints.forEach {
+                    repository.removeHttpPusherForAccount(account.id, it, MATRIX_PUSH_APP_ID).getOrThrow()
+                }
+                true
+            } ?: false
+            if (!removed) {
+                // Left in removals: a later worker retries it on the accounts that remain.
+                state = state.copy(removals = (state.removals + endpoints).distinct())
+            }
+        }
+        AndroidPushStateStore.save(context, state)
+    }
+}
+
+/** Accounts push may act for; workers call it with no other push lock held. */
+suspend fun pushAccounts(): List<StoredAccount> = signedInAccounts()

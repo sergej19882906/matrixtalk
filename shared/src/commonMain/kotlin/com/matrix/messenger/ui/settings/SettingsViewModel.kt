@@ -113,9 +113,7 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             attempt("Не удалось загрузить настройки уведомлений") {
-                val level = com.matrix.messenger.data.model.RoomNotificationLevel.fromStored(
-                    SessionStore.readDefaultNotificationLevel()
-                )
+                val level = matrixRepository.getDefaultNotificationLevel()
                 _uiState.update { it.copy(defaultNotificationLevel = level) }
             }
         }

@@ -1,7 +1,10 @@
 package com.matrix.messenger.ui.navigation
 
 sealed class Screen(val route: String) {
-    object Login : Screen("login")
+    /** [addAccount] = Element X «Add account»: the signed-in accounts are kept. */
+    object Login : Screen("login?add={add}") {
+        fun createRoute(addAccount: Boolean = false): String = "login?add=$addAccount"
+    }
     object Home : Screen("home")
     object Bridges : Screen("bridges")
     object Chat : Screen("chat/{roomId}") {

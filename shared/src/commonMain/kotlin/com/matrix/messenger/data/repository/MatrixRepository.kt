@@ -90,7 +90,44 @@ interface MatrixRepository {
         accessToken: String
     ): LoginResult
 
+    /** Signs the active account out of its homeserver and deletes its local data; another account, if any, becomes active. */
     suspend fun logout()
+
+    // --- Multi-account ---
+    // Exactly one account has a running client ("active"); every operation above and
+    // below acts on it. Other accounts exist as persisted sessions with their own store.
+
+    /** All accounts and the active one; null until the registry was read (app start, migration). */
+    val accounts: StateFlow<AccountsSnapshot?>
+
+    /** Makes another signed-in account the active one. Its client replaces the running one. */
+    suspend fun switchAccount(accountId: String)
+
+    /**
+     * Removes an account that is not active together with its local data. A signed-in
+     * account is first logged out on its homeserver; a signed-out one only locally.
+     */
+    suspend fun removeAccount(accountId: String)
+
+    /** Homeserver base URL of the active account, null when no account is active. */
+    suspend fun activeHomeServer(): String?
+
+    /** One-shot notices about accounts for the UI (e.g. a session expired while another account took over). */
+    val accountNotices: Flow<String>
+
+    /**
+     * Background pass over every signed-in account: a one-shot sync, then its pending
+     * notifications (the active account through the running client, the rest through a
+     * temporary one). A targeted lookup fails while no account has the event yet.
+     */
+    suspend fun syncAccountsForNotifications(roomId: String?, eventId: String?): Result<List<com.matrix.messenger.data.push.AccountNotifications>>
+
+    /**
+     * Registers the pusher on the homeserver of the account with plain authenticated
+     * requests, so no running client is needed (inactive accounts included).
+     */
+    suspend fun setHttpPusherForAccount(accountId: String, pushKey: String, gatewayUrl: String, appId: String, deviceDisplayName: String): Result<Unit>
+    suspend fun removeHttpPusherForAccount(accountId: String, pushKey: String, appId: String): Result<Unit>
 
     fun getRoomsFlow(): Flow<List<ChatRoom>>
 
@@ -160,6 +197,9 @@ interface MatrixRepository {
     suspend fun setRoomNotificationLevel(roomId: String, level: RoomNotificationLevel)
     /** Default level applied to newly joined rooms (settings). */
     suspend fun setDefaultNotificationLevel(level: RoomNotificationLevel)
+
+    /** Stored default level of the active account; all messages when never configured. */
+    suspend fun getDefaultNotificationLevel(): RoomNotificationLevel
 
     /** Account-wide notification mode (server push rules). */
     suspend fun getAccountNotificationMode(): AccountNotificationMode

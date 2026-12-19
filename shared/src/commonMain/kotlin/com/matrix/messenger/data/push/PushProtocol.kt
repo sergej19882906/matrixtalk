@@ -21,6 +21,12 @@ data class BackgroundNotification(
     val isHighlight: Boolean,
 )
 
+/** Notifications collected for one account during a background sync pass. */
+data class AccountNotifications(
+    val account: com.matrix.messenger.data.repository.StoredAccount,
+    val notifications: List<BackgroundNotification>,
+)
+
 data class PushTarget(val roomId: String, val eventId: String)
 
 @Serializable

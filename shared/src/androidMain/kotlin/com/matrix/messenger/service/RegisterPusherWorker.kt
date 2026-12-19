@@ -9,43 +9,67 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.matrix.messenger.data.push.AndroidPushState
 import com.matrix.messenger.data.push.AndroidPushStateStore
 import com.matrix.messenger.data.push.MATRIX_PUSH_APP_ID
 import com.matrix.messenger.data.push.PushRegistrationStatus
 import com.matrix.messenger.data.push.ntfyGateway
 import com.matrix.messenger.data.repository.MatrixRepository
-import com.matrix.messenger.data.repository.SessionStore
+import com.matrix.messenger.data.repository.StoredAccount
 import com.matrix.messenger.platform.configuredNtfyBaseUrl
+import com.matrix.messenger.platform.pushAccounts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
 import org.koin.core.context.GlobalContext
 
 const val REGISTER_PUSHER_WORK = "register_pusher"
 
-/** Uses the Koin repository's sole Matrix client; stale generations cannot re-enable push. */
+/**
+ * Deletes the pusher of [endpoint] on every account that may hold it, then forgets the
+ * endpoint. One failure keeps it queued: the next run repeats the whole set (a missing
+ * pusher is a no-op on the server).
+ */
+internal suspend fun removePusherEndpoint(
+    context: Context,
+    repository: MatrixRepository,
+    state: AndroidPushState,
+    accounts: List<StoredAccount>,
+    endpoint: String,
+): AndroidPushState {
+    accounts.forEach {
+        repository.removeHttpPusherForAccount(it.id, endpoint, MATRIX_PUSH_APP_ID).getOrThrow()
+    }
+    val updated = state.copy(
+        removals = state.removals - endpoint,
+        activeEndpoint = state.activeEndpoint?.takeUnless { it == endpoint },
+    )
+    AndroidPushStateStore.save(context, updated)
+    return updated
+}
+
+/**
+ * One pusher per signed-in account, all on the same UnifiedPush endpoint. Requests go
+ * straight to each homeserver with the account's token, so no running client is needed
+ * and stale generations can never re-enable push.
+ */
 class RegisterPusherWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = AndroidPushStateStore.mutex.withLock {
         var state = AndroidPushStateStore.read(applicationContext)
         if (state.generation != inputData.getLong(KEY_GENERATION, -1)) return@withLock Result.success()
-        val session = SessionStore.read() ?: return@withLock Result.success()
-        if (state.ownerUserId != session.userId) return@withLock Result.success()
+        val accounts = pushAccounts()
+        val repository = GlobalContext.get().get<MatrixRepository>()
         try {
-            val repository = GlobalContext.get().get<MatrixRepository>()
             for (endpoint in state.removals) {
-                repository.removeHttpPusher(endpoint, MATRIX_PUSH_APP_ID).getOrThrow()
-                state = state.copy(removals = state.removals - endpoint,
-                    activeEndpoint = state.activeEndpoint?.takeUnless { it == endpoint })
-                AndroidPushStateStore.save(applicationContext, state)
+                state = removePusherEndpoint(applicationContext, repository, state, accounts, endpoint)
             }
             val endpoint = state.endpoint
             val gateway = endpoint?.let { ntfyGateway(it, configuredNtfyBaseUrl(applicationContext)) }
             val allowed = notificationsAllowed(applicationContext)
-            if (!allowed || gateway == null) {
+            if (!allowed || gateway == null || accounts.isEmpty()) {
                 state.activeEndpoint?.let { active ->
                     state = state.copy(removals = (state.removals + active).distinct())
                     AndroidPushStateStore.save(applicationContext, state)
-                    repository.removeHttpPusher(active, MATRIX_PUSH_APP_ID).getOrThrow()
-                    state = state.copy(activeEndpoint = null, removals = state.removals - active)
+                    state = removePusherEndpoint(applicationContext, repository, state, accounts, active)
                 }
                 AndroidPushStateStore.save(applicationContext, state.copy(
                     status = if (!allowed) PushRegistrationStatus.DISABLED
@@ -53,7 +77,14 @@ class RegisterPusherWorker(context: Context, params: WorkerParameters) : Corouti
                         PushRegistrationStatus.UNAVAILABLE else state.status))
                 return@withLock Result.success()
             }
-            repository.setHttpPusher(endpoint, gateway, MATRIX_PUSH_APP_ID, DEVICE_DISPLAY_NAME).getOrThrow()
+            for (account in accounts) {
+                if (account.userId in state.registeredUserIds) continue
+                repository.setHttpPusherForAccount(
+                    account.id, endpoint, gateway, MATRIX_PUSH_APP_ID, DEVICE_DISPLAY_NAME
+                ).getOrThrow()
+                state = state.copy(registeredUserIds = (state.registeredUserIds + account.userId).distinct())
+                AndroidPushStateStore.save(applicationContext, state)
+            }
             AndroidPushStateStore.save(applicationContext, state.copy(
                 activeEndpoint = endpoint, status = PushRegistrationStatus.ACTIVE, reason = null))
             Result.success()

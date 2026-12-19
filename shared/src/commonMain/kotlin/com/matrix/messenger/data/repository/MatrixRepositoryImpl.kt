@@ -25,33 +25,46 @@ import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.model.ReplyInfo
 import com.matrix.messenger.data.model.SearchResultItem
 import com.matrix.messenger.data.model.VerificationUiState
+import com.matrix.messenger.data.push.AccountNotifications
+import com.matrix.messenger.data.push.BackgroundNotification
+import com.matrix.messenger.data.push.httpPusherRequest
 import com.matrix.messenger.media.MediaBytesProvider
+import com.matrix.messenger.platform.forgetPushAccount
+import com.matrix.messenger.platform.reconcilePushRegistration
 import com.matrix.messenger.platform.attachmentsDir
 import com.matrix.messenger.platform.createTrixnityRepositoriesModule
 import com.matrix.messenger.platform.logError
 import com.matrix.messenger.platform.readFileBytes
 import com.matrix.messenger.platform.writeFileBytes
+import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import net.folivo.trixnity.core.model.events.m.MarkedUnreadEventContent
 import net.folivo.trixnity.core.model.events.m.Presence
 import net.folivo.trixnity.core.model.events.EventType
@@ -155,6 +168,7 @@ import net.folivo.trixnity.core.model.events.m.space.ChildEventContent
 import net.folivo.trixnity.clientserverapi.client.getAccountData
 import net.folivo.trixnity.clientserverapi.model.authentication.ThirdPartyIdentifier
 import net.folivo.trixnity.clientserverapi.model.authentication.ThirdPartyIdentifier.Medium
+import net.folivo.trixnity.clientserverapi.model.push.SetPushers
 import net.folivo.trixnity.clientserverapi.model.rooms.GetEvents
 import com.matrix.messenger.data.emote.EmoteRoomsEventContent
 import com.matrix.messenger.data.emote.RoomEmotesEventContent
@@ -226,6 +240,20 @@ class MatrixRepositoryImpl : MatrixRepository {
             field = value
             _clientState.value = value
         }
+
+    // ---- multi-account: exactly one account (the active one) has a running client.
+    /** False until the one-time migration of the single-account layout has succeeded. */
+    private var accountsReady = false
+    private var activeAccount: StoredAccount? = null
+    private var accountPrefsField: AccountPreferencesStore? = null
+    /** Rooms of the running broadcast / live location share, to end them before a switch. */
+    private var broadcastRoomId: String? = null
+    private var liveLocationRoomId: String? = null
+
+    override val accounts: StateFlow<AccountsSnapshot?> = AccountRegistry.snapshot
+
+    private val _accountNotices = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    override val accountNotices: Flow<String> = _accountNotices
 
     private var baseUrl: String = ""
     private val userNameCache = mutableMapOf<String, String>()
@@ -446,75 +474,97 @@ class MatrixRepositoryImpl : MatrixRepository {
     }
 
     override suspend fun initialize() = lifecycleMutex.withLock {
-        if (client == null) initializeLocked()
+        if (!accountsReady) initializeAccountsLocked()
     }
 
-    private suspend fun initializeLocked() {
-        if (client != null) return
-        // With the persistent store a session survives restarts: restore the client
-        // from the local database (fast incremental sync) without any network call.
+    /** Migrates the pre-multi-account layout (idempotent) and restores the active account. */
+    private suspend fun initializeAccountsLocked() {
+        val snapshot = try {
+            AccountsDisk.ensureMigrated()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            // Nothing usable was read. Stay signed out and retry on the next start rather
+            // than letting a login orphan the data that could not be moved.
+            logError("MatrixRepository", "Account migration failed", t)
+            _connectionState.value = ConnectionState.Disconnected(ACCOUNT_DATA_UNREADABLE)
+            return
+        }
+        accountsReady = true
+        activateLocked(snapshot)
+    }
+
+    /**
+     * HTTP client and modules of a client acting for an account. The [scope] is what allows
+     * the client to be stopped and its store released later; it comes from
+     * [withClientScope], which also stops it when the client is never built.
+     */
+    private suspend fun clientConfiguration(
+        scope: ClientScope,
+        onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
+    ): net.folivo.trixnity.client.MatrixClientConfiguration.() -> Unit {
+        val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
+        return {
+            httpClientFactory = createProxyHttpClientFactory(proxy, onTokenInvalidated)
+            modulesFactory = {
+                createDefaultTrixnityModules() + listOf(
+                    com.matrix.messenger.data.bridge.customEventContentSerializerMappingsModule,
+                    scope.koinModule,
+                )
+            }
+        }
+    }
+
+    /** Restores the client of the active account from its own store; offline when the store is usable. */
+    private suspend fun activateLocked(snapshot: AccountsSnapshot) {
+        val account = snapshot.activeAccount
+        if (account == null) {
+            _connectionState.value = ConnectionState.Disconnected("No active session")
+            return
+        }
+        val storeDirectory = AccountStorage.realmDirectory(account.id)
         try {
-            val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
-            val restored = MatrixClient.fromStore(
-                repositoriesModule = createTrixnityRepositoriesModule(),
-                mediaStore = InMemoryMediaStore(),
-                configuration = {
-                    httpClientFactory = createProxyHttpClientFactory(proxy)
-                    modulesFactory = {
-                        createDefaultTrixnityModules() + listOf(
-                            com.matrix.messenger.data.bridge.customEventContentSerializerMappingsModule
-                        )
-                    }
-                },
-            ).getOrThrow()
+            val restored = withClientScope { scope ->
+                MatrixClient.fromStore(
+                    repositoriesModule = createTrixnityRepositoriesModule(storeDirectory),
+                    mediaStore = InMemoryMediaStore(),
+                    configuration = clientConfiguration(scope),
+                ).getOrThrow()
+            }
             if (restored != null) {
-                attachClient(restored, restored.baseUrl.toString().trimEnd('/'))
+                attachClient(restored, account)
                 return
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (t: Throwable) {
             // corrupted store or missing native library: fall through to token-based restore
             logError("MatrixRepository", "fromStore restore failed, falling back to token", t)
         }
         // No persisted store yet: fall back to the persisted session token.
-        _mutedRooms.value = runCatching {
-            val levels = SessionStore.readRoomNotificationLevels()
-            if (levels.isEmpty()) {
-                SessionStore.readMutedRooms().toSet()
-            } else {
-                levels.filterValues { it == RoomNotificationLevel.MUTE.name }.keys
-            }
-        }.getOrDefault(emptySet())
-        val session = SessionStore.read()
-        if (session == null) {
-            _connectionState.value = ConnectionState.Disconnected("No active session")
-            return
-        }
         try {
             _connectionState.value = ConnectionState.Connecting
-            val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
-            val restored = MatrixClient.loginWith(
-                baseUrl = Url(session.homeServer),
-                repositoriesModuleFactory = { createTrixnityRepositoriesModule() },
-                mediaStoreFactory = { InMemoryMediaStore() },
-                getLoginInfo = {
-                    Result.success(
-                        MatrixClient.LoginInfo(
-                            userId = UserId(session.userId),
-                            deviceId = session.deviceId,
-                            accessToken = session.accessToken
-                        )
-                    )
-                },
-                configuration = {
-                    httpClientFactory = createProxyHttpClientFactory(proxy)
-                    modulesFactory = {
-                        createDefaultTrixnityModules() + listOf(
-                            com.matrix.messenger.data.bridge.customEventContentSerializerMappingsModule
-                        )
-                    }
-                },
-            ).getOrThrow()
-            attachClient(restored, session.homeServer)
+            val restored = withClientScope { scope ->
+                MatrixClient.loginWith(
+                    baseUrl = Url(account.homeServer),
+                    repositoriesModuleFactory = { createTrixnityRepositoriesModule(storeDirectory) },
+                    mediaStoreFactory = { InMemoryMediaStore() },
+                    getLoginInfo = { api ->
+                        api.accessToken.value = account.accessToken
+                        api.authentication.whoAmI().map { whoAmI ->
+                            MatrixClient.LoginInfo(
+                                userId = whoAmI.userId,
+                                deviceId = whoAmI.deviceId ?: account.deviceId,
+                                accessToken = account.accessToken
+                            )
+                        }
+                    },
+                    configuration = clientConfiguration(scope),
+                ).getOrThrow()
+            } ?: error("Restore returned no client")
+            attachClient(restored, account)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             logError("MatrixRepository", "Session restore failed", e)
             // Keep the session: next app start will retry (e.g. when back online).
@@ -524,149 +574,282 @@ class MatrixRepositoryImpl : MatrixRepository {
         }
     }
 
-    override suspend fun login(homeServer: String, username: String, password: String): LoginResult = lifecycleMutex.withLock {
-        loginLocked(homeServer, username, password)
-    }
+    override suspend fun login(homeServer: String, username: String, password: String): LoginResult =
+        lifecycleMutex.withLock {
+            val url = normalizeHomeServer(homeServer)
+            signInLocked(url, "Ошибка входа", "Password login") { accountId ->
+                withClientScope { scope ->
+                    MatrixClient.loginWithPassword(
+                        baseUrl = Url(url),
+                        identifier = IdentifierType.User(username),
+                        password = password,
+                        initialDeviceDisplayName = "MatrixTalk · ${com.matrix.messenger.platform.platformLabel()}",
+                        repositoriesModuleFactory = {
+                            createTrixnityRepositoriesModule(AccountStorage.realmDirectory(accountId))
+                        },
+                        mediaStoreFactory = { InMemoryMediaStore() },
+                        configuration = clientConfiguration(scope),
+                    ).getOrThrow()
+                } ?: error("Sign-in returned no client")
+            }
+        }
 
-    private suspend fun loginLocked(homeServer: String, username: String, password: String): LoginResult {
-        val url = normalizeHomeServer(homeServer)
-        return try {
-            _connectionState.value = ConnectionState.Connecting
-            val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
-            val result = MatrixClient.loginWithPassword(
-                baseUrl = Url(url),
-                identifier = IdentifierType.User(username),
-                password = password,
-                initialDeviceDisplayName = "MatrixTalk · ${com.matrix.messenger.platform.platformLabel()}",
-                repositoriesModuleFactory = { createTrixnityRepositoriesModule() },
-                mediaStoreFactory = { InMemoryMediaStore() },
-                configuration = {
-                    httpClientFactory = createProxyHttpClientFactory(proxy)
-                    modulesFactory = {
-                        createDefaultTrixnityModules() + listOf(
-                            com.matrix.messenger.data.bridge.customEventContentSerializerMappingsModule
-                        )
-                    }
-                },
-            )
-            result.fold(
-                onSuccess = { c ->
-                    attachClient(c, url)
-                    persistSession(c, url)
-                    LoginResult.Success(c.userId.full)
-                },
-                onFailure = { e ->
-                    logError("MatrixRepository", "Password login failed", e)
-                    _connectionState.value = ConnectionState.Disconnected(e.message ?: "Login failed")
-                    LoginResult.Error(e.message ?: "Ошибка входа")
-                }
-            )
-        } catch (e: CancellationException) {
-            throw e
+    override suspend fun loginWithToken(homeServer: String, userId: String, accessToken: String): LoginResult =
+        lifecycleMutex.withLock {
+            val url = normalizeHomeServer(homeServer)
+            signInLocked(url, "Ошибка входа по токену", "Token login") { accountId ->
+                withClientScope { scope ->
+                    MatrixClient.loginWith(
+                        baseUrl = Url(url),
+                        repositoriesModuleFactory = {
+                            createTrixnityRepositoriesModule(AccountStorage.realmDirectory(accountId))
+                        },
+                        mediaStoreFactory = { InMemoryMediaStore() },
+                        getLoginInfo = { api ->
+                            api.accessToken.value = accessToken
+                            api.authentication.whoAmI().map { whoAmI ->
+                                MatrixClient.LoginInfo(
+                                    userId = whoAmI.userId,
+                                    deviceId = whoAmI.deviceId ?: "unknown",
+                                    accessToken = accessToken
+                                )
+                            }
+                        },
+                        configuration = clientConfiguration(scope),
+                    ).getOrThrow()
+                } ?: error("Sign-in returned no client")
+            }
+        }
+
+    /**
+     * A sign-in always starts in a fresh account directory, so the stores of known
+     * accounts are never reused for another session. The running client is replaced
+     * only once the new one exists.
+     */
+    private suspend fun signInLocked(
+        url: String,
+        errorText: String,
+        logTag: String,
+        createClient: suspend (accountId: String) -> MatrixClient,
+    ): LoginResult {
+        if (!accountsReady) {
+            initializeAccountsLocked()
+            if (!accountsReady) {
+                return LoginResult.Error(ACCOUNT_DATA_UNREADABLE)
+            }
+        }
+        val accountId = AccountRegistryStore.newAccountId()
+        if (client == null) _connectionState.value = ConnectionState.Connecting
+        val signedIn = try {
+            createClient(accountId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            logError("MatrixRepository", "Password login crashed", e)
-            _connectionState.value = ConnectionState.Disconnected(e.message ?: "Login failed")
-            LoginResult.Error(e.message ?: "Ошибка входа")
+            logError("MatrixRepository", "$logTag failed", e)
+            deleteAccountData(accountId)
+            publishConnectionState(e.message ?: "Login failed")
+            return LoginResult.Error(e.message ?: errorText)
+        }
+        return try {
+            adoptSignedInClient(signedIn, accountId, url)
+            LoginResult.Success(signedIn.userId.full)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            logError("MatrixRepository", "Signed-in client could not be adopted", e)
+            releaseClient(signedIn)
+            deleteAccountData(accountId)
+            publishConnectionState(e.message ?: "Login failed")
+            LoginResult.Error(e.message ?: errorText)
         }
     }
 
-    override suspend fun loginWithToken(homeServer: String, userId: String, accessToken: String): LoginResult = lifecycleMutex.withLock {
-        loginWithTokenLocked(homeServer, userId, accessToken)
+    /** Connection state of the running client, or "disconnected: [fallback]" when there is none. */
+    private fun publishConnectionState(fallback: String = "Not connected") {
+        _connectionState.value = client?.let { connectionStateOf(it.syncState.value) }
+            ?: ConnectionState.Disconnected(fallback)
     }
 
-    private suspend fun loginWithTokenLocked(homeServer: String, userId: String, accessToken: String): LoginResult {
-        val url = normalizeHomeServer(homeServer)
-        return try {
-            _connectionState.value = ConnectionState.Connecting
-            val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
-            val result = MatrixClient.loginWith(
-                baseUrl = Url(url),
-                repositoriesModuleFactory = { createTrixnityRepositoriesModule() },
-                mediaStoreFactory = { InMemoryMediaStore() },
-                getLoginInfo = { api ->
-                    api.accessToken.value = accessToken
-                    api.authentication.whoAmI().map { whoAmI ->
-                        MatrixClient.LoginInfo(
-                            userId = whoAmI.userId,
-                            deviceId = whoAmI.deviceId ?: "unknown",
-                            accessToken = accessToken
-                        )
-                    }
-                },
-                configuration = {
-                    httpClientFactory = createProxyHttpClientFactory(proxy)
-                    modulesFactory = {
-                        createDefaultTrixnityModules() + listOf(
-                            com.matrix.messenger.data.bridge.customEventContentSerializerMappingsModule
-                        )
-                    }
-                },
-            )
-            result.fold(
-                onSuccess = { c ->
-                    attachClient(c, url)
-                    persistSession(c, url)
-                    LoginResult.Success(c.userId.full)
-                },
-                onFailure = { e ->
-                    logError("MatrixRepository", "Token login failed", e)
-                    _connectionState.value = ConnectionState.Disconnected(e.message ?: "Login failed")
-                    LoginResult.Error(e.message ?: "Ошибка входа по токену")
-                }
-            )
-        } catch (e: CancellationException) {
-            throw e
+    private fun connectionStateOf(state: SyncState): ConnectionState = when (state) {
+        SyncState.INITIAL_SYNC, SyncState.STARTED -> ConnectionState.Connecting
+        SyncState.RUNNING -> ConnectionState.Connected
+        SyncState.ERROR -> ConnectionState.Disconnected("Ошибка синхронизации")
+        SyncState.TIMEOUT -> ConnectionState.Connected
+        SyncState.STOPPED -> ConnectionState.Disconnected("Синхронизация остановлена")
+    }
+
+    /** The signed-in client becomes the active account; a stale session of the same user is replaced. */
+    private suspend fun adoptSignedInClient(c: MatrixClient, accountId: String, url: String) {
+        val account = StoredAccount(
+            id = accountId,
+            userId = c.userId.full,
+            deviceId = c.deviceId,
+            homeServer = url,
+            accessToken = c.api.accessToken.value.orEmpty(),
+            displayName = c.displayName.value,
+            avatarUrl = c.avatarUrl.value,
+        )
+        val previous = activeAccount
+        val upsert = AccountRegistry.upsert(account, makeActive = true)
+        try {
+            detachClient()
+            // Only now may the replaced account's store be deleted: its Realm is closed.
+            upsert.replaced?.let { deleteAccountData(it.id) }
+            attachClient(c, account)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            logError("MatrixRepository", "Token login crashed", e)
-            _connectionState.value = ConnectionState.Disconnected(e.message ?: "Login failed")
-            LoginResult.Error(e.message ?: "Ошибка входа по токену")
+            // Keep the registry consistent with what is really running.
+            previous?.let { runCatching { AccountRegistry.setActive(it.id) } }
+            throw e
         }
     }
 
-    private suspend fun forceLogout(reason: String) {
-        logError("MatrixRepository", "Forcing logout: $reason")
-        runCatching { client?.stopSync() }
-        client = null
-        MediaBytesProvider.resolver = null
-        MediaBytesProvider.mxcResolver = null
-        runCatching { SessionStore.clearSession() }
-        TokenInvalidationDetector.reset()
-        _clientState.value = null
-        _connectionState.value = ConnectionState.Disconnected(reason)
+    override suspend fun switchAccount(accountId: String) {
+        lifecycleMutex.withLock {
+            if (accountId == activeAccount?.id) return@withLock
+            val target = AccountRegistry.read().account(accountId) ?: error("Аккаунт не найден")
+            check(!target.needsAuth) { "Сессия аккаунта истекла — войдите в него заново" }
+            activeAccount?.let { rememberUnread(it, client) }
+            detachClient()
+            // If the choice cannot be persisted, keep the previous account running.
+            val snapshot = runCatching { AccountRegistry.setActive(accountId) }
+                .getOrElse { AccountRegistry.read() }
+            activateLocked(snapshot)
+        }
     }
+
+    override suspend fun activeHomeServer(): String? = activeAccount?.homeServer
 
     override suspend fun logout() {
-        com.matrix.messenger.platform.stopPushNotifications()
         lifecycleMutex.withLock {
-            val c = client
-            if (c != null) {
-                val result = c.logout()
-                if (result.isFailure) {
-                    c.startSync()
-                    result.getOrThrow()
-                }
+            val account = activeAccount ?: return@withLock
+            forgetPushAccount(account)
+            val c = requireClient()
+            val result = c.logout()
+            if (result.isFailure) {
+                // The token is still valid: stay signed in and keep syncing.
+                c.startSync()
+                reconcilePushRegistration()
+                result.getOrThrow()
             }
-            SessionStore.clearSession()
-            clientJobs.forEach { it.cancel() }
-            clientJobs.clear()
-            client = null
-            _currentUser.value = null
-            eventRoomMap.clear()
-            encryptedFiles.clear()
-            mediaMxcCache.clear()
-            mediaMimeCache.clear()
-            userNameCache.clear()
-            userAvatarCache.clear()
-            pageSizes.clear()
-            historyHasMore.clear()
-            roomTagsCache.clear()
-            knownRoomIds.clear()
-            defaultLevelApplied = false
-            MediaBytesProvider.resolver = null
-            MediaBytesProvider.mxcResolver = null
-            com.matrix.messenger.platform.VoicePlayback.stop()
+            finishSignOut(account.id)
             com.matrix.messenger.ui.settings.AppLockManager.resetAfterLogout()
             _connectionState.value = ConnectionState.Disconnected("Logged out")
+            reconcilePushRegistration()
+        }
+    }
+
+    override suspend fun removeAccount(accountId: String) {
+        lifecycleMutex.withLock {
+            val account = AccountRegistry.read().account(accountId) ?: error("Аккаунт не найден")
+            check(accountId != activeAccount?.id) { "Этот аккаунт активен — используйте «Выйти»" }
+            // The pusher needs a valid token: forget it before the session is revoked.
+            forgetPushAccount(account)
+            if (!account.needsAuth) revokeSession(account)
+            AccountRegistry.remove(accountId)
+            deleteAccountData(accountId)
+            reconcilePushRegistration()
+        }
+    }
+
+    /** A half-deleted directory still holds room keys: it is reported and retried on the next start. */
+    private fun deleteAccountData(accountId: String) {
+        if (!AccountStorage.deleteAccountData(accountId)) {
+            logError("Accounts", "Local data of an account was not removed completely", null)
+        }
+    }
+
+    /** Shared tail of every sign-out: drop the client, the registry entry and the account's files. */
+    private suspend fun finishSignOut(accountId: String) {
+        detachClient()
+        val snapshot = AccountRegistry.remove(accountId)
+        deleteAccountData(accountId)
+        if (snapshot.activeAccount != null) activateLocked(snapshot)
+    }
+
+    /** POST /logout with the account's own token; an already rejected token counts as success. */
+    private suspend fun revokeSession(account: StoredAccount) {
+        val response = authenticatedRequest(account) { http, base ->
+            http.post("$base/_matrix/client/v3/logout")
+        }
+        if (!response.status.isSuccess() && response.status != HttpStatusCode.Unauthorized) {
+            error("Сервер не завершил сессию (${response.status.value})")
+        }
+    }
+
+    /** Authenticated request on the homeserver of [account]; no client is needed or touched. */
+    private suspend fun <T> authenticatedRequest(
+        account: StoredAccount,
+        block: suspend (http: HttpClient, baseUrl: String) -> T,
+    ): T {
+        val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
+        // A rejected token here only concerns [account]; the active one must not be signed out.
+        val http: HttpClient = createProxyHttpClientFactory(proxy, onTokenInvalidated = {}).invoke { }
+        return try {
+            block(http, account.homeServer.trimEnd('/'))
+        } finally {
+            http.close()
+        }
+    }
+
+    override suspend fun setHttpPusherForAccount(
+        accountId: String, pushKey: String, gatewayUrl: String, appId: String, deviceDisplayName: String,
+    ): Result<Unit> = pusherRequestFor(
+        accountId, httpPusherRequest(pushKey = pushKey, gatewayUrl = gatewayUrl, appId = appId,
+            deviceDisplayName = deviceDisplayName)
+    )
+
+    override suspend fun removeHttpPusherForAccount(accountId: String, pushKey: String, appId: String): Result<Unit> =
+        pusherRequestFor(
+            accountId, httpPusherRequest(pushKey = pushKey, gatewayUrl = "", appId = appId,
+                deviceDisplayName = "", remove = true)
+        )
+
+    private suspend fun pusherRequestFor(accountId: String, request: SetPushers.Request): Result<Unit> {
+        val account = AccountRegistry.read().account(accountId)
+            ?: return Result.failure(IllegalStateException("Аккаунт не найден"))
+        if (account.needsAuth || account.accessToken.isBlank()) {
+            return Result.failure(IllegalStateException("Сессия аккаунта истекла"))
+        }
+        return try {
+            // "kind" absent means deletion on every server; an explicit null is not equally safe.
+            val element = apiJson.encodeToJsonElement(SetPushers.Request.serializer(), request).jsonObject
+            val body = if (request.kind == null) JsonObject(element - "kind") else element
+            val response = authenticatedRequest(account) { http, base ->
+                http.post("$base/_matrix/client/v3/pushers/set") {
+                    contentType(ContentType.Application.Json)
+                    bearerAuth(account.accessToken)
+                    setBody(body.toString())
+                }
+            }
+            if (response.status.isSuccess()) Result.success(Unit)
+            else Result.failure(IllegalStateException("Pusher request failed (${response.status.value})"))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * The homeserver rejected the token of the active account. Its entry stays in the
+     * registry as signed out (local data kept); another account takes over if there is one.
+     */
+    private suspend fun forceLogout(reason: String) {
+        logError("MatrixRepository", "Forcing logout: $reason")
+        lifecycleMutex.withLock {
+            val account = activeAccount
+            detachClient()
+            val snapshot = account?.let { AccountRegistry.markNeedsAuth(it.id) } ?: AccountRegistry.read()
+            if (snapshot.activeAccount != null) {
+                activateLocked(snapshot)
+                _accountNotices.tryEmit(
+                    "Сессия аккаунта ${account?.userId} истекла. Войдите в него заново через «Добавить аккаунт»."
+                )
+            } else {
+                _connectionState.value = ConnectionState.Disconnected(reason)
+            }
         }
     }
 
@@ -770,16 +953,34 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     override suspend fun canLoadMoreMessages(roomId: String): Boolean = historyHasMore[roomId]?.value ?: false
 
-    override suspend fun getMessage(roomId: String, eventId: String): Message? {
-        val c = requireClient()
-        return withTimeoutOrNull(10_000) {
+    override suspend fun getMessage(roomId: String, eventId: String): Message? =
+        messageOf(requireClient(), roomId, eventId, ignoredUsers.value)
+
+    private suspend fun messageOf(c: MatrixClient, roomId: String, eventId: String, ignored: Set<String>): Message? =
+        withTimeoutOrNull(10_000) {
             c.room.getTimelineEvent(RoomId(roomId), EventId(eventId)).filterNotNull()
-                .first { it.content?.isSuccess == true }.toMessageOrNull(c)
+                .first { it.content?.isSuccess == true }.toMessageOrNull(c, ignored)
+        }
+
+    // Serialize workers: the active account is only ever touched through its running client.
+    private val backgroundWorkMutex = Mutex()
+
+    /** One-shot sync; the caller owns the client's lifecycle. */
+    private suspend fun drainSync(c: MatrixClient, longPoll: kotlin.time.Duration = 10.seconds) {
+        val resumeSync = c === client && c.syncState.value != SyncState.STOPPED
+        try {
+            // Drain foreground sync before the one-shot sync uses its store/token.
+            if (resumeSync) c.stopSync(wait = true)
+            c.syncOnce(presence = null, timeout = longPoll).getOrThrow()
+        } finally {
+            if (resumeSync && client === c) {
+                withContext(NonCancellable) {
+                    // Do not advertise ONLINE just because a background job woke up.
+                    c.startSync(presence = null)
+                }
+            }
         }
     }
-
-    // Serialize workers without creating another MatrixClient/Realm instance.
-    private val backgroundWorkMutex = Mutex()
 
     private suspend fun <T : Any> withBackgroundClient(block: suspend (MatrixClient) -> T): Result<T> = try {
         val value = withTimeoutOrNull(45_000) {
@@ -796,46 +997,134 @@ class MatrixRepositoryImpl : MatrixRepository {
         Result.failure(failure)
     }
 
-    override suspend fun backgroundSync(): Result<Unit> = withBackgroundClient { c ->
-        val resumeSync = c.syncState.value != SyncState.STOPPED
-        try {
-            // Drain foreground sync before the one-shot sync uses its store/token.
-            if (resumeSync) c.stopSync(wait = true)
-            c.syncOnce(presence = null, timeout = 10.seconds).getOrThrow()
-        } finally {
-            if (resumeSync && client === c) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    // Do not advertise ONLINE just because a background job woke up.
-                    c.startSync(presence = null)
-                }
-            }
-        }
-    }
+    override suspend fun backgroundSync(): Result<Unit> = withBackgroundClient { c -> drainSync(c) }
 
     override suspend fun getBackgroundNotifications(
         roomId: String?,
         eventId: String?,
-    ): Result<List<com.matrix.messenger.data.push.BackgroundNotification>> = withBackgroundClient { c ->
+    ): Result<List<BackgroundNotification>> = withBackgroundClient { c ->
+        val notifications = fetchBackgroundNotifications(c, roomId, eventId, ignoredUsers.value)
+        if (eventId != null) check(notifications.isNotEmpty()) {
+            "Target notification is not available yet"
+        }
+        notifications
+    }
+
+    override suspend fun syncAccountsForNotifications(
+        roomId: String?,
+        eventId: String?,
+    ): Result<List<AccountNotifications>> = try {
+        initialize()
+        // Every additional account gets its own slice on top of the single-account budget.
+        val extraAccounts = (AccountRegistry.read().signedIn.size - 1).coerceAtLeast(0)
+        val budget = BACKGROUND_PASS_TIMEOUT_MS + BACKGROUND_ACCOUNT_TIMEOUT_MS * extraAccounts
+        val result = withTimeoutOrNull(budget) {
+            backgroundWorkMutex.withLock { syncAccountsLocked(roomId, eventId) }
+        } ?: error("Background operation timed out")
+        Result.success(result)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Result.failure(failure)
+    }
+
+    /**
+     * Every signed-in account is synced once: the active one through its running client,
+     * the others through temporary clients that are closed again. The caches the event
+     * mapping fills are keyed by globally unique ids, so entries of an inactive account
+     * never shadow the active one's.
+     */
+    private suspend fun syncAccountsLocked(roomId: String?, eventId: String?): List<AccountNotifications> {
+        initialize()
+        val snapshot = AccountRegistry.read()
+        val result = mutableListOf<AccountNotifications>()
+        for (account in snapshot.signedIn) {
+            val notifications = lifecycleMutex.withLock {
+                val running = client
+                if (running != null && account.id == activeAccount?.id) {
+                    drainSync(running)
+                    fetchBackgroundNotifications(running, roomId, eventId, ignoredUsers.value)
+                } else {
+                    inactiveAccountPass(account, roomId, eventId)
+                }
+            }
+            result += AccountNotifications(account, notifications)
+        }
+        if (eventId != null) check(result.any { it.notifications.any { notification -> notification.eventId == eventId } }) {
+            "Target notification is not available yet"
+        }
+        return result
+    }
+
+    /** One-shot sync of an account without a running client; its store is opened only for this pass. */
+    private suspend fun inactiveAccountPass(
+        account: StoredAccount,
+        roomId: String?,
+        eventId: String?,
+    ): List<BackgroundNotification> {
+        val c = openStoreClient(account) ?: return emptyList()
+        try {
+            // Nothing may wait here: a push already brought the event, periodic ticks have none.
+            drainSync(c, longPoll = BACKGROUND_IDLE_SYNC)
+            val ignored = c.user.getAccountData(IgnoredUserListEventContent::class).firstOrNull()
+                ?.ignoredUsers?.keys?.map { it.full }?.toSet().orEmpty()
+            val notifications = fetchBackgroundNotifications(c, roomId, eventId, ignored)
+            syncStoredAccount(account, c)
+            rememberUnread(account, c)
+            return notifications
+        } finally {
+            releaseClient(c)
+        }
+    }
+
+    /** Client bound to the account's own store; null when that store cannot be used right now. */
+    private suspend fun openStoreClient(account: StoredAccount): MatrixClient? {
+        check(account.id != activeAccount?.id) { "Two clients for one account store" }
+        return try {
+            withClientScope { scope ->
+                MatrixClient.fromStore(
+                    repositoriesModule = createTrixnityRepositoriesModule(AccountStorage.realmDirectory(account.id)),
+                    mediaStore = InMemoryMediaStore(),
+                    configuration = clientConfiguration(scope) { markSignedOutAsync(account.id) },
+                ).getOrThrow()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            logError("Background", "Temporary client for ${account.userId} is unavailable", t)
+            null
+        }
+    }
+
+    /** A background account's token was rejected: flag it without touching the active account. */
+    private fun markSignedOutAsync(accountId: String) {
+        repositoryScope.launch { runCatching { AccountRegistry.markNeedsAuth(accountId) } }
+    }
+
+    /** Push notifications of [c] that are decrypted and notifiable, filtered by room/event. */
+    private suspend fun fetchBackgroundNotifications(
+        c: MatrixClient,
+        roomId: String?,
+        eventId: String?,
+        ignored: Set<String>,
+    ): List<BackgroundNotification> {
         val notifications = c.api.push.getNotifications(limit = 50).getOrThrow().notifications
             .filter { notification ->
                 (roomId == null || notification.roomId.full == roomId) &&
                     (eventId == null || notification.event.id.full == eventId)
             }
-        if (eventId != null) check(notifications.isNotEmpty()) {
-            "Target notification is not available yet"
-        }
-        val result = mutableListOf<com.matrix.messenger.data.push.BackgroundNotification>()
+        val result = mutableListOf<BackgroundNotification>()
         for (notification in notifications) {
             if (notification.read || notification.event.sender == c.userId ||
                 notification.actions.none { it is PushAction.Notify }) continue
             val sourceEventId = notification.event.id.full
-            val message = getMessage(notification.roomId.full, sourceEventId)
+            val message = messageOf(c, notification.roomId.full, sourceEventId, ignored)
                 ?: error("Notification message is not decrypted yet")
             if (message.isDeleted || message.messageType in setOf(
                     MessageType.UNKNOWN, MessageType.SYSTEM, MessageType.CALL,
                     MessageType.VERIFICATION_REQUEST,
                 )) continue
-            result += com.matrix.messenger.data.push.BackgroundNotification(
+            result += BackgroundNotification(
                 roomId = notification.roomId.full,
                 // Keep source identity even when the timeline projects an edit.
                 eventId = sourceEventId,
@@ -848,7 +1137,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 },
             )
         }
-        result
+        return result
     }
 
     override suspend fun setHttpPusher(
@@ -1559,6 +1848,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             stateKey = c.userId.full,
         ).getOrThrow().full
         broadcastChunkIndex = 0
+        broadcastRoomId = roomId
         startVoiceBroadcastForeground()
         broadcastJob = repositoryScope.launch {
             try {
@@ -1594,6 +1884,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun stopVoiceBroadcast(roomId: String) {
         broadcastJob?.cancel()
         broadcastJob = null
+        broadcastRoomId = null
         val c = requireClient()
         val rId = RoomId(roomId)
         val current = runCatching {
@@ -1634,6 +1925,24 @@ class MatrixRepositoryImpl : MatrixRepository {
         // UIA carries the CURRENT password; the new one is the request body.
         val initial = c.api.authentication.changePassword(newPassword, logoutDevices).getOrThrow()
         completeUia(initial, currentPasswordProvider)
+        if (logoutDevices) {
+            // The other sessions are gone; this app ends its own session the same way.
+            signOutActiveAfterServerChange("Logout after password change failed")
+        }
+    }
+
+    /** The server already invalidated (or will not miss) the session: end it locally like a logout. */
+    private suspend fun signOutActiveAfterServerChange(logMessage: String) {
+        lifecycleMutex.withLock {
+            val account = activeAccount ?: return@withLock
+            forgetPushAccount(account)
+            runCatching { client?.logout() }
+                .onFailure { logError("MatrixRepository", logMessage, it) }
+            finishSignOut(account.id)
+            com.matrix.messenger.ui.settings.AppLockManager.resetAfterLogout()
+            _connectionState.value = ConnectionState.Disconnected("Logged out")
+            reconcilePushRegistration()
+        }
     }
 
     override suspend fun getThirdPartyIdentifiers(): List<com.matrix.messenger.data.model.ThirdPartyId> {
@@ -1798,6 +2107,8 @@ class MatrixRepositoryImpl : MatrixRepository {
         val c = requireClient()
         val initial = c.api.authentication.deactivateAccount(erase = eraseData).getOrThrow()
         completeUia(initial, passwordProvider)
+        // The account no longer exists on the server; leave no local session behind either.
+        signOutActiveAfterServerChange("Store cleanup after deactivation failed")
     }
 
     override suspend fun startLiveLocationShare(roomId: String, durationMs: Long, description: String?) {
@@ -1810,6 +2121,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             BeaconInfoEventContent(description = description, timeout = durationMs, live = true, ts = now),
             stateKey = c.userId.full,
         ).getOrThrow().full
+        liveLocationRoomId = roomId
         startLiveLocationForeground(durationMs, description)
         liveLocationJob?.cancel()
         liveLocationJob = repositoryScope.launch {
@@ -1840,6 +2152,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun stopLiveLocationShare(roomId: String) {
         liveLocationJob?.cancel()
         liveLocationJob = null
+        liveLocationRoomId = null
         stopLiveLocationForeground()
         val c = requireClient()
         val rId = RoomId(roomId)
@@ -1961,8 +2274,8 @@ class MatrixRepositoryImpl : MatrixRepository {
         val fresh = rooms.filter { it.roomId !in knownRoomIds }
         knownRoomIds.addAll(rooms.map { it.roomId })
         if (fresh.isEmpty()) return
-        val stored = runCatching { SessionStore.readRoomNotificationLevels() }.getOrDefault(emptyMap())
-        val default = runCatching { SessionStore.readDefaultNotificationLevel() }.getOrNull() ?: return
+        val stored = runCatching { accountPrefs().readRoomNotificationLevels() }.getOrDefault(emptyMap())
+        val default = runCatching { accountPrefs().readDefaultNotificationLevel() }.getOrNull() ?: return
         if (default == RoomNotificationLevel.ALL_MESSAGES.name) return
         fresh.filter { !stored.containsKey(it.roomId) }.forEach { room ->
             runCatching {
@@ -1972,8 +2285,11 @@ class MatrixRepositoryImpl : MatrixRepository {
     }
 
     override suspend fun setDefaultNotificationLevel(level: RoomNotificationLevel) {
-        SessionStore.saveDefaultNotificationLevel(level.name)
+        accountPrefs().saveDefaultNotificationLevel(level.name)
     }
+
+    override suspend fun getDefaultNotificationLevel(): RoomNotificationLevel =
+        RoomNotificationLevel.fromStored(accountPrefs().readDefaultNotificationLevel())
 
     override suspend fun getRoomNotificationLevel(roomId: String): RoomNotificationLevel {
         val api = requireClient().api.push
@@ -1989,9 +2305,10 @@ class MatrixRepositoryImpl : MatrixRepository {
     }
 
     private suspend fun persistNotificationLevel(roomId: String, level: RoomNotificationLevel) {
-        val levels = SessionStore.readRoomNotificationLevels().toMutableMap()
+        val prefs = accountPrefs()
+        val levels = prefs.readRoomNotificationLevels().toMutableMap()
         if (level == RoomNotificationLevel.ALL_MESSAGES) levels.remove(roomId) else levels[roomId] = level.name
-        SessionStore.saveRoomNotificationLevels(levels)
+        prefs.saveRoomNotificationLevels(levels)
     }
 
     override suspend fun setRoomNotificationLevel(roomId: String, level: RoomNotificationLevel) {
@@ -2022,9 +2339,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             }
         }
         persistNotificationLevel(roomId, level)
-        _mutedRooms.value = SessionStore.readRoomNotificationLevels()
-            .filterValues { it == RoomNotificationLevel.MUTE.name }.keys
-        SessionStore.saveMutedRooms(_mutedRooms.value.toList())
+        _mutedRooms.value = mutedRoomsFrom(accountPrefs())
     }
 
     override fun getRoomTrustFlow(roomId: String): Flow<RoomTrust> = _clientState.flatMapLatest { c ->
@@ -2554,20 +2869,16 @@ class MatrixRepositoryImpl : MatrixRepository {
         }
     }
 
-    private suspend fun attachClient(c: MatrixClient, url: String) {
-        clientJobs.forEach { it.cancel() }
-        clientJobs.clear()
-        client?.let { old ->
-            try {
-                old.stopSync()
-            } catch (e: Exception) {
-                // best effort
-            }
-        }
-        userNameCache.clear()
-        userAvatarCache.clear()
-        baseUrl = url.trimEnd('/')
+    /** Binds [c] as the running client of [account]; any previous client is released first. */
+    private suspend fun attachClient(c: MatrixClient, account: StoredAccount) {
+        if (client != null) detachClient()
+        resetAccountState()
+        activeAccount = account
+        val prefs = AccountStorage.preferences(account.id)
+        accountPrefsField = prefs
+        baseUrl = account.homeServer.trimEnd('/')
         client = c
+        _mutedRooms.value = mutedRoomsFrom(prefs)
         // Keep sendable messages: routine startup must not discard the outbox.
         MediaBytesProvider.resolver = { file ->
             c.media.getEncryptedMedia(file).getOrThrow().toByteArray()
@@ -2589,22 +2900,17 @@ class MatrixRepositoryImpl : MatrixRepository {
                         displayName = name,
                         avatarUrl = avatar
                     )
+                    cacheProfile(name, avatar)
                 }
         }
         clientJobs += repositoryScope.launch {
-            c.syncState.collect { state ->
-                _connectionState.value = when (state) {
-                    SyncState.INITIAL_SYNC, SyncState.STARTED -> ConnectionState.Connecting
-                    SyncState.RUNNING -> ConnectionState.Connected
-                    SyncState.ERROR -> ConnectionState.Disconnected("Ошибка синхронизации")
-                    SyncState.TIMEOUT -> ConnectionState.Connected
-                    SyncState.STOPPED -> ConnectionState.Disconnected("Синхронизация остановлена")
-                }
-            }
+            c.syncState.collect { state -> _connectionState.value = connectionStateOf(state) }
         }
         clientJobs += repositoryScope.launch {
             TokenInvalidationDetector.triggered.collect { invalid ->
-                if (invalid) {
+                // detachClient() inside forceLogout cancels this very job: the handover
+                // must still be completed, so it runs uncancellable.
+                if (invalid) withContext(NonCancellable) {
                     forceLogout("Сессия истекла — сервер отклонил токен (M_UNKNOWN_TOKEN). Войдите заново.")
                 }
             }
@@ -2628,20 +2934,126 @@ class MatrixRepositoryImpl : MatrixRepository {
             }
         }
         c.startSync()
-        clientJobs += repositoryScope.launch { com.matrix.messenger.platform.reconcilePushRegistration() }
+        syncStoredAccount(account, c)
+        clientJobs += repositoryScope.launch { reconcilePushRegistration() }
     }
 
-    private suspend fun persistSession(c: MatrixClient, url: String) {
-        val token = c.api.accessToken.value ?: return
-        SessionStore.save(
-            SessionStore.Session(
-                homeServer = url,
-                userId = c.userId.full,
-                deviceId = c.deviceId,
-                accessToken = token
-            )
-        )
+    /** Switcher entry stays current for the time the account is not running. */
+    private fun cacheProfile(name: String?, avatarUrl: String?) {
+        val account = activeAccount ?: return
+        if (account.displayName == name && account.avatarUrl == avatarUrl) return
+        activeAccount = account.copy(displayName = name, avatarUrl = avatarUrl)
+        repositoryScope.launch {
+            runCatching {
+                AccountRegistry.update(account.id) { it.copy(displayName = name, avatarUrl = avatarUrl) }
+            }
+        }
     }
+
+    /**
+     * The store owns the session (token refresh, device id), so the registry copy of the
+     * credentials — used by requests made without a client — is refreshed from the client.
+     */
+    private suspend fun syncStoredAccount(account: StoredAccount, c: MatrixClient) {
+        val token = c.api.accessToken.value ?: return
+        val snapshot = runCatching {
+            AccountRegistry.update(account.id) {
+                it.copy(
+                    deviceId = c.deviceId,
+                    accessToken = token,
+                    displayName = c.displayName.value ?: it.displayName,
+                    avatarUrl = c.avatarUrl.value ?: it.avatarUrl,
+                )
+            }
+        }.getOrNull() ?: return
+        snapshot.account(account.id)?.let { if (activeAccount?.id == account.id) activeAccount = it }
+    }
+
+    /** Stops everything bound to the running client. Session and store stay intact. */
+    private suspend fun detachClient() {
+        stopAccountActivity()
+        clientJobs.forEach { it.cancel() }
+        clientJobs.clear()
+        MediaBytesProvider.resolver = null
+        MediaBytesProvider.mxcResolver = null
+        com.matrix.messenger.platform.VoicePlayback.stop()
+        TokenInvalidationDetector.reset()
+        _currentUser.value = null
+        val old = client
+        client = null
+        resetAccountState()
+        activeAccount = null
+        accountPrefsField = null
+        if (old != null) releaseClient(old)
+    }
+
+    private suspend fun releaseClient(c: MatrixClient) = releaseMatrixClient(c)
+
+    /** Per-account state that must never leak into the next account. */
+    private fun resetAccountState() {
+        eventRoomMap.clear()
+        encryptedFiles.clear()
+        mediaMxcCache.clear()
+        mediaMimeCache.clear()
+        userNameCache.clear()
+        userAvatarCache.clear()
+        pageSizes.clear()
+        historyHasMore.clear()
+        roomTagsCache.clear()
+        knownRoomIds.clear()
+        defaultLevelApplied = false
+        ignoredUsers.value = emptySet()
+        turnServersCache = null
+        userVerificationState.value = VerificationUiState.Idle
+        activeUserVerification = null
+        lastActiveVerification = null
+        currentComparison = null
+    }
+
+    /** Broadcast and live location belong to the running account: end them while its client still exists. */
+    private suspend fun stopAccountActivity() {
+        val running = client
+        if (running != null) {
+            broadcastRoomId?.let { roomId ->
+                withTimeoutOrNull(ACTIVITY_STOP_TIMEOUT_MS) { runCatching { stopVoiceBroadcast(roomId) } }
+            }
+            liveLocationRoomId?.let { roomId ->
+                withTimeoutOrNull(ACTIVITY_STOP_TIMEOUT_MS) { runCatching { stopLiveLocationShare(roomId) } }
+            }
+        }
+        broadcastJob?.cancel()
+        broadcastJob = null
+        broadcastRecorder?.cancel()
+        broadcastRecorder = null
+        liveLocationJob?.cancel()
+        liveLocationJob = null
+        stopVoiceBroadcastForeground()
+        stopLiveLocationForeground()
+    }
+
+    /** Switcher badge while the account is not running: rooms with unread or marked-unread chats. */
+    private suspend fun rememberUnread(account: StoredAccount, c: MatrixClient?) {
+        if (c == null) return
+        val unread = runCatching { unreadRoomCount(c) }.getOrDefault(account.unreadRooms)
+        activeAccount?.takeIf { it.id == account.id }?.let { activeAccount = it.copy(unreadRooms = unread) }
+        if (unread != account.unreadRooms) runCatching {
+            AccountRegistry.update(account.id) { it.copy(unreadRooms = unread) }
+        }
+    }
+
+    private suspend fun unreadRoomCount(c: MatrixClient): Int =
+        c.room.getAll().flattenValues().first()
+            .count { it.membership == Membership.JOIN && (it.unreadMessageCount > 0 || it.markedUnread) }
+
+    private suspend fun mutedRoomsFrom(prefs: AccountPreferencesStore): Set<String> = runCatching {
+        val levels = prefs.readRoomNotificationLevels()
+        if (levels.isEmpty()) prefs.readMutedRooms().toSet()
+        else levels.filterValues { it == RoomNotificationLevel.MUTE.name }.keys
+    }.getOrDefault(emptySet())
+
+    /** Notification preferences of the attached account. */
+    private fun accountPrefs(): AccountPreferencesStore =
+        accountPrefsField ?: error("Не выполнен вход")
 
     private suspend fun uploadBytes(c: MatrixClient, bytes: ByteArray, contentType: ContentType): String {
         val cacheUri = c.media.prepareUploadMedia(bytes.toByteArrayFlow(), contentType)
@@ -2788,12 +3200,16 @@ class MatrixRepositoryImpl : MatrixRepository {
         )
     }
 
-    private suspend fun TimelineEvent.toMessageOrNull(c: MatrixClient): Message? {
+    /** [ignored] is the ignore list of the account [c] belongs to (a temporary client has its own). */
+    private suspend fun TimelineEvent.toMessageOrNull(
+        c: MatrixClient,
+        ignored: Set<String> = ignoredUsers.value,
+    ): Message? {
         val rawContent = content ?: return null
         val originalContent = rawContent.getOrNull() ?: return null
         val voice = originalContent as? com.matrix.messenger.data.voice.VoiceAudioContent
         val eventContent = voice?.stockAudio ?: originalContent
-        if (sender != c.userId && sender.full in ignoredUsers.value) return null
+        if (sender != c.userId && sender.full in ignored) return null
         eventRoomMap[eventId.full] = roomId.full
         originalContent.mediaReference()?.let { media ->
             media.file?.let { encryptedFiles[eventId.full] = it }
@@ -3309,6 +3725,17 @@ class MatrixRepositoryImpl : MatrixRepository {
         const val SEARCH_SNIPPET_MAX = 200
         const val ROOM_TAGS_CACHE_MS = 120_000L
         const val FAVORITE_TAG = "m.favourite"
+        /** The migration did not finish: local data is kept, but no account can be used yet. */
+        const val ACCOUNT_DATA_UNREADABLE =
+            "Не удалось прочитать локальные данные аккаунта. Они сохранены — поделитесь журналами " +
+                "(«О приложении») и перезапустите приложение."
+        /** Background pass: fixed budget plus this amount for every additional account. */
+        const val BACKGROUND_PASS_TIMEOUT_MS = 45_000L
+        const val BACKGROUND_ACCOUNT_TIMEOUT_MS = 30_000L
+        /** Long-poll for accounts without a running client: their sync must not hold the worker. */
+        val BACKGROUND_IDLE_SYNC = 2.seconds
+        /** Sending "broadcast/location stopped" before an account switch may not block it. */
+        const val ACTIVITY_STOP_TIMEOUT_MS = 8_000L
         /** Above this member count the trust shield shows "unknown" (cost guard). */
         const val TRUST_MAX_MEMBERS = 50
         const val LOW_PRIORITY_TAG = "m.lowpriority"

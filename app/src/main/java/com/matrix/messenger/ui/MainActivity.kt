@@ -1,5 +1,6 @@
 package com.matrix.messenger.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -21,11 +22,11 @@ import androidx.navigation.compose.rememberNavController
 import com.matrix.messenger.data.repository.CallRepository
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.receiver.OemBatteryHelper
+import com.matrix.messenger.service.MessageNotificationWorker
 import com.matrix.messenger.ui.navigation.AppNavigation
 import com.matrix.messenger.ui.navigation.Screen
 import com.matrix.messenger.ui.theme.MatrixMessengerTheme
 import com.matrix.messenger.ui.theme.ThemeManager
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
@@ -41,6 +42,12 @@ class MainActivity : ComponentActivity() {
     private var isReady by mutableStateOf(false)
     private var isAuthenticated by mutableStateOf(false)
 
+    /** Room a notification asked to open; handed to navigation once the home screen exists. */
+    private var pendingRoom by mutableStateOf<String?>(null)
+
+    /** Extras written by MessageNotificationWorker; the room may belong to a non-active account. */
+    private class NotificationTarget(val accountId: String?, val roomId: String)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -49,7 +56,10 @@ class MainActivity : ComponentActivity() {
             ThemeManager.load()
             try {
                 matrixRepository.initialize()
-                isAuthenticated = matrixRepository.currentUser.first() != null
+                notificationTarget(intent)?.let { openNotification(it) }
+                // Signed in = the account registry has a usable account, even when its
+                // client could not be restored yet (offline): the next start retries.
+                isAuthenticated = matrixRepository.accounts.value?.activeAccount != null
                 isReady = true
                 if (isAuthenticated) {
                     // System Telecom UI for calls (incoming-call screen, answer/reject)
@@ -80,13 +90,43 @@ class MainActivity : ComponentActivity() {
                             startDestination = if (isAuthenticated) {
                                 Screen.Home.route
                             } else {
-                                Screen.Login.route
-                            }
+                                Screen.Login.createRoute()
+                            },
+                            pendingRoomId = pendingRoom,
+                            onPendingRoomConsumed = { pendingRoom = null }
                         )
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // singleTask: a notification tapped while the app runs arrives here.
+        setIntent(intent)
+        val target = notificationTarget(intent) ?: return
+        lifecycleScope.launch { openNotification(target) }
+    }
+
+    private fun notificationTarget(intent: Intent?): NotificationTarget? {
+        val roomId = intent?.getStringExtra(MessageNotificationWorker.KEY_ROOM) ?: return null
+        // Notifications of versions before multi-account carry no account.
+        return NotificationTarget(
+            accountId = intent.getStringExtra(MessageNotificationWorker.KEY_ACCOUNT),
+            roomId = roomId
+        )
+    }
+
+    /** Activates the account the notification belongs to before its room is opened. */
+    private suspend fun openNotification(target: NotificationTarget) {
+        val snapshot = matrixRepository.accounts.value
+        val account = target.accountId?.let { snapshot?.account(it) }
+        if (account != null && !account.needsAuth && account.id != snapshot?.activeAccountId) {
+            runCatching { matrixRepository.switchAccount(account.id) }
+                .onFailure { Log.w(TAG, "Notification account could not be activated", it) }
+        }
+        pendingRoom = target.roomId
     }
 
     private fun requestBatteryBypassIfNeeded() {
