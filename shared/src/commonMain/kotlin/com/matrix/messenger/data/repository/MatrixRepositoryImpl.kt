@@ -601,7 +601,9 @@ class MatrixRepositoryImpl : MatrixRepository {
         manager.join(publishedTransport(transport), intent.eventValue)
         rtcSession = manager
         rtcSessionRoomId = roomId
-        rtcNotificationType = notificationType
+        // A call in a personal chat rings; a call in a room only shows a notification.
+        val direct = runCatching { getRoomInfo(roomId)?.isDirect == true }.getOrDefault(false)
+        rtcNotificationType = notificationType ?: if (direct) "ring" else "notification"
         manager.startKeepingAlive(repositoryScope)
         manager.startExpiryRefresh(repositoryScope)
         // The first member of a call tells the others about it.

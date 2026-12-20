@@ -10,6 +10,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import com.matrix.messenger.data.repository.GroupCallRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 
 /**
  * Foreground service that keeps the group call running while the app is backgrounded.
@@ -24,6 +29,13 @@ class GroupCallService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // The notification ends the call itself, not only the foreground state.
+            runCatching {
+                val repository = GlobalContext.get().get<GroupCallRepository>()
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                    repository.endCall()
+                }
+            }
             stopSelf()
             return START_NOT_STICKY
         }
