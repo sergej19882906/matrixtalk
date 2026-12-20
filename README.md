@@ -86,6 +86,17 @@
 - ✅ Звонки из комнат с выключенными уведомлениями автоматически отклоняются
 - ✅ Серверная часть: Coturn (TURN/STUN) включён в Docker-стек
 
+### 👥 Групповые звонки (MatrixRTC + LiveKit)
+- ✅ Нативные групповые звонки в комнатах: состав участников — в состоянии комнаты по MatrixRTC (`org.matrix.msc3401.call.member`), медиа — через SFU LiveKit; совместимо с Element Call в режиме совместимости
+- ✅ Входящее приглашение — карточка «Входящий групповой звонок» с принятием и отклонением (MSC4075 / MSC4310)
+- ✅ Баннер в чате «В комнате идёт звонок» с кнопкой «Присоединиться»
+- ✅ Экран звонка: сетка участников с видео, микрофон, камера, демонстрация экрана (desktop), динамик, таймер
+- ✅ Фоновая работа на Android: foreground-сервис type=camera|microphone с уведомлением и кнопкой «Завершить»
+- ✅ Токен для SFU: MSC4195 (`/_matrix/client/v1/rtc/livekit/get_token` через homeserver) или старый JWT-сервис (OpenID → `/sfu/get`)
+- ✅ Транспорт сессии берётся у homeserver (`/_matrix/client/v1/rtc/transports`), а если там его нет — у участников звонка
+- ⚠️ Медиа не шифруется сквозным шифрованием; демонстрация экрана на Android отложена; залипающие события MSC4354 не поддерживаются
+- 🖥 Серверная часть: профиль `rtc` в Docker-стеке — LiveKit SFU + focus-сервис выдачи токенов (см. ниже)
+
 ### 🔗 Мосты (12 сетей)
 - ✅ Справочник мостов в приложении с инструкциями и готовыми Docker-образами
 - ✅ **Живое детектирование**: секция «Запущенные мосты» показывает, какие сети реально работают в аккаунте, комнаты-мосты помечаются в списке чатов
@@ -111,8 +122,26 @@
 | **mautrix-discord** | `ghcr.io/sergej19882906/matrixtalk-mautrix-discord` | Мост Discord |
 | **heisenbridge** | `ghcr.io/sergej19882906/matrixtalk-heisenbridge` | Мост IRC |
 | **hookshot** | `ghcr.io/sergej19882906/matrixtalk-hookshot` | GitHub/GitLab/Jira/webhooks |
+| **LiveKit** | `livekit/livekit-server` | SFU для групповых звонков (профиль `rtc`) |
+| **lk-jwt-service** | `ghcr.io/element-hq/lk-jwt-service` | Выдача токенов LiveKit для MatrixRTC (профиль `rtc`) |
 
 Пошаговая инструкция по установке и настройке — в [`docs/bridges.md`](docs/bridges.md).
+
+### Серверная часть для групповых звонков
+Групповым звонкам нужен SFU (LiveKit) и focus-сервис, который выдаёт токены (lk-jwt-service). В стеке это профиль `rtc`:
+
+```bash
+# 1. Подготовить регистрацию focus-сервиса и переменные .env (ключи не печатаются)
+python -I scripts/setup-rtc.py --livekit-url wss://matrix-rtc.example.org
+
+# 2. Запустить SFU и focus-сервис
+docker compose -f docker-compose.bridges.yml --profile rtc up -d
+
+# 3. Перезапустить Synapse, чтобы он прочитал транспорт LiveKit и регистрацию
+docker compose -f docker-compose.bridges.yml restart synapse
+```
+
+Нужен TLS-обратный прокси перед `livekit:7880` (адрес `wss://…` из `--livekit-url`) и открытые порты `7882/udp` и `50100-50200/udp` в фаерволе. Homeserver сам настраивается: транспорт LiveKit, отложенные события (MSC4140) и проксирование `/rtc/livekit/*`.
 
 ## Скриншоты интерфейса
 
@@ -135,6 +164,7 @@
 | **Matrix SDK** | [Trixnity](https://github.com/trixnity/trixnity) 4.9.2 |
 | **E2E-шифрование** | libolm (trixnity-olm) + шифрование медиа (AES-CTR-256) |
 | **Сеть** | Ktor client 3 |
+| **Групповые звонки** | MatrixRTC (MSC4143/4140/4195) + LiveKit SFU (protobuf-сигналинг, WebRTC через stream-webrtc-android / webrtc-java) |
 | **Изображения** | Coil 3 (KMP), медиа через аутентифицированный клиент (MSC3916) |
 | **Push** | UnifiedPush (connector 2.4) + WorkManager-фолбэк |
 | **Сессия/кэш** | Реестр аккаунтов `accounts.json` + Realm-хранилище на каждый аккаунт (trixnity-client-repository-realm) |

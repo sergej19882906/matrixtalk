@@ -129,6 +129,12 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- Native group call (MatrixRTC over LiveKit): mic and camera while backgrounded. -->
+        <service
+            android:name=".service.GroupCallService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone" />
+
         <!-- MSC3401 voice broadcast recorder: mic access while backgrounded. -->
         <service
             android:name=".service.VoiceBroadcastService"

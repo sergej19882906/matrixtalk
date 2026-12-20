@@ -122,6 +122,6 @@ val callEventContentSerializerMappings = object : EventContentSerializerMappings
 /** Injected via MatrixClientConfiguration.modules: adds typed m.call.* mappings. */
 val callEventContentSerializerMappingsModule: Module = org.koin.dsl.module {
     single<EventContentSerializerMappings> {
-        DefaultEventContentSerializerMappings + callEventContentSerializerMappings
+        DefaultEventContentSerializerMappings + callEventContentSerializerMappings + rtcEventContentSerializerMappings
     }
 }

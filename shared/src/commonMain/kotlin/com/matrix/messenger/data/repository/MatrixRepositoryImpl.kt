@@ -1,6 +1,19 @@
 package com.matrix.messenger.data.repository
 
 import com.matrix.messenger.data.call.CallInviteEventContent
+import com.matrix.messenger.data.call.RtcNotificationEventContent
+import com.matrix.messenger.call.rtc.EVENT_DECLINE
+import com.matrix.messenger.call.rtc.EVENT_MEMBERSHIP
+import com.matrix.messenger.call.rtc.EVENT_NOTIFICATION
+import com.matrix.messenger.call.rtc.MatrixRtcApi
+import com.matrix.messenger.call.rtc.MatrixRtcSession
+import com.matrix.messenger.call.rtc.MatrixRtcSessionManager
+import com.matrix.messenger.call.rtc.RtcMember
+import com.matrix.messenger.call.rtc.RtcTransport
+import com.matrix.messenger.call.rtc.SLOT_ID_ROOM
+import com.matrix.messenger.call.rtc.TRANSPORT_LIVEKIT
+import com.matrix.messenger.call.rtc.TRANSPORT_M_LIVEKIT
+import com.matrix.messenger.call.rtc.declineContent
 import com.matrix.messenger.data.bridge.displayName
 import com.matrix.messenger.data.call.CallSignalingCommand
 import com.matrix.messenger.data.call.callEventContentSerializerMappingsModule
@@ -23,6 +36,11 @@ import com.matrix.messenger.data.model.Message
 import com.matrix.messenger.data.model.MessageType
 import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.model.ReplyInfo
+import com.matrix.messenger.data.model.RtcCallIntent
+import com.matrix.messenger.data.model.RtcMemberInfo
+import com.matrix.messenger.data.model.RtcNotificationInfo
+import com.matrix.messenger.data.model.RtcSessionAccess
+import com.matrix.messenger.data.model.RtcTransportInfo
 import com.matrix.messenger.data.model.SearchResultItem
 import com.matrix.messenger.data.model.VerificationUiState
 import com.matrix.messenger.data.push.AccountNotifications
@@ -82,7 +100,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.mapLatest
@@ -229,6 +251,14 @@ class MatrixRepositoryImpl : MatrixRepository {
     private var broadcastJob: Job? = null
     private var broadcastRecorder: com.matrix.messenger.platform.VoiceRecorder? = null
     private var broadcastChunkIndex = 0
+
+    /** Our membership in the MatrixRTC session of a room, while we are in the call. */
+    private var rtcSession: MatrixRtcSessionManager? = null
+    private var rtcSessionRoomId: String? = null
+    private var rtcNotificationType: String? = null
+
+    /** The client of the focus: it is not the homeserver and must not see the access token. */
+    private var focusHttpClient: io.ktor.client.HttpClient? = null
 
     /** Ignored users (m.ignored_user_list): their messages are hidden everywhere. */
     private val ignoredUsers = MutableStateFlow<Set<String>>(emptySet())
@@ -472,6 +502,198 @@ class MatrixRepositoryImpl : MatrixRepository {
             servers
         }.getOrDefault(emptyList())
     }
+
+    // ---- MatrixRTC (group calls) ----
+
+    override suspend fun getRtcMembers(roomId: String): List<RtcMemberInfo> {
+        val c = client ?: return emptyList()
+        val members = runCatching { readRtcMembers(rtcApi(c), roomId, c) }
+            .onFailure { logError("Rtc", "Could not read the members of the call", it) }
+            .getOrDefault(emptyList())
+        return members.map { member -> member.toInfo() }
+    }
+
+    override val rtcNotifications: Flow<RtcNotificationInfo> = _clientState.flatMapLatest { c ->
+        if (c == null) {
+            flowOf()
+        } else {
+            c.room.getTimelineEventsFromNowOn().mapNotNull { event ->
+                // The typed content tells a notification from any other event.
+                val content = event.content?.getOrNull() as? RtcNotificationEventContent
+                    ?: return@mapNotNull null
+                RtcNotificationInfo(
+                    roomId = event.event.roomId.full,
+                    eventId = event.event.id.full,
+                    senderUserId = event.event.sender.full,
+                    intent = content.intent,
+                    lifetimeMs = content.lifetime,
+                )
+            }
+        }
+    }
+
+    override fun getRtcMembersFlow(roomId: String): Flow<List<RtcMemberInfo>> = _clientState.flatMapLatest { c ->
+        if (c == null) {
+            flowOf(emptyList())
+        } else {
+            // A membership event in the timeline means that the session changed; the
+            // ticker is the safety net for the events that never reach the timeline.
+            val fromTimeline = c.room.getTimelineEventsFromNowOn()
+                .filter { it.roomId.full == roomId }
+                .map { roomId }
+                .onStart { emit(roomId) }
+            val ticker = flow {
+                while (true) {
+                    emit(roomId)
+                    delay(RTC_MEMBERS_POLL_MS)
+                }
+            }
+            merge(fromTimeline, ticker)
+                .map { readRtcMembers(rtcApi(c), roomId, c).map { member -> member.toInfo() } }
+
+                .flowOn(Dispatchers.IO)
+        }
+    }
+
+    override suspend fun getRtcTransport(): RtcTransportInfo? {
+        val c = client ?: return null
+        val transport = runCatching { MatrixRtcSession.preferredTransport(rtcApi(c).transports()) }
+            .onFailure { logError("Rtc", "Could not read the transports of the homeserver", it) }
+            .getOrNull()
+        return transport?.let { RtcTransportInfo(it.type, it.livekitServiceUrl, it.url, it.serverName) }
+    }
+
+    override suspend fun joinRtcSession(
+        roomId: String,
+        intent: RtcCallIntent,
+        notificationType: String?,
+    ): Result<RtcSessionAccess> = runCatching {
+        val c = requireClient()
+        val api = rtcApi(c)
+        val transport = resolveRtcTransport(api, roomId, c)
+            ?: error("The homeserver offers no LiveKit transport for MatrixRTC sessions")
+        val deviceId = c.deviceId
+        val memberId = "${c.userId.full}:$deviceId"
+        val access = when {
+            !transport.url.isNullOrBlank() -> {
+                // MSC4195: the homeserver asks the LiveKit server for the token.
+                val jwt = api.livekitToken(transport.url, transport.serverName, roomId, SLOT_ID_ROOM, memberId)
+                RtcSessionAccess(transport.url, jwt, memberId)
+            }
+            !transport.livekitServiceUrl.isNullOrBlank() -> {
+                // The legacy flow: the focus service mints the token for our OpenID token.
+                val openId = api.openIdToken(c.userId.full)
+                val token = api.jwtServiceToken(transport.livekitServiceUrl, roomId, deviceId, openId)
+                RtcSessionAccess(token.url, token.jwt, memberId)
+            }
+            else -> error("The transport of the homeserver has no address")
+        }
+        // Our membership tells the other members that we are there.
+        val manager = MatrixRtcSessionManager(
+            api = api,
+            roomId = roomId,
+            userId = c.userId.full,
+            deviceId = deviceId,
+            roomVersion = roomVersionOf(c, roomId),
+            log = { message, problem -> logError("Rtc", message, problem) },
+        )
+        rtcSession?.let { previous -> runCatching { previous.leave() } }
+        manager.join(publishedTransport(transport), intent.eventValue)
+        rtcSession = manager
+        rtcSessionRoomId = roomId
+        rtcNotificationType = notificationType
+        manager.startKeepingAlive(repositoryScope)
+        manager.startExpiryRefresh(repositoryScope)
+        // The first member of a call tells the others about it.
+        val others = readRtcMembers(api, roomId, c)
+            .filter { it.userId != c.userId.full || it.deviceId != deviceId }
+        manager.sendNotificationIfFirst(others, notificationType)
+        access
+    }.onFailure { logError("Rtc", "Could not join the call", it) }
+
+    override suspend fun leaveRtcSession(roomId: String) {
+        val session = rtcSession ?: return
+        if (rtcSessionRoomId != null && rtcSessionRoomId != roomId) return
+        rtcSession = null
+        rtcSessionRoomId = null
+        rtcNotificationType = null
+        runCatching { session.leave() }.onFailure { logError("Rtc", "Could not leave the call", it) }
+    }
+
+    override suspend fun sendRtcNotification(roomId: String): Result<String> = runCatching {
+        val session = rtcSession ?: error("We are not in a call")
+        val c = requireClient()
+        val others = readRtcMembers(rtcApi(c), roomId, c)
+            .filter { it.userId != c.userId.full || it.deviceId != c.deviceId }
+        session.sendNotificationIfFirst(others, rtcNotificationType)
+            ?: error("The notification could not be sent")
+    }.onFailure { logError("Rtc", "Could not send the notification of the call", it) }
+
+    override suspend fun declineRtcCall(roomId: String, notificationEventId: String): Result<Unit> = runCatching {
+        val c = requireClient()
+        rtcApi(c).sendRoomEvent(roomId, EVENT_DECLINE, rtcTxnId(), declineContent(notificationEventId))
+        Unit
+    }.onFailure { logError("Rtc", "Could not decline the call", it) }
+
+    /** The requests of a MatrixRTC session, for the running account. */
+    private suspend fun rtcApi(c: MatrixClient): MatrixRtcApi {
+        val focus = focusHttpClient ?: run {
+            val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
+            createProxyHttpClientFactory(proxy).invoke {}.also { focusHttpClient = it }
+        }
+        return MatrixRtcApi(c.api.httpClient.baseClient, focus)
+    }
+
+    /** The transport the session uses: the one of the homeserver, else the one of the members. */
+    private suspend fun resolveRtcTransport(
+        api: MatrixRtcApi,
+        roomId: String,
+        c: MatrixClient,
+    ): RtcTransport? {
+        MatrixRtcSession.preferredTransport(api.transports())?.let { return it }
+        val fromMembers = readRtcMembers(api, roomId, c).flatMap { it.transports }
+        return MatrixRtcSession.preferredTransport(fromMembers)
+    }
+
+    /** The members of the room call, as the room state has them. */
+    private suspend fun readRtcMembers(api: MatrixRtcApi, roomId: String, c: MatrixClient): List<RtcMember> {
+        val events = api.stateEvents(roomId, EVENT_MEMBERSHIP)
+        val joined = joinedUserIds(c, roomId)
+        return MatrixRtcSession.collectMembers(
+            events = events,
+            joinedUserIds = joined,
+            now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+        )
+    }
+
+    /** The users that are in the room; the membership of somebody else does not count. */
+    private suspend fun joinedUserIds(c: MatrixClient, roomId: String): Set<String> {
+        val rId = RoomId(roomId)
+        runCatching { c.user.loadMembers(rId, wait = false) }
+        val members = runCatching { c.user.getAll(rId).first() }.getOrNull() ?: return emptySet()
+        return members.mapNotNull { (userId, flow) ->
+            val user = runCatching { flow.first() }.getOrNull()
+            if (user?.event?.content?.membership?.value == "join") userId.full else null
+        }.toSet()
+    }
+
+    /** The version of the room, which decides how the state key of a membership looks. */
+    private suspend fun roomVersionOf(c: MatrixClient, roomId: String): String {
+        val room = runCatching { c.room.getById(RoomId(roomId)).firstOrNull() }.getOrNull()
+        return room?.createEventContent?.roomVersion ?: "1"
+    }
+
+    /**
+     * The transport as it goes into our membership.
+     *
+     * The LiveKit transports are published under the legacy type, so that the clients
+     * that only know it can read our membership.
+     */
+    private fun publishedTransport(transport: RtcTransport): RtcTransport =
+        if (transport.type == TRANSPORT_M_LIVEKIT) transport.copy(type = TRANSPORT_LIVEKIT) else transport
+
+    private fun rtcTxnId(): String = "mtx" + net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(12)
+        .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     override suspend fun initialize() = lifecycleMutex.withLock {
         if (!accountsReady) initializeAccountsLocked()
@@ -3020,6 +3242,9 @@ class MatrixRepositoryImpl : MatrixRepository {
             liveLocationRoomId?.let { roomId ->
                 withTimeoutOrNull(ACTIVITY_STOP_TIMEOUT_MS) { runCatching { stopLiveLocationShare(roomId) } }
             }
+            rtcSessionRoomId?.let { roomId ->
+                withTimeoutOrNull(ACTIVITY_STOP_TIMEOUT_MS) { runCatching { leaveRtcSession(roomId) } }
+            }
         }
         broadcastJob?.cancel()
         broadcastJob = null
@@ -3716,6 +3941,9 @@ class MatrixRepositoryImpl : MatrixRepository {
         const val EVENT_ROOM_MAP_MAX = 1000
         const val DEFAULT_TURN_TTL_SECONDS = 300L
 
+        /** How often the members of a call are read again, in case an event is missed. */
+        const val RTC_MEMBERS_POLL_MS = 15_000L
+
         /** Beacon broadcast cadence for live location shares (MSC3488). */
         const val LIVE_LOCATION_BEACON_INTERVAL_MS = 10_000L
         const val REPLY_RESOLVE_TIMEOUT_MS = 300L
@@ -3782,3 +4010,12 @@ data class PushersView(
 )
 
 /** Server-side push rules & pushers management (Element "notification settings"). */
+
+/** A member of a MatrixRTC session, as the app sees it. */
+private fun RtcMember.toInfo() = RtcMemberInfo(
+    userId = userId,
+    deviceId = deviceId,
+    memberId = memberId,
+    intent = intent,
+    expiresAt = expiresAt,
+)

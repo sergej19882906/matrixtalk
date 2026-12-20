@@ -14,6 +14,9 @@ BRIDGES = (
     "mautrix-telegram", "mautrix-whatsapp", "mautrix-signal", "mautrix-meta",
     "mautrix-gmessages", "mautrix-discord", "heisenbridge", "hookshot",
 )
+# The MatrixRTC focus (lk-jwt-service) is not a bridge and has no url: it is an
+# application service that the homeserver proxies the LiveKit endpoints to.
+RTC_SERVICE = "lk-jwt-service"
 
 
 def registration_files(root, yaml):
@@ -33,6 +36,40 @@ def registration_files(root, yaml):
                 raise ValueError(f"Invalid registration for {bridge}; configure it before restarting Synapse")
             found.append(str(path).replace("\\", "/"))
     return found
+
+
+def rtc_registration_file(root, yaml):
+    """The registration of the MatrixRTC focus, when it is deployed."""
+    directory = Path(root) / RTC_SERVICE
+    candidates = [directory / "registration.yaml", directory / "registration.yml"]
+    existing = [path for path in candidates if path.is_file()]
+    if len(existing) > 1:
+        raise ValueError(f"Ambiguous registration files for {RTC_SERVICE}")
+    for path in existing:
+        with path.open(encoding="utf-8") as stream:
+            registration = yaml.load(stream)
+        if not isinstance(registration, dict) or not all(
+            registration.get(field) for field in ("id", "as_token", "hs_token", "sender_localpart")
+        ):
+            raise ValueError(
+                f"Invalid registration for {RTC_SERVICE}; configure it before restarting Synapse"
+            )
+        return str(path).replace("\\", "/")
+    return None
+
+
+def matrix_rtc_transports():
+    """The LiveKit transport of the homeserver, when one is configured."""
+    url = os.environ.get("MATRIX_RTC_LIVEKIT_URL", "").strip()
+    if not url:
+        return []
+    transports = [{"type": "m.livekit", "url": url}]
+    # Older clients (and Element Call in the compatibility mode) know only the
+    # legacy transport and ask the focus service directly.
+    service_url = os.environ.get("MATRIX_RTC_LIVEKIT_SERVICE_URL", "").strip()
+    if service_url:
+        transports.append({"type": "livekit", "url": url, "livekit_service_url": service_url})
+    return transports
 
 
 def configure(config_path=CONFIG_PATH, registration_root="/data"):
@@ -70,8 +107,28 @@ def configure(config_path=CONFIG_PATH, registration_root="/data"):
     if not isinstance(user_services, list):
         raise ValueError("app_service_config_files must be a list")
     services = list(dict.fromkeys(user_services + registration_files(registration_root, yaml)))
+    rtc_registration = rtc_registration_file(registration_root, yaml)
+    if rtc_registration:
+        services.append(rtc_registration)
     if services or "app_service_config_files" in config:
         config["app_service_config_files"] = services
+
+    # MatrixRTC (MSC4143/4195): the LiveKit transport of the calls.
+    transports = matrix_rtc_transports()
+    if transports:
+        config["matrix_rtc"] = {"transports": transports}
+        experimental = config.get("experimental_features") or {}
+        # The focus is reached through the homeserver (MSC4502/4512); the unstable
+        # transports endpoint is what older clients read (MSC4143).
+        experimental["msc4143_enabled"] = True
+        experimental["msc4502_enabled"] = True
+        experimental["msc4512_enabled"] = True
+        config["experimental_features"] = experimental
+        # Delayed events (MSC4140) let the focus take a participant out of the call
+        # when their client dies.
+        config["max_event_delay_duration"] = os.environ.get(
+            "MATRIX_MAX_EVENT_DELAY", "24h"
+        )
 
     # Avoid a partially rewritten homeserver.yaml if discovery/serialization fails.
     path = Path(config_path)

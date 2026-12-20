@@ -17,6 +17,8 @@ services:
       - ./server-data/mautrix-discord:/data/mautrix-discord:ro
       - ./server-data/heisenbridge:/data/heisenbridge:ro
       - ./server-data/hookshot:/data/hookshot:ro
+      # The registration of the MatrixRTC focus (only when the rtc profile is used)
+      - ./server-data/lk-jwt-service:/data/lk-jwt-service:ro
     environment:
       SYNAPSE_SERVER_NAME: ${MATRIX_SERVER_NAME:?Set MATRIX_SERVER_NAME in .env}
       SYNAPSE_REPORT_STATS: "no"
@@ -61,6 +63,48 @@ services:
       interval: 60s
       timeout: 10s
       retries: 3
+
+  # MatrixRTC (group calls): the LiveKit SFU and the focus that mints the tokens.
+  # Enable with: docker compose -f docker-compose.bridges.yml --profile rtc up -d
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: matrix-talk-livekit
+    restart: unless-stopped
+    profiles: ["rtc"]
+    command: --config /etc/livekit.yaml
+    volumes:
+      - ./docker/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "${LIVEKIT_WS_PORT:-7880}:7880"
+      - "${LIVEKIT_TCP_PORT:-7881}:7881"
+      - "${LIVEKIT_UDP_PORT:-7882}:7882/udp"
+      - "${LIVEKIT_UDP_RANGE:-50100-50200}:${LIVEKIT_UDP_RANGE:-50100-50200}/udp"
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-lk-jwt-service}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
+    depends_on:
+      synapse:
+        condition: service_started
+
+  lk-jwt-service:
+    image: ghcr.io/element-hq/lk-jwt-service:latest
+    container_name: matrix-talk-lk-jwt-service
+    restart: unless-stopped
+    profiles: ["rtc"]
+    volumes:
+      - ./server-data/lk-jwt-service:/data
+    environment:
+      LIVEKIT_URL: "${MATRIX_RTC_LIVEKIT_URL:?Set MATRIX_RTC_LIVEKIT_URL in .env}"
+      LIVEKIT_KEY: "${LIVEKIT_API_KEY:-lk-jwt-service}"
+      LIVEKIT_SECRET: "${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
+      LIVEKIT_HS_SERVER_NAME: "${MATRIX_SERVER_NAME:?Set MATRIX_SERVER_NAME in .env}"
+      LIVEKIT_AS_TOKEN: "${LIVEKIT_AS_TOKEN:-}"
+      LIVEKIT_HS_TOKEN: "${LIVEKIT_HS_TOKEN:-}"
+      LIVEKIT_AS_REGISTRATION_FILE: /data/registration.yaml
+      LIVEKIT_CS_API_URL_OVERRIDES: "${MATRIX_SERVER_NAME:-localhost}:http://synapse:8008"
+      LIVEKIT_LOG_LEVEL: "${LIVEKIT_LOG_LEVEL:-info}"
+    depends_on:
+      synapse:
+        condition: service_started
 
   postgres:
     image: postgres:16-alpine

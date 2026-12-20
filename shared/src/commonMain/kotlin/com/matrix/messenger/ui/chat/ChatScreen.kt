@@ -168,6 +168,7 @@ fun ChatScreen(
     onStartCall: () -> Unit = {},
     onOpenRoomSettings: () -> Unit = {},
     onStartGroupCall: () -> Unit = {},
+    onStartNativeGroupCall: () -> Unit = {},
     onOpenThread: (String) -> Unit = {},
     viewModel: ChatViewModel = koinViewModel()
 ) {
@@ -178,6 +179,7 @@ fun ChatScreen(
     val voicePlayback by viewModel.voicePlayback.collectAsState()
     val broadcastPlaybackState by viewModel.broadcastPlayback.collectAsState()
     val myBroadcastState by viewModel.myBroadcast.collectAsState()
+    val groupCallParticipants by viewModel.groupCallParticipants.collectAsState()
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var editingMessage by remember { mutableStateOf<Message?>(null) }
@@ -606,6 +608,14 @@ fun ChatScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("Групповой звонок (нативный)") },
+                                leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null) },
+                                onClick = {
+                                    roomMenuExpanded = false
+                                    onStartNativeGroupCall()
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Поиск в чате") },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 onClick = {
@@ -727,6 +737,12 @@ fun ChatScreen(
                 }
                 else -> {
                     Column(modifier = Modifier.fillMaxSize()) {
+                        if (groupCallParticipants > 0) {
+                            GroupCallBanner(
+                                participants = groupCallParticipants,
+                                onJoin = onStartNativeGroupCall,
+                            )
+                        }
                         if (showPinned && uiState.pinnedMessages.isNotEmpty()) {
                             PinnedBanner(
                                 pinned = uiState.pinnedMessages,
@@ -2158,6 +2174,37 @@ private fun GalleryPanel(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+    }
+}
+
+/** The banner that offers to join the group call running in the room. */
+@Composable
+private fun GroupCallBanner(
+    participants: Int,
+    onJoin: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Groups,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "В комнате идёт звонок ($participants)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onJoin) {
+                Text("Присоединиться")
             }
         }
     }

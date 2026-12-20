@@ -245,3 +245,13 @@ actual fun stopLiveLocationForeground() {
     val context = appContext ?: return
     com.matrix.messenger.service.LiveLocationService.stop(context)
 }
+
+actual fun startGroupCallForeground(title: String?) {
+    val context = appContext ?: return
+    com.matrix.messenger.service.GroupCallService.start(context, title)
+}
+
+actual fun stopGroupCallForeground() {
+    val context = appContext ?: return
+    com.matrix.messenger.service.GroupCallService.stop(context)
+}

@@ -90,3 +90,12 @@ expect fun startVoiceBroadcastForeground(description: String? = null)
 
 /** Ends the voice broadcast foreground state. */
 expect fun stopVoiceBroadcastForeground()
+
+/**
+ * Keeps the group call running while the app is backgrounded: a foreground service
+ * with the call on Android; no-op on desktop.
+ */
+expect fun startGroupCallForeground(title: String? = null)
+
+/** Ends the group call foreground state. */
+expect fun stopGroupCallForeground()

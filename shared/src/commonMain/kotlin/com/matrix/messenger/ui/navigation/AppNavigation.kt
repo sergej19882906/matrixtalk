@@ -5,6 +5,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -49,11 +50,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.matrix.messenger.data.model.CallState
+import com.matrix.messenger.data.model.RtcNotificationInfo
 import com.matrix.messenger.ui.settings.PinLockScreen
 import com.matrix.messenger.data.repository.CallRepository
+import com.matrix.messenger.data.repository.GroupCallRepository
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.ui.bridges.BridgesScreen
 import com.matrix.messenger.ui.call.CallScreen
+import com.matrix.messenger.ui.call.GroupCallScreen
+import com.matrix.messenger.ui.call.IncomingGroupCallCard
 import com.matrix.messenger.ui.chat.ChatScreen
 import com.matrix.messenger.ui.home.HomeScreen
 import com.matrix.messenger.ui.login.LoginScreen
@@ -121,10 +126,24 @@ fun AppNavigation(
             navController.currentDestination?.route != Screen.Call.route
         ) navController.navigate(Screen.Call.route)
     }
+    // A group call somebody started asks us to join; the card asks the user.
+    val groupCallRepository: GroupCallRepository = koinInject()
+    var incomingCall by remember { mutableStateOf<RtcNotificationInfo?>(null) }
+    var incomingRoomName by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        matrixRepository.rtcNotifications.collect { notification ->
+            // A call we are already in needs no invitation.
+            if (groupCallRepository.roomId == notification.roomId) return@collect
+            incomingRoomName = matrixRepository.getRoomInfo(notification.roomId)?.name
+            incomingCall = notification
+        }
+    }
+
+    Box(modifier = modifier) {
     NavHost(
         navController = navController,
         startDestination = startDestination,
-        modifier = modifier
+        modifier = Modifier.fillMaxSize()
     ) {
         composable(
             route = Screen.Login.route,
@@ -169,7 +188,8 @@ fun AppNavigation(
                 },
                 onOpenRoomSettings = { navController.navigate(Screen.RoomSettings.createRoute(roomId)) },
                 onOpenThread = { rootId -> navController.navigate(Screen.Thread.createRoute(roomId, rootId)) },
-                onStartGroupCall = { navController.navigate(Screen.CallWidget.createRoute(roomId)) }
+                onStartGroupCall = { navController.navigate(Screen.CallWidget.createRoute(roomId)) },
+                            onStartNativeGroupCall = { navController.navigate(Screen.GroupCall.createRoute(roomId)) }
             )
         }
 
@@ -287,6 +307,19 @@ fun AppNavigation(
             )
         }
 
+        composable(
+            route = Screen.GroupCall.route,
+            arguments = listOf(
+                navArgument("roomId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            GroupCallScreen(
+                roomId = roomId,
+                onCallEnded = { navController.popBackStack() },
+            )
+        }
+
         composable(Screen.Settings.route) {
             com.matrix.messenger.ui.settings.SettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
@@ -337,6 +370,31 @@ fun AppNavigation(
                 }
             )
         }
+    }
+
+    incomingCall?.let { notification ->
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            IncomingGroupCallCard(
+                notification = notification,
+                roomName = incomingRoomName,
+                onAccept = {
+                    incomingCall = null
+                    navController.navigate(Screen.GroupCall.createRoute(notification.roomId))
+                },
+                onDecline = {
+                    incomingCall = null
+                    scope.launch {
+                        runCatching {
+                            matrixRepository.declineRtcCall(notification.roomId, notification.eventId)
+                        }
+                    }
+                },
+            )
+        }
+    }
     }
 
     // A notification tapped while another screen is open (the home screen handles its own
@@ -451,7 +509,8 @@ private fun TwoPaneHome(
                             },
                             onOpenRoomSettings = { navController.navigate(Screen.RoomSettings.createRoute(roomId)) },
                             onOpenThread = { rootId -> navController.navigate(Screen.Thread.createRoute(roomId, rootId)) },
-                            onStartGroupCall = { navController.navigate(Screen.CallWidget.createRoute(roomId)) }
+                            onStartGroupCall = { navController.navigate(Screen.CallWidget.createRoute(roomId)) },
+                            onStartNativeGroupCall = { navController.navigate(Screen.GroupCall.createRoute(roomId)) }
                         )
                     }
                 }

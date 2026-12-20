@@ -140,5 +140,71 @@ class ConfigurationTests(unittest.TestCase):
         self.assertTrue(all("_" not in key for key in config))
 
 
+    def rtc_registration(self, valid=True):
+        path = self.root / "lk-jwt-service" / "registration.yaml"
+        path.parent.mkdir(exist_ok=True)
+        document = dict(id="lk-jwt-service", as_token="MOCK_ONLY_AS", hs_token="MOCK_ONLY_HS",
+                        sender_localpart="_lk_jwt_service", url=None)
+        if not valid:
+            del document["hs_token"]
+        path.write_text(pyyaml.safe_dump(document), encoding="utf-8")
+        return path.as_posix()
+
+    def apply_with_rtc(self, **environment):
+        values = {"POSTGRES_PASSWORD": "MOCK_ONLY_PASSWORD", "TURN_SHARED_SECRET": "",
+                  "SYNAPSE_REGISTRATION_SHARED_SECRET": ""}
+        values.update(environment)
+        with patch.dict(os.environ, values, clear=True):
+            configuration.configure(self.config, self.root)
+        return pyyaml.safe_load(self.config.read_text(encoding="utf-8"))
+
+    def test_the_livekit_transport_is_written_when_it_is_configured(self):
+        result = self.apply_with_rtc(MATRIX_RTC_LIVEKIT_URL="wss://rtc.example.test")
+        transports = result["matrix_rtc"]["transports"]
+        self.assertEqual("m.livekit", transports[0]["type"])
+        self.assertEqual("wss://rtc.example.test", transports[0]["url"])
+        experimental = result["experimental_features"]
+        self.assertTrue(experimental["msc4502_enabled"])
+        self.assertTrue(experimental["msc4512_enabled"])
+        self.assertTrue(experimental["msc4143_enabled"])
+        self.assertEqual("24h", result["max_event_delay_duration"])
+
+    def test_without_a_transport_the_calls_stay_off(self):
+        result = self.apply_with_rtc()
+        self.assertNotIn("matrix_rtc", result)
+        self.assertNotIn("max_event_delay_duration", result)
+
+    def test_the_legacy_transport_is_added_for_older_clients(self):
+        result = self.apply_with_rtc(MATRIX_RTC_LIVEKIT_URL="wss://rtc.example.test",
+                                     MATRIX_RTC_LIVEKIT_SERVICE_URL="https://rtc.example.test/livekit/jwt")
+        types = [transport["type"] for transport in result["matrix_rtc"]["transports"]]
+        self.assertEqual(["m.livekit", "livekit"], types)
+
+    def test_the_focus_registration_is_added_to_the_services(self):
+        registration = self.rtc_registration()
+        result = self.apply_with_rtc(MATRIX_RTC_LIVEKIT_URL="wss://rtc.example.test")
+        self.assertIn(registration, result["app_service_config_files"])
+
+    def test_an_invalid_focus_registration_leaves_the_config_unchanged(self):
+        before = self.config.read_bytes()
+        self.rtc_registration(valid=False)
+        with self.assertRaises(ValueError):
+            self.apply_with_rtc(MATRIX_RTC_LIVEKIT_URL="wss://rtc.example.test")
+        self.assertEqual(before, self.config.read_bytes())
+
+    def test_the_rtc_services_have_their_own_profile(self):
+        services = pyyaml.safe_load((ROOT / "docker-compose.bridges.yml").read_text(encoding="utf-8"))["services"]
+        self.assertEqual(["rtc"], services["livekit"]["profiles"])
+        self.assertEqual(["rtc"], services["lk-jwt-service"]["profiles"])
+        self.assertIn("./server-data/lk-jwt-service:/data/lk-jwt-service:ro", services["synapse"]["volumes"])
+        self.assertIn("LIVEKIT_KEYS", services["livekit"]["environment"])
+        self.assertIn("LIVEKIT_AS_REGISTRATION_FILE", services["lk-jwt-service"]["environment"])
+
+    def test_the_setup_script_writes_the_registration_without_printing_secrets(self):
+        script = (ROOT / "scripts" / "setup-rtc.py").read_text(encoding="utf-8")
+        self.assertIn("registration.yaml", script)
+        self.assertNotIn("print(as_token", script)
+        self.assertNotIn("print(hs_token", script)
+
 if __name__ == "__main__":
     unittest.main()

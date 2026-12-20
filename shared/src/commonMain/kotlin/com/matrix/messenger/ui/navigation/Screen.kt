@@ -13,6 +13,10 @@ sealed class Screen(val route: String) {
         }
     }
     object Call : Screen("call")
+    /** The native group call of a room (MatrixRTC over LiveKit). */
+    object GroupCall : Screen("group_call/{roomId}") {
+        fun createRoute(roomId: String): String = "group_call/$roomId"
+    }
     object CallWidget : Screen("call_widget/{roomId}") {
         fun createRoute(roomId: String): String = "call_widget/$roomId"
     }

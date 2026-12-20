@@ -138,3 +138,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+tasks.withType<Test>().configureEach {
+    // LiveKitLocalServerTest needs a livekit-server binary and is skipped without it:
+    //   gradle ... -Dmatrixtalk.livekitServer=<path to livekit-server>
+    System.getProperty("matrixtalk.livekitServer")?.let { systemProperty("matrixtalk.livekitServer", it) }
+}

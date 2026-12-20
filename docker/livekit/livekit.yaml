@@ -1,0 +1,20 @@
+# The LiveKit SFU of the MatrixRTC calls.
+#
+# The API key and the secret are not in this file: they come from the environment
+# (LIVEKIT_KEYS), so that the same pair is used by the focus service.
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50100
+  port_range_end: 50200
+  use_external_ip: true
+room:
+  # Only the focus service creates the rooms of the calls.
+  auto_create: false
+webhook:
+  # The focus service learns from the SFU when a participant drops off.
+  api_key: lk-jwt-service
+  urls:
+    - http://lk-jwt-service:8080/sfu_webhook
+logging:
+  level: info

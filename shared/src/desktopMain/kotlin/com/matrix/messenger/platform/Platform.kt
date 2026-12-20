@@ -214,3 +214,8 @@ actual fun stopLiveLocationForeground() = Unit
 actual fun startVoiceBroadcastForeground(description: String?) = Unit
 
 actual fun stopVoiceBroadcastForeground() = Unit
+
+// Desktop keeps the call while the window is open; there is no background service.
+actual fun startGroupCallForeground(title: String?) = Unit
+
+actual fun stopGroupCallForeground() = Unit

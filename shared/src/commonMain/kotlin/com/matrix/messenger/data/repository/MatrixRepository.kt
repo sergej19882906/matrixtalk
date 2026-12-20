@@ -18,6 +18,11 @@ import net.folivo.trixnity.core.model.push.PushRuleKind
 import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.model.RoomSettingsInfo
 import com.matrix.messenger.data.model.RoomTrust
+import com.matrix.messenger.data.model.RtcCallIntent
+import com.matrix.messenger.data.model.RtcMemberInfo
+import com.matrix.messenger.data.model.RtcNotificationInfo
+import com.matrix.messenger.data.model.RtcSessionAccess
+import com.matrix.messenger.data.model.RtcTransportInfo
 import com.matrix.messenger.data.model.SelfVerificationInfo
 import com.matrix.messenger.data.model.LoginResult
 import com.matrix.messenger.data.model.MatrixUser
@@ -41,6 +46,39 @@ interface MatrixRepository {
 
     /** TURN/STUN credentials from the homeserver (empty if unsupported or unreachable). */
     suspend fun getTurnServers(): List<IceServer>
+
+    // --- MatrixRTC (group calls) ---
+
+    /** The members of the room call, as the room state has them. */
+    suspend fun getRtcMembers(roomId: String): List<RtcMemberInfo>
+
+    /** The members of the room call, live: it changes when somebody joins or leaves. */
+    fun getRtcMembersFlow(roomId: String): Flow<List<RtcMemberInfo>>
+
+    /** The call notifications of the rooms: somebody asks us to join a call. */
+    val rtcNotifications: Flow<RtcNotificationInfo>
+
+    /** The transport the homeserver offers for MatrixRTC sessions; null when it offers none. */
+    suspend fun getRtcTransport(): RtcTransportInfo?
+
+    /**
+     * Joins the room call: writes our membership into the room state and returns the
+     * way to the media of the session.
+     */
+    suspend fun joinRtcSession(
+        roomId: String,
+        intent: RtcCallIntent,
+        notificationType: String? = null,
+    ): Result<RtcSessionAccess>
+
+    /** Leaves the room call we are in. */
+    suspend fun leaveRtcSession(roomId: String)
+
+    /** Sends the notification of the call (MSC4075). */
+    suspend fun sendRtcNotification(roomId: String): Result<String>
+
+    /** Declines a call notification (MSC4310). */
+    suspend fun declineRtcCall(roomId: String, notificationEventId: String): Result<Unit>
 
     /** The other member's user id for a direct (1:1) room, null for group rooms. */
     suspend fun resolveDirectChatPeerId(roomId: String): String?

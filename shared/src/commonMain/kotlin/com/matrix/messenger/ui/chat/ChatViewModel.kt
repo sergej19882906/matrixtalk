@@ -149,6 +149,10 @@ class ChatViewModel(
 
     private var roomScope: CoroutineScope? = null
 
+    /** How many people are in the group call of this room; zero when there is none. */
+    private val _groupCallParticipants = MutableStateFlow(0)
+    val groupCallParticipants: StateFlow<Int> = _groupCallParticipants.asStateFlow()
+
     fun setRoomId(roomId: String) {
         if (_uiState.value.roomId != roomId) {
             roomScope?.cancel()
@@ -165,9 +169,19 @@ class ChatViewModel(
             roomScope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
             observeMessages(roomId)
             observePeerPresence(roomId)
+            observeGroupCall(roomId)
             if (!presencePublished) {
                 presencePublished = true
                 roomScope?.launch { runCatching { matrixRepository.setOwnPresence(true) } }
+            }
+        }
+    }
+
+    /** Watches the MatrixRTC session of the room: its members are the ones in the call. */
+    private fun observeGroupCall(roomId: String) {
+        roomScope?.launch {
+            matrixRepository.getRtcMembersFlow(roomId).collect { members ->
+                _groupCallParticipants.value = members.map { it.userId }.distinct().size
             }
         }
     }

@@ -27,6 +27,11 @@ import com.matrix.messenger.data.model.IceServer
 import com.matrix.messenger.data.model.LoginResult
 import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.model.PublicRoomItem
+import com.matrix.messenger.data.model.RtcCallIntent
+import com.matrix.messenger.data.model.RtcMemberInfo
+import com.matrix.messenger.data.model.RtcNotificationInfo
+import com.matrix.messenger.data.model.RtcSessionAccess
+import com.matrix.messenger.data.model.RtcTransportInfo
 import com.matrix.messenger.data.model.SearchResultItem
 import com.matrix.messenger.data.model.Message
 import kotlinx.coroutines.flow.Flow
@@ -56,6 +61,20 @@ class CallRepositoryTest {
         }
 
         override suspend fun getTurnServers(): List<IceServer> = emptyList()
+        override suspend fun getRtcMembers(roomId: String): List<RtcMemberInfo> = emptyList()
+        override fun getRtcMembersFlow(roomId: String): Flow<List<RtcMemberInfo>> = MutableStateFlow(emptyList())
+        override val rtcNotifications: Flow<RtcNotificationInfo> = MutableSharedFlow()
+        override suspend fun getRtcTransport(): RtcTransportInfo? = null
+        override suspend fun joinRtcSession(
+            roomId: String,
+            intent: RtcCallIntent,
+            notificationType: String?,
+        ): Result<RtcSessionAccess> = Result.failure(UnsupportedOperationException())
+        override suspend fun leaveRtcSession(roomId: String) = Unit
+        override suspend fun sendRtcNotification(roomId: String): Result<String> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun declineRtcCall(roomId: String, notificationEventId: String): Result<Unit> =
+            Result.failure(UnsupportedOperationException())
         override suspend fun resolveDirectChatPeerId(roomId: String): String? = null
         override suspend fun searchMessages(query: String, limit: Int): List<SearchResultItem> = emptyList()
         override suspend fun searchPublicRooms(query: String?, limit: Int): List<PublicRoomItem> = emptyList()
