@@ -34,8 +34,9 @@
   (client, repository-realm, csapi), Realm Kotlin, Ktor Darwin 2.3.12,
   Compose UI UIKit 1.7.1, Koin 4.0.0, kotlinx-coroutines 1.9.0, Coil 3.0.4.
 - **Блокер:** `navigation-compose:2.8.0-alpha10` не публикует `iosarm64` (404).
-  Нужно обновить навигацию до версии с iOS-таргетом или предусмотреть
-  iOS-навигацию отдельно.
+  Проверено на Maven Central: iOS-артефакты навигации есть только начиная с
+  `2.10.0-alpha01` (последняя — `2.10.0`). Обновление навигации затрагивает все
+  платформы, поэтому это отдельный шаг с проверкой Android/Desktop.
 - Звонки: собственный LiveKit-движок над `org.webrtc` (Android) и
   `webrtc-java` (Desktop). На iOS нужен свой `RtcPlatform`/`WebRtcEngine` actual.
 - Push на Android: UnifiedPush/ntfy. На iOS UnifiedPush недоступен: нужен APNs.
