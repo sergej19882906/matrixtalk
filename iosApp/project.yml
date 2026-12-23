@@ -1,0 +1,30 @@
+name: MatrixTalk
+options:
+  bundleIdPrefix: com.matrix.messenger
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  MatrixTalk:
+    type: application
+    platform: iOS
+    sources:
+      - path: MatrixTalk
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.matrix.messenger.ios
+        INFOPLIST_FILE: MatrixTalk/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  MatrixTalk:
+    build:
+      targets:
+        MatrixTalk: all
+    run:
+      config: Debug

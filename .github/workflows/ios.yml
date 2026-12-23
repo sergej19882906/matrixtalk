@@ -1,0 +1,30 @@
+name: iOS
+
+on:
+  push:
+    branches: ['ios-port']
+    paths: ['iosApp/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['iosApp/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        working-directory: iosApp
+        run: xcodegen generate
+      - name: Build for the simulator (no signing)
+        working-directory: iosApp
+        run: |
+          set -euo pipefail
+          xcodebuild -project MatrixTalk.xcodeproj -scheme MatrixTalk \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build
