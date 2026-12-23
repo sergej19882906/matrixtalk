@@ -29,6 +29,7 @@ import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.model.Message
 import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.model.SearchResultItem
+import com.matrix.messenger.data.model.UrlPreview
 import com.matrix.messenger.data.model.VerificationUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,6 +87,12 @@ interface MatrixRepository {
     /** Server-side full-text search over message bodies. */
     suspend fun searchMessages(query: String, limit: Int = 30): List<SearchResultItem>
 
+    /**
+     * OpenGraph preview of [url] fetched through the homeserver; the link is never
+     * requested directly. Null when previews are disabled in the settings or the
+     * fetch failed (the result is cached per url).
+     */
+    suspend fun getUrlPreview(url: String): UrlPreview?
     /** Public room directory of the homeserver. */
     suspend fun searchPublicRooms(query: String?, limit: Int = 30): List<PublicRoomItem>
 

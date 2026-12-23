@@ -46,6 +46,8 @@ import com.matrix.messenger.data.model.RtcNotificationInfo
 import com.matrix.messenger.data.model.RtcSessionAccess
 import com.matrix.messenger.data.model.RtcTransportInfo
 import com.matrix.messenger.data.model.SearchResultItem
+import com.matrix.messenger.data.model.UrlPreview
+import com.matrix.messenger.data.model.parseUrlPreview
 import com.matrix.messenger.data.model.VerificationUiState
 import com.matrix.messenger.data.push.AccountNotifications
 import com.matrix.messenger.data.push.BackgroundNotification
@@ -67,6 +69,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
 import io.ktor.http.Url
 import io.ktor.http.contentType
@@ -392,6 +395,27 @@ class MatrixRepositoryImpl : MatrixRepository {
                 timestamp = event.originTimestamp
             )
         }.take(limit)
+    }
+
+    /** Previews of links, one request per url; cleared when it grows too large. */
+    private val urlPreviewCache = java.util.concurrent.ConcurrentHashMap<String, UrlPreview>()
+
+    override suspend fun getUrlPreview(url: String): UrlPreview? {
+        // Privacy: no link leaves the device unless the user turned previews on.
+        if (SessionStore.readUrlPreviewsEnabled() != true) return null
+        urlPreviewCache[url]?.let { return it }
+        val c = client ?: return null
+        return runCatching {
+            val response = c.api.httpClient.baseClient.get(
+                "/_matrix/client/v1/media/preview_url?url=${url.encodeURLParameter()}"
+            )
+            if (!response.status.isSuccess()) return@runCatching null
+            val body = apiJson.parseToJsonElement(response.bodyAsText()).jsonObject
+            parseUrlPreview(url, body)?.also { preview ->
+                if (urlPreviewCache.size > 128) urlPreviewCache.clear()
+                urlPreviewCache[url] = preview
+            }
+        }.onFailure { logError("UrlPreview", "Could not load the preview of $url", it) }.getOrNull()
     }
 
     override suspend fun searchPublicRooms(query: String?, limit: Int): List<PublicRoomItem> {

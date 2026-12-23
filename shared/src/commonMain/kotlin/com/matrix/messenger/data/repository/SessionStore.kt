@@ -83,7 +83,8 @@ open class SessionPreferencesStore(
         val proxyUsername: String? = null,
         val proxyPassword: String? = null,
         val language: String? = null,
-        val featureFlags: Map<String, Boolean>? = null
+        val featureFlags: Map<String, Boolean>? = null,
+        val urlPreviewsEnabled: Boolean? = null
     ) {
         fun pinState() = StoredPinState(pinHash, pinFailedAttempts, pinRetryAtEpochMillis)
 
@@ -159,6 +160,14 @@ open class SessionPreferencesStore(
     suspend fun readNotificationsEnabled(): Boolean? = mutex.withLock { load().notificationsEnabled }
     suspend fun saveNotificationsEnabled(enabled: Boolean) = mutex.withLock {
         save(load().copy(notificationsEnabled = enabled))
+    }
+    /**
+     * Whether links may be sent to the homeserver for a preview. null = never
+     * configured, treated as off: a link leaves the device only with consent.
+     */
+    suspend fun readUrlPreviewsEnabled(): Boolean? = mutex.withLock { load().urlPreviewsEnabled }
+    suspend fun saveUrlPreviewsEnabled(enabled: Boolean) = mutex.withLock {
+        save(load().copy(urlPreviewsEnabled = enabled))
     }
     suspend fun readVideoDevice(): String? = mutex.withLock { load().videoDevice }
     suspend fun saveVideoDevice(device: String) = mutex.withLock { save(load().copy(videoDevice = device)) }

@@ -445,6 +445,8 @@ interface AppStrings {
     val authStepDummyHint: String
     val authEmailRequired: String
     val loginFieldsRequired: String
+    val urlPreviewsSetting: String
+    val urlPreviewsSettingDesc: String
     fun authUnknownStage(stage: String): String
 }
 
@@ -872,6 +874,8 @@ object RuStrings : AppStrings {
     override val authStepDummyHint = "Подтверждение у сервера…"
     override val authEmailRequired = "Укажите email"
     override val loginFieldsRequired = "Введите логин и пароль"
+    override val urlPreviewsSetting = "Предпросмотр ссылок"
+    override val urlPreviewsSettingDesc = "Ссылки из сообщений отправляются на ваш homeserver, чтобы получить заголовок и картинку. Выключено — ссылки не покидают устройство."
     override fun authUnknownStage(stage: String) = "Сервер требует неподдерживаемый шаг: $stage"
 }
 
@@ -1295,6 +1299,8 @@ object EnStrings : AppStrings {
     override val authStepDummyHint = "Confirming with the server…"
     override val authEmailRequired = "Enter an email"
     override val loginFieldsRequired = "Enter username and password"
+    override val urlPreviewsSetting = "Link previews"
+    override val urlPreviewsSettingDesc = "Links from messages are sent to your homeserver to fetch their title and image. When off, links never leave the device."
     override fun authUnknownStage(stage: String) = "The server requires an unsupported step: $stage"
 }
 

@@ -32,6 +32,8 @@ data class SettingsUiState(
     val language: AppLanguage = AppLanguage.RU,
     val featureFlags: Map<FeatureFlag, Boolean> = emptyMap(),
     val notificationsEnabled: Boolean = true,
+    /** Link previews: off until the user consents (links leave the device for them). */
+    val urlPreviewsEnabled: Boolean = false,
     val displayNameInput: String = "",
     val isSavingName: Boolean = false,
     val audioInputDevices: List<MediaDeviceInfo> = emptyList(),
@@ -76,6 +78,7 @@ data class SettingsUiState(
     val isSavingPin: Boolean = false,
     val isSavingProxy: Boolean = false,
     val isSavingNotifications: Boolean = false,
+    val isSavingUrlPreviews: Boolean = false,
     val isSavingNotificationRules: Boolean = false,
     val errorMessage: String? = null
 )
@@ -161,6 +164,12 @@ class SettingsViewModel(
             attempt("Не удалось загрузить настройки уведомлений") {
                 val enabled = SessionStore.readNotificationsEnabled() ?: true
                 _uiState.update { it.copy(notificationsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            attempt("Не удалось загрузить настройку предпросмотра ссылок") {
+                val enabled = SessionStore.readUrlPreviewsEnabled() ?: false
+                _uiState.update { it.copy(urlPreviewsEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -441,6 +450,22 @@ class SettingsViewModel(
                 }
             } finally {
                 _uiState.update { it.copy(isSavingNotifications = false) }
+            }
+        }
+    }
+
+    /** The privacy switch of link previews: off means no link leaves the device. */
+    fun setUrlPreviewsEnabled(enabled: Boolean) {
+        if (_uiState.value.isSavingUrlPreviews) return
+        _uiState.update { it.copy(isSavingUrlPreviews = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                attempt("Не удалось сохранить настройку предпросмотра ссылок") {
+                    SessionStore.saveUrlPreviewsEnabled(enabled)
+                    _uiState.update { it.copy(urlPreviewsEnabled = enabled) }
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingUrlPreviews = false) }
             }
         }
     }

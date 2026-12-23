@@ -115,6 +115,7 @@ import com.matrix.messenger.data.model.GeoUri
 import com.matrix.messenger.data.model.LiveLocationBeacon
 import com.matrix.messenger.data.model.ReadReceipt
 import com.matrix.messenger.data.model.Message
+import com.matrix.messenger.data.model.firstHttpUrl
 import com.matrix.messenger.data.model.MessageType
 import com.matrix.messenger.data.model.StickerItem
 import com.matrix.messenger.data.model.UiEvent
@@ -1847,6 +1848,12 @@ internal fun MessageItem(
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = bubbleContentColor
                                                 )
+                                            }
+                                            // One OpenGraph card for the first link; the
+                                            // repository decides whether it is fetched at all.
+                                            firstHttpUrl(message.body)?.let { link ->
+                                                Spacer(Modifier.height(6.dp))
+                                                UrlPreviewCard(url = link, isMine = message.isMine)
                                             }
                                         }
                                     }
