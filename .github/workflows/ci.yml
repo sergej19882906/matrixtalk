@@ -116,6 +116,8 @@ jobs:
           sed -i 's/replace-with-a-long-random-password/testpass123/g' .env
           sed -i 's/replace-with-a-long-random-secret/testsecret123/g' .env
           sed -i 's/replace-with-another-random-secret/testadminsecret123/g' .env
+          # Optional at runtime, but the RTC services interpolate it as required.
+          sed -i 's|^MATRIX_RTC_LIVEKIT_URL=.*|MATRIX_RTC_LIVEKIT_URL=wss://livekit.example.com|' .env
           docker compose -f docker-compose.bridges.yml config --quiet
 
       - name: Validate docker-compose.arm64.yml override
