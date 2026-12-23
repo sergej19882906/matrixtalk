@@ -96,6 +96,7 @@ class CallRepositoryTest {
         override suspend fun initialize() = Unit
         override suspend fun login(homeServer: String, username: String, password: String) = LoginResult.Error("test")
         override suspend fun loginWithToken(homeServer: String, userId: String, accessToken: String) = LoginResult.Error("test")
+        override suspend fun loginWithSso(homeServer: String, loginToken: String) = LoginResult.Error("test")
         override suspend fun logout() = Unit
         override val accounts: StateFlow<AccountsSnapshot?> = MutableStateFlow(null)
         override suspend fun switchAccount(accountId: String) = Unit

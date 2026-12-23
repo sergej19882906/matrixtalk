@@ -2,6 +2,8 @@ package com.matrix.messenger.di
 
 import com.matrix.messenger.data.repository.CallRepository
 import com.matrix.messenger.data.repository.GroupCallRepository
+import com.matrix.messenger.data.repository.AuthRepository
+import com.matrix.messenger.data.repository.AuthRepositoryImpl
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.MatrixRepositoryImpl
 import com.matrix.messenger.ui.call.CallViewModel
@@ -10,23 +12,31 @@ import com.matrix.messenger.ui.chat.ChatViewModel
 import com.matrix.messenger.ui.spaces.SpacesViewModel
 import com.matrix.messenger.ui.home.HomeViewModel
 import com.matrix.messenger.ui.login.LoginViewModel
+import com.matrix.messenger.ui.login.RegisterViewModel
+import com.matrix.messenger.ui.login.ForgotPasswordViewModel
 import com.matrix.messenger.ui.rooms.RoomsCatalogViewModel
 import com.matrix.messenger.ui.search.SearchViewModel
 import com.matrix.messenger.ui.settings.DevicesViewModel
 import com.matrix.messenger.ui.settings.SettingsViewModel
 import org.koin.compose.viewmodel.dsl.viewModel
 import org.koin.compose.viewmodel.dsl.viewModelOf
-import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 
 val sharedModule = module {
-    singleOf<MatrixRepository>(::MatrixRepositoryImpl)
+    single<MatrixRepository> {
+        MatrixRepositoryImpl().also { repository ->
+            repository.stopGroupCall = { get<GroupCallRepository>().endCall() }
+        }
+    }
+    single<AuthRepository> { AuthRepositoryImpl() }
     // Explicit lambda (not singleOf): the engine is a default constructor parameter
     // and must not be resolved by Koin.
     single { CallRepository(get()) }
     // The group call keeps the media and the MatrixRTC membership of one room together.
     single { GroupCallRepository(get()) }
     viewModelOf(::LoginViewModel)
+    viewModelOf(::RegisterViewModel)
+    viewModelOf(::ForgotPasswordViewModel)
     viewModelOf(::HomeViewModel)
     viewModelOf(::ChatViewModel)
     viewModelOf(::CallViewModel)

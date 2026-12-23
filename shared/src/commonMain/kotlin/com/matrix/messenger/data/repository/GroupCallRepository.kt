@@ -11,9 +11,11 @@ import com.matrix.messenger.data.model.RtcCallIntent
 import com.matrix.messenger.data.model.RtcMemberInfo
 import com.matrix.messenger.platform.startGroupCallForeground
 import com.matrix.messenger.platform.stopGroupCallForeground
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * A group call of a room: the MatrixRTC session on the Matrix side and the media that
@@ -89,16 +92,24 @@ class GroupCallRepository(
      */
     suspend fun startCall(roomId: String, isVideo: Boolean): Result<Unit> {
         val started = mutex.withLock {
-            if (room != null) return@withLock Result.success(Unit)
+            if (room != null) {
+                // Already connected to this very room (e.g. the screen was recreated): keep it.
+                if (currentRoomId == roomId && _status.value != GroupCallStatus.FAILED) {
+                    return@withLock Result.success(Unit)
+                }
+                // A failed session or a call of another room must be torn down, not reused.
+                teardownLocked()
+            }
             _status.value = GroupCallStatus.CONNECTING
             _error.value = null
             try {
                 val intent = if (isVideo) RtcCallIntent.VIDEO else RtcCallIntent.AUDIO
                 val access = matrixRepository.joinRtcSession(roomId, intent).getOrThrow()
                 val liveRoom = roomFactory(scope, { message, problem -> logCall(message, problem) })
-                liveRoom.join(access.url, access.token)
+                // Own the room before join so any failure below closes it and leaves the session.
                 room = liveRoom
                 currentRoomId = roomId
+                liveRoom.join(access.url, access.token)
                 liveRoom.setMicrophoneEnabled(true)
                 if (isVideo) liveRoom.setCameraEnabled(true)
                 _isMuted.value = false
@@ -109,14 +120,11 @@ class GroupCallRepository(
                 followRoom(liveRoom, roomId)
                 _status.value = GroupCallStatus.CONNECTED
                 Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) { runCatching { failCallLocked(null, roomId) } }
+                throw cancelled
             } catch (problem: Throwable) {
-                _status.value = GroupCallStatus.FAILED
-                _error.value = problem.message
-                // The membership must not outlive a call that never came up.
-                runCatching { matrixRepository.leaveRtcSession(roomId) }
-                runCatching { room?.close() }
-                room = null
-                currentRoomId = null
+                runCatching { failCallLocked(problem.message, roomId) }
                 Result.failure(problem)
             }
         }
@@ -126,21 +134,52 @@ class GroupCallRepository(
     /** Leaves the call: the media and the membership both go. */
     suspend fun endCall() {
         mutex.withLock {
-            val liveRoom = room
-            val roomId = currentRoomId
-            room = null
-            currentRoomId = null
-            followers?.cancel()
-            followers = null
+            teardownLocked()
             _status.value = GroupCallStatus.IDLE
-            _participants.value = emptyList()
-            _videoTiles.value = emptyList()
-            _isMuted.value = false
-            _isCameraEnabled.value = false
-            _isScreenSharing.value = false
-            liveRoom?.let { runCatching { it.close() } }
-            roomId?.let { runCatching { matrixRepository.leaveRtcSession(it) } }
-            stopGroupCallForeground()
+            _error.value = null
+        }
+    }
+
+    /**
+     * Releases every resource of the call; the caller sets the terminal status.
+     * [extraLeaveRoomId] covers a failure after joining MatrixRTC but before the room was stored.
+     */
+    private suspend fun teardownLocked(extraLeaveRoomId: String? = null) {
+        val liveRoom = room
+        val roomId = currentRoomId
+        room = null
+        currentRoomId = null
+        followers?.cancel()
+        followers = null
+        _participants.value = emptyList()
+        _videoTiles.value = emptyList()
+        _isMuted.value = false
+        _isCameraEnabled.value = false
+        _isScreenSharing.value = false
+        _isSpeakerOn.value = true
+        liveRoom?.let { runCatching { it.close() } }
+        listOfNotNull(roomId, extraLeaveRoomId).distinct().forEach { id ->
+            runCatching { matrixRepository.leaveRtcSession(id) }
+        }
+        runCatching { stopGroupCallForeground() }
+    }
+
+    /** Tears the call down and leaves it in [GroupCallStatus.FAILED] for the UI to report. */
+    private suspend fun failCallLocked(message: String?, extraLeaveRoomId: String? = null) {
+        _status.value = GroupCallStatus.FAILED
+        _error.value = message
+        teardownLocked(extraLeaveRoomId)
+        _status.value = GroupCallStatus.FAILED
+        _error.value = message
+    }
+
+    /** A lost connection ends the call: media, membership and foreground state must not linger. */
+    private fun scheduleFailure(liveRoom: LiveKitRoom, message: String) {
+        if (room !== liveRoom) return
+        scope.launch {
+            mutex.withLock {
+                if (room === liveRoom) failCallLocked(message)
+            }
         }
     }
 
@@ -167,10 +206,17 @@ class GroupCallRepository(
             runCatching { liveRoom.startScreenShare(sourceId) }.getOrDefault(false)
         } else {
             runCatching { liveRoom.stopScreenShare() }.getOrDefault(false)
-            true
         }
-        if (changed) _isScreenSharing.value = enabled
+        if (changed) {
+            _isScreenSharing.value = enabled
+            _error.value = null
+        }
         return changed
+    }
+
+    /** Sets (or clears) the error banner of the call UI. */
+    fun setError(message: String?) {
+        _error.value = message
     }
 
     /** The loudspeaker of the device; on desktop it changes nothing. */
@@ -236,15 +282,14 @@ class GroupCallRepository(
                         com.matrix.messenger.call.livekit.LiveKitConnectionState.RECONNECTING ->
                             _status.value = GroupCallStatus.RECONNECTING
                         com.matrix.messenger.call.livekit.LiveKitConnectionState.DISCONNECTED ->
-                            _status.value = GroupCallStatus.FAILED
+                            scheduleFailure(liveRoom, "Соединение с сервером звонков потеряно")
                     }
                 }
             }
             launch {
                 liveRoom.disconnected.collect { reason ->
                     if (reason != null) {
-                        _error.value = "Соединение с сервером звонков потеряно"
-                        _status.value = GroupCallStatus.FAILED
+                        scheduleFailure(liveRoom, "Соединение с сервером звонков потеряно")
                     }
                 }
             }

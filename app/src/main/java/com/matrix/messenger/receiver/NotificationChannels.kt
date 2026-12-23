@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import com.matrix.messenger.i18n.Localization
 
 object NotificationChannels {
 
@@ -14,33 +15,34 @@ object NotificationChannels {
     fun createAll(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val strings = Localization.strings.value
 
         val callChannel = NotificationChannel(
             CALLS,
-            "Звонки",
+            strings.channelCalls,
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Уведомления о входящих звонках"
+            description = strings.channelCallsDesc
             enableVibration(true)
             setShowBadge(true)
         }
 
         val messageChannel = NotificationChannel(
             MESSAGES,
-            "Сообщения",
+            strings.channelMessages,
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Уведомления о новых сообщениях"
+            description = strings.channelMessagesDesc
             enableVibration(true)
             setShowBadge(true)
         }
 
         val syncChannel = NotificationChannel(
             SYNC,
-            "Синхронизация",
+            strings.channelSync,
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Фоновая синхронизация Matrix"
+            description = strings.channelSyncDesc
             setShowBadge(false)
         }
 

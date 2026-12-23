@@ -128,6 +128,12 @@ interface MatrixRepository {
         accessToken: String
     ): LoginResult
 
+    /**
+     * Completes an SSO/OIDC sign-in: the provider redirect carries a short-lived
+     * [loginToken], exchanged for a session with m.login.token.
+     */
+    suspend fun loginWithSso(homeServer: String, loginToken: String): LoginResult
+
     /** Signs the active account out of its homeserver and deletes its local data; another account, if any, becomes active. */
     suspend fun logout()
 

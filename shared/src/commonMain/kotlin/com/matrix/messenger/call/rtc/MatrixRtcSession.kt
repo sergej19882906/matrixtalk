@@ -228,3 +228,107 @@ internal object MatrixRtcSession {
         transports.firstOrNull { it.isLivekit && !it.url.isNullOrBlank() }
             ?: transports.firstOrNull { it.isLivekit && !it.livekitServiceUrl.isNullOrBlank() }
 }
+
+/**
+ * The ephemeral map of sticky memberships (the addendum of MSC4354, used by MSC4143).
+ *
+ * Every sticky event carries a `sticky_key` in its content and lives for a bounded
+ * time. The current value of a key is the event with the highest intended expiry
+ * (`origin_server_ts + sticky duration`), ties broken by the event id. A leave is an
+ * ordinary update with the same key, so it overwrites the join.
+ */
+internal object StickyMemberMap {
+    /** Servers clamp the stickiness of an event to one hour. */
+    const val MAX_STICKY_MS = 3_600_000L
+
+    /** One sticky event reduced to what the map needs. */
+    data class Entry(
+        val eventId: String,
+        val sender: String,
+        val type: String,
+        val stickyKey: String,
+        val originServerTs: Long,
+        val expiresAt: Long,
+        val content: JsonObject,
+    )
+
+    /**
+     * Reads a room event. The server's remaining lifetime wins over the event's own
+     * duration when present (it accounts for clock skew); otherwise the duration is
+     * clamped to [MAX_STICKY_MS].
+     */
+    fun entryOf(event: JsonObject, now: Long): Entry? {
+        val sender = event.stringOrNull("sender") ?: return null
+        val type = event.stringOrNull("type") ?: return null
+        val content = event.objectOrNull("content") ?: return null
+        val stickyKey = content.stringOrNull("sticky_key")
+            ?: content.stringOrNull("org.matrix.msc4354.sticky_key") ?: return null
+        val originServerTs = event.longOrNull("origin_server_ts") ?: 0L
+        val remaining = event.objectOrNull("unsigned")?.longOrNull("msc4354_sticky_duration_ttl_ms")
+        val duration = event.objectOrNull("sticky")?.longOrNull("duration_ms")
+            ?: event.objectOrNull("msc4354_sticky")?.longOrNull("duration_ms")
+        val expiresAt = when {
+            remaining != null -> now + remaining
+            duration != null && duration > 0 -> originServerTs + minOf(duration, MAX_STICKY_MS)
+            else -> return null
+        }
+        return Entry(
+            eventId = event.stringOrNull("event_id").orEmpty(),
+            sender = sender,
+            type = type,
+            stickyKey = stickyKey,
+            originServerTs = originServerTs,
+            expiresAt = expiresAt,
+            content = content,
+        )
+    }
+
+    /** The current entries: per (sender, type, key) one winner, expired entries dropped. */
+    fun reduce(events: List<JsonObject>, now: Long): Map<String, Entry> {
+        val best = mutableMapOf<String, Entry>()
+        for (event in events) {
+            val entry = entryOf(event, now) ?: continue
+            if (entry.expiresAt <= now) continue
+            val key = "${entry.sender}|${entry.type}|${entry.stickyKey}"
+            val current = best[key]
+            if (current == null ||
+                entry.expiresAt > current.expiresAt ||
+                (entry.expiresAt == current.expiresAt && entry.eventId > current.eventId)
+            ) {
+                best[key] = entry
+            }
+        }
+        return best
+    }
+
+    /** The joined members of the reduced map. */
+    fun members(events: List<JsonObject>, joinedUserIds: Set<String>, now: Long): List<RtcMember> =
+        reduce(events, now).values.mapNotNull { it.toMember() }
+            .filter { it.userId in joinedUserIds }
+            .sortedBy { it.createdTs }
+
+    private fun Entry.toMember(): RtcMember? {
+        val member = content.objectOrNull("member") ?: return null
+        if (member.stringOrNull("membership") != "join") return null
+        val memberId = member.stringOrNull("id") ?: return null
+        val application = content.objectOrNull("application")?.stringOrNull("type") ?: APPLICATION_M_CALL
+        val slotId = content.stringOrNull("slot_id") ?: return null
+        if (application != APPLICATION_M_CALL || slotId != SLOT_ID_ROOM) return null
+        val transports = content.objectOrNull("transports")?.arrayOrNull("published")
+            ?.mapNotNull { (it as? JsonObject)?.let(RtcTransport::fromJson) }
+            .orEmpty()
+        return RtcMember(
+            userId = sender,
+            deviceId = member.stringOrNull("device_id").orEmpty(),
+            memberId = memberId,
+            slotId = slotId,
+            intent = content.stringOrNull("m.call.intent"),
+            transports = transports,
+            createdTs = originServerTs,
+            expiresAt = expiresAt,
+            eventId = eventId,
+            originServerTs = originServerTs,
+            stateKey = "",
+        )
+    }
+}

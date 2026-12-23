@@ -5,8 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.matrix.messenger.data.model.LoginResult
 import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.model.UiState
+import com.matrix.messenger.data.repository.AuthRepository
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.data.repository.SsoCallbackBus
+import com.matrix.messenger.data.repository.SsoProvider
+import com.matrix.messenger.i18n.Localization
 import com.matrix.messenger.platform.logError
+import com.matrix.messenger.platform.openUrl
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -23,11 +28,16 @@ data class LoginUiState(
     val password: String = "",
     val useAccessToken: Boolean = false,
     val isLoading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    /** SSO providers to choose from (dialog); null when the dialog is closed. */
+    val ssoProviders: List<SsoProvider>? = null,
+    /** The browser was opened for SSO; the redirect comes back as a deep link. */
+    val ssoWaiting: Boolean = false,
 )
 
 class LoginViewModel(
-    private val matrixRepository: MatrixRepository
+    private val matrixRepository: MatrixRepository,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -38,6 +48,23 @@ class LoginViewModel(
 
     private val _events = Channel<UiEvent>()
     val events = _events.receiveAsFlow()
+
+    private val strings get() = Localization.strings.value
+
+    /** Homeserver the SSO redirect belongs to (the URL also carries it). */
+    private var ssoHomeServer: String? = null
+
+    init {
+        // The SSO redirect may arrive before this screen exists (cold start from the browser).
+        viewModelScope.launch {
+            SsoCallbackBus.pending.collect { uri ->
+                if (uri != null) {
+                    SsoCallbackBus.consume()
+                    completeSso(uri)
+                }
+            }
+        }
+    }
 
     fun onHomeServerChange(server: String) {
         _uiState.value = _uiState.value.copy(homeServer = server)
@@ -113,6 +140,78 @@ class LoginViewModel(
             } finally {
                 _uiState.value = _uiState.value.copy(isLoading = false)
             }
+        }
+    }
+
+    // --- SSO / OIDC ---
+
+    /** Discovery first: SSO is only offered when the homeserver advertises it. */
+    fun startSso() {
+        val state = _uiState.value
+        if (state.isLoading || state.ssoWaiting) return
+        _uiState.value = state.copy(isLoading = true, error = null)
+        viewModelScope.launch {
+            authRepository.discover(state.homeServer)
+                .onSuccess { discovery ->
+                    ssoHomeServer = discovery.homeserver
+                    val providers = discovery.ssoProviders
+                    when {
+                        providers.isEmpty() -> _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = strings.authSsoUnavailable,
+                        )
+                        providers.size == 1 -> openSso(discovery.homeserver, providers.first())
+                        else -> _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            ssoProviders = providers,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.value = _uiState.value.copy(isLoading = false, error = error.message)
+                }
+        }
+    }
+
+    fun chooseSsoProvider(provider: SsoProvider) {
+        val homeServer = ssoHomeServer ?: _uiState.value.homeServer
+        _uiState.value = _uiState.value.copy(ssoProviders = null)
+        openSso(homeServer, provider)
+    }
+
+    fun dismissSsoProviders() {
+        _uiState.value = _uiState.value.copy(ssoProviders = null)
+    }
+
+    private fun openSso(homeServer: String, provider: SsoProvider) {
+        val redirectUrl = authRepository.ssoRedirectUrl(homeServer)
+        val url = authRepository.ssoUrl(homeServer, redirectUrl, provider.id)
+        _uiState.value = _uiState.value.copy(ssoWaiting = true, error = null)
+        openUrl(url)
+    }
+
+    private suspend fun completeSso(uri: String) {
+        val callback = authRepository.parseSsoCallback(uri) ?: return
+        if (callback.error != null) {
+            _uiState.value = _uiState.value.copy(ssoWaiting = false, error = callback.error)
+            return
+        }
+        val loginToken = callback.loginToken
+        if (loginToken == null) {
+            _uiState.value = _uiState.value.copy(ssoWaiting = false, error = strings.authSsoError)
+            return
+        }
+        val homeServer = callback.homeserver ?: ssoHomeServer ?: _uiState.value.homeServer
+        _uiState.value = _uiState.value.copy(isLoading = true, ssoWaiting = false, error = null)
+        try {
+            when (val result = withTimeout(LOGIN_TIMEOUT_MS) { matrixRepository.loginWithSso(homeServer, loginToken) }) {
+                is LoginResult.Success -> _events.send(UiEvent.NavigateToHome)
+                is LoginResult.Error -> _uiState.value = _uiState.value.copy(error = result.message)
+            }
+        } catch (e: TimeoutCancellationException) {
+            _uiState.value = _uiState.value.copy(error = strings.authSsoError)
+        } finally {
+            _uiState.value = _uiState.value.copy(isLoading = false)
         }
     }
 

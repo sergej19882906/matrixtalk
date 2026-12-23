@@ -3,9 +3,16 @@ package com.matrix.messenger.data.call
 import com.matrix.messenger.call.rtc.EVENT_DECLINE
 import com.matrix.messenger.call.rtc.EVENT_MEMBERSHIP
 import com.matrix.messenger.call.rtc.EVENT_NOTIFICATION
+import com.matrix.messenger.call.rtc.EVENT_STICKY_MEMBER
+import com.matrix.messenger.call.rtc.EVENT_STICKY_MEMBER_UNSTABLE
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
 import net.folivo.trixnity.core.model.events.MessageEventContent
 import net.folivo.trixnity.core.model.events.StateEventContent
@@ -60,6 +67,39 @@ data class RtcDeclineEventContent(
     override val externalUrl: String? = null,
 ) : MessageEventContent
 
+/**
+ * A sticky MatrixRTC membership (MSC4143 over MSC4354).
+ *
+ * The content is kept as the raw JSON object: clients of the compatibility mode
+ * put fields into it that the spec does not name, and the ephemeral map only needs
+ * the whole content back.
+ */
+@Serializable(with = StickyMemberEventContentSerializer::class)
+data class StickyMemberEventContent(val raw: JsonObject) : MessageEventContent {
+    val slotId: String? get() = (raw["slot_id"] as? JsonPrimitive)?.content
+    val stickyKey: String? get() =
+        (raw["sticky_key"] as? JsonPrimitive)?.content
+            ?: (raw["org.matrix.msc4354.sticky_key"] as? JsonPrimitive)?.content
+    val memberId: String? get() =
+        ((raw["member"] as? JsonObject)?.get("id") as? JsonPrimitive)?.content
+    val membership: String? get() =
+        ((raw["member"] as? JsonObject)?.get("membership") as? JsonPrimitive)?.content
+    override val relatesTo: RelatesTo? get() = null
+    override val mentions: Mentions? get() = null
+    override val externalUrl: String? get() = null
+}
+
+/** The content is the JSON object itself; unknown fields survive the round trip. */
+object StickyMemberEventContentSerializer : KSerializer<StickyMemberEventContent> {
+    override val descriptor: SerialDescriptor = JsonObject.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): StickyMemberEventContent =
+        StickyMemberEventContent(decoder.decodeSerializableValue(JsonObject.serializer()))
+
+    override fun serialize(encoder: Encoder, value: StickyMemberEventContent) =
+        encoder.encodeSerializableValue(JsonObject.serializer(), value.raw)
+}
+
 @OptIn(kotlinx.serialization.InternalSerializationApi::class)
 private inline fun <reified T : MessageEventContent> rtcMessageMapping(type: String): MessageEventContentSerializerMapping =
     MessageEventContentSerializerMapping(type, T::class, T::class.serializer())
@@ -71,6 +111,9 @@ private inline fun <reified T : StateEventContent> rtcStateMapping(type: String)
 internal val rtcMessageMappings: Set<MessageEventContentSerializerMapping> = setOf(
     rtcMessageMapping<RtcNotificationEventContent>(EVENT_NOTIFICATION),
     rtcMessageMapping<RtcDeclineEventContent>(EVENT_DECLINE),
+    // Both spellings of the sticky membership decode to the same raw content.
+    rtcMessageMapping<StickyMemberEventContent>(EVENT_STICKY_MEMBER),
+    rtcMessageMapping<StickyMemberEventContent>(EVENT_STICKY_MEMBER_UNSTABLE),
 )
 
 internal val rtcStateMappings: Set<StateEventContentSerializerMapping> = setOf(

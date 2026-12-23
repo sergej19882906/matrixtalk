@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -52,6 +53,11 @@ class CallService : Service() {
             .build()
 
         val foregroundServiceType = computeForegroundServiceType()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && foregroundServiceType == 0) {
+            Log.e(TAG, "No permission for any foreground service type of the call")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         try {
             ServiceCompat.startForeground(
                 this,
@@ -59,7 +65,8 @@ class CallService : Service() {
                 notification,
                 foregroundServiceType
             )
-        } catch (e: SecurityException) {
+        } catch (e: RuntimeException) {
+            // Android 14+ enforces the per-type permission inside startForeground.
             Log.e(TAG, "Failed to start foreground service", e)
             stopSelf()
             return START_NOT_STICKY
@@ -70,21 +77,30 @@ class CallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun computeForegroundServiceType(): Int {
-        var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED
-            ) {
-                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            }
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                == PackageManager.PERMISSION_GRANTED
-            ) {
-                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-            }
-        } else {
+        var type = 0
+        // phoneCall requires MANAGE_OWN_CALLS (or the default-dialer role) on Android 14+.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || canUsePhoneCallType()) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        }
         return type
+    }
+
+    private fun canUsePhoneCallType(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.MANAGE_OWN_CALLS)
+            == PackageManager.PERMISSION_GRANTED
+        ) return true
+        val telecom = getSystemService(TelecomManager::class.java)
+        return telecom?.defaultDialerPackage == packageName
     }
 }

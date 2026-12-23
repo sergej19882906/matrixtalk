@@ -10,6 +10,13 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
+import com.matrix.messenger.data.repository.MatrixRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 
 /**
  * Foreground service (type=microphone) that keeps the MSC3401 voice broadcast
@@ -18,13 +25,24 @@ import android.os.IBinder
  */
 class VoiceBroadcastService : Service() {
 
+    /** Room of the running broadcast, so the notification action can end it in the repository. */
+    private var activeRoomId: String? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            val roomId = activeRoomId ?: intent.getStringExtra(EXTRA_ROOM_ID)
+            activeRoomId = null
+            // Clear before stopping so the repository's own foreground-stop is a no-op.
+            isRunning = false
+            if (!intent.getBooleanExtra(EXTRA_FROM_REPOSITORY, false) && roomId != null) {
+                stopInRepository(roomId)
+            }
             stopSelf()
             return START_NOT_STICKY
         }
+        activeRoomId = intent?.getStringExtra(EXTRA_ROOM_ID)
         isRunning = true
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
@@ -34,7 +52,9 @@ class VoiceBroadcastService : Service() {
         val stopIntent = PendingIntent.getService(
             this,
             0,
-            Intent(this, VoiceBroadcastService::class.java).setAction(ACTION_STOP),
+            Intent(this, VoiceBroadcastService::class.java).setAction(ACTION_STOP)
+                .putExtra(EXTRA_ROOM_ID, activeRoomId)
+                .putExtra(EXTRA_FROM_REPOSITORY, false),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
@@ -53,29 +73,47 @@ class VoiceBroadcastService : Service() {
         return START_NOT_STICKY
     }
 
+    /** The user tapped «Остановить»: end the broadcast and emit live=false, not only hide the notification. */
+    private fun stopInRepository(roomId: String) {
+        runCatching {
+            val repository = GlobalContext.get().get<MatrixRepository>()
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                runCatching { repository.stopVoiceBroadcast(roomId) }
+                    .onFailure { Log.w(TAG, "Could not stop voice broadcast", it) }
+            }
+        }.onFailure { Log.w(TAG, "Could not resolve repository for voice broadcast stop", it) }
+    }
+
     override fun onDestroy() {
         isRunning = false
+        activeRoomId = null
         super.onDestroy()
     }
 
     companion object {
+        private const val TAG = "VoiceBroadcastService"
         private const val CHANNEL_ID = "voice_broadcast"
         private const val NOTIFICATION_ID = 4713
         private const val ACTION_STOP = "com.matrix.messenger.action.STOP_VOICE_BROADCAST"
+        private const val EXTRA_ROOM_ID = "roomId"
+        private const val EXTRA_FROM_REPOSITORY = "fromRepository"
 
         @Volatile
         private var isRunning = false
 
-        fun start(context: Context, description: String?) {
+        fun start(context: Context, description: String?, roomId: String?) {
             val intent = Intent(context, VoiceBroadcastService::class.java)
                 .putExtra("description", description)
+                .putExtra(EXTRA_ROOM_ID, roomId)
             context.startForegroundService(intent)
         }
 
         fun stop(context: Context) {
             if (!isRunning) return
             context.startService(
-                Intent(context, VoiceBroadcastService::class.java).setAction(ACTION_STOP)
+                Intent(context, VoiceBroadcastService::class.java)
+                    .setAction(ACTION_STOP)
+                    .putExtra(EXTRA_FROM_REPOSITORY, true)
             )
         }
     }

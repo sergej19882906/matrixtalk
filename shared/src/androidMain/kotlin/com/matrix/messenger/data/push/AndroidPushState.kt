@@ -14,6 +14,17 @@ import kotlinx.serialization.json.Json
 private val Context.pushDataStore by preferencesDataStore(name = "matrix_push")
 
 @Serializable
+data class StoredNotificationMessage(
+    val eventId: String,
+    val senderId: String,
+    val senderName: String,
+    val body: String,
+    val timestamp: Long,
+    /** Room name captured with the message for the account group summary. */
+    val roomName: String? = null,
+)
+
+@Serializable
 data class AndroidPushState(
     val generation: Long = 0,
     val status: PushRegistrationStatus = PushRegistrationStatus.UNAVAILABLE,
@@ -28,6 +39,8 @@ data class AndroidPushState(
     val removals: List<String> = emptyList(),
     val deferredRemovals: Map<String, List<String>> = emptyMap(),
     val delivered: List<String> = emptyList(),
+    /** Per room message history for MessagingStyle, keyed by "<accountUserId>|<roomId>". */
+    val roomMessages: Map<String, List<StoredNotificationMessage>> = emptyMap(),
 ) {
     /**
      * A single-owner state written by an older version: its owner had the active endpoint

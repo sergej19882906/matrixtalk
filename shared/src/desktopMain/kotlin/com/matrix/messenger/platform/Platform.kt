@@ -70,6 +70,15 @@ actual fun openUrl(url: String) {
     }
 }
 
+actual fun screenSharingSupported(): Boolean = true
+
+@Composable
+actual fun rememberScreenSharePermission(onResult: (Boolean) -> Unit): () -> Unit = {
+    // Desktop picks the screen or window in the call UI itself, so there is
+    // nothing to ask the system for.
+    onResult(true)
+}
+
 actual fun openLocalFile(path: String) {
     if (!Desktop.isDesktopSupported()) return
     val desktop = Desktop.getDesktop()
@@ -206,12 +215,12 @@ actual suspend fun listScreenSources(): List<ScreenSource> = runCatching {
 }.getOrDefault(emptyList())
 
 // Desktop has no background service concept and cannot broadcast location anyway.
-actual fun startLiveLocationForeground(durationMs: Long, description: String?) = Unit
+actual fun startLiveLocationForeground(durationMs: Long, description: String?, roomId: String?) = Unit
 
 actual fun stopLiveLocationForeground() = Unit
 
 // Desktop has no background service requirement for recording; broadcast runs while the app is open.
-actual fun startVoiceBroadcastForeground(description: String?) = Unit
+actual fun startVoiceBroadcastForeground(description: String?, roomId: String?) = Unit
 
 actual fun stopVoiceBroadcastForeground() = Unit
 

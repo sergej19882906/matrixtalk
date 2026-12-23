@@ -142,6 +142,16 @@ actual fun createTrixnityRepositoriesModule(directory: String): org.koin.core.mo
 fun openUrlWith(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Custom Tabs without the androidx.browser dependency: the protocol is a
+        // plain intent contract. A browser that supports it shows the page in a
+        // tab bound to the app; the rest just open a normal browser window.
+        putExtra(
+            "android.support.customtabs.extra.SESSION",
+            android.os.Bundle().apply {
+                putBinder("android.support.customtabs.extra.SESSION", null)
+            }
+        )
+        putExtra("android.support.customtabs.extra.EXTRA_ENABLE_INSTANT_APPS", true)
     }
     context.startActivity(intent)
 }
@@ -226,14 +236,14 @@ fun resolveFileInfo(context: Context, uri: Uri): FileResult? {
     return FileResult(path = uri.toString(), name = name, size = size, mimeType = mimeType)
 }
 
-actual fun startLiveLocationForeground(durationMs: Long, description: String?) {
+actual fun startLiveLocationForeground(durationMs: Long, description: String?, roomId: String?) {
     val context = appContext ?: return
-    com.matrix.messenger.service.LiveLocationService.start(context, durationMs, description)
+    com.matrix.messenger.service.LiveLocationService.start(context, durationMs, description, roomId)
 }
 
-actual fun startVoiceBroadcastForeground(description: String?) {
+actual fun startVoiceBroadcastForeground(description: String?, roomId: String?) {
     val context = appContext ?: return
-    com.matrix.messenger.service.VoiceBroadcastService.start(context, description)
+    com.matrix.messenger.service.VoiceBroadcastService.start(context, description, roomId)
 }
 
 actual fun stopVoiceBroadcastForeground() {

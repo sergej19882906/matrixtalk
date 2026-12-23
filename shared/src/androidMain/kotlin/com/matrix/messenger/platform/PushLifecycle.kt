@@ -61,7 +61,8 @@ actual suspend fun reconcilePushRegistration() {
     AndroidPushStateStore.mutex.withLock {
         var state = AndroidPushStateStore.read(context)
         // Accounts that cannot sync any more have no pusher on this endpoint to keep.
-        state = state.copy(registeredUserIds = state.registeredUserIds.filter { it in users })
+        state = state.copy(registeredUserIds = if (state.activeEndpoint == null) emptyList()
+            else state.registeredUserIds.filter { it in users })
         // Migrate the previous unconfirmed pusher key for deletion, never to ACTIVE.
         val legacyPrefs = context.getSharedPreferences("unified_push", Context.MODE_PRIVATE)
         legacyPrefs.getString("endpoint", null)?.let { legacyEndpoint ->
@@ -104,6 +105,7 @@ suspend fun invalidatePushRegistration(context: Context, status: PushRegistratio
         val state = AndroidPushStateStore.read(context)
         val updated = state.copy(generation = state.generation + 1, endpoint = null,
             removals = (state.removals + listOfNotNull(state.activeEndpoint, state.endpoint)).distinct(),
+            registeredUserIds = emptyList(),
             status = status, reason = reason)
         AndroidPushStateStore.save(context, updated)
         WorkManager.getInstance(context).cancelUniqueWork(REGISTER_PUSHER_WORK)

@@ -356,7 +356,45 @@ private class AndroidRtcPlatform : RtcPlatform {
         }
     }
 
-    override fun createScreenShareTrack(sourceId: Long?): RtcTrack? = null
+    override fun createScreenShareTrack(sourceId: Long?): RtcTrack? {
+        val factory = requireFactory()
+        val context = appContext ?: return null
+        val egl = eglBase ?: return null
+        // The consent of the system dialog; one capture session per consent.
+        val consent = com.matrix.messenger.platform.ScreenCapturePermission.consume() ?: return null
+        val surfaceHelper = SurfaceTextureHelper.create("LiveKitScreen", egl.eglBaseContext)
+        // isScreencast: the encoder keeps the content sharp instead of treating it as camera.
+        val source = factory.createVideoSource(true)
+        val track = factory.createVideoTrack(newTrackId("screen"), source)
+        val capturer = org.webrtc.ScreenCapturerAndroid(
+            consent,
+            object : android.media.projection.MediaProjection.Callback() {
+                override fun onStop() {
+                    // The user revoked the capture from the system UI; the track simply ends.
+                    track.setEnabled(false)
+                }
+            },
+        )
+        val started = runCatching {
+            capturer.initialize(surfaceHelper, context, source.capturerObserver)
+            capturer.startCapture(1280, 720, VideoPresets.framerate)
+        }
+        if (started.isFailure) {
+            runCatching { capturer.dispose() }
+            runCatching { surfaceHelper.dispose() }
+            runCatching { track.dispose() }
+            runCatching { source.dispose() }
+            return null
+        }
+        return AndroidTrack(track, RtcTrackKind.VIDEO, 1280, 720) {
+            // stopCapture also ends the MediaProjection (virtual display and callback).
+            runCatching { capturer.stopCapture() }
+            runCatching { capturer.dispose() }
+            runCatching { surfaceHelper.dispose() }
+            runCatching { track.dispose() }
+            runCatching { source.dispose() }
+        }
+    }
 
     override fun switchCamera(track: RtcTrack) {
         cameraCapturers[track.id]?.switchCamera(null)

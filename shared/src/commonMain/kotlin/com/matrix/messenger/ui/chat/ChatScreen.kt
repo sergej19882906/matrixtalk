@@ -119,8 +119,12 @@ import com.matrix.messenger.data.model.MessageType
 import com.matrix.messenger.data.model.StickerItem
 import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.model.VerificationUiState
+import com.matrix.messenger.config.FeatureFlag
+import com.matrix.messenger.config.FeatureFlags
 import com.matrix.messenger.data.repository.CallRepository
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.Localization
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.media.MatrixMedia
 import com.matrix.messenger.platform.ScreenSource
 import com.matrix.messenger.platform.listScreenSources
@@ -172,7 +176,11 @@ fun ChatScreen(
     onOpenThread: (String) -> Unit = {},
     viewModel: ChatViewModel = koinViewModel()
 ) {
+    val strings = rememberAppStrings()
     val uiState by viewModel.uiState.collectAsState()
+    val featureFlags by FeatureFlags.flags.collectAsState()
+    val callsEnabled = featureFlags[FeatureFlag.E2EE_CALLS] ?: FeatureFlag.E2EE_CALLS.defaultEnabled
+    val widgetsEnabled = featureFlags[FeatureFlag.WIDGETS] ?: FeatureFlag.WIDGETS.defaultEnabled
     val verificationState by viewModel.verificationState.collectAsState()
     val recentReactions by viewModel.recentReactions.collectAsState()
     val readReceipts by viewModel.readReceipts.collectAsState()
@@ -197,7 +205,7 @@ fun ChatScreen(
             viewModel.startVoiceRecording()
         } else {
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Нет доступа к микрофону — запись невозможна")
+                snackbarHostState.showSnackbar(strings.micNoAccessRecording)
             }
         }
     }
@@ -206,7 +214,7 @@ fun ChatScreen(
             viewModel.startVoiceBroadcast()
         } else {
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Нет доступа к микрофону — трансляция невозможна")
+                snackbarHostState.showSnackbar(strings.micNoAccessBroadcast)
             }
         }
     }
@@ -247,9 +255,9 @@ fun ChatScreen(
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(
                     if (com.matrix.messenger.platform.hasLocationProvider()) {
-                        "Не удалось определить местоположение"
+                        strings.locationFailed
                     } else {
-                        "Live-геолокация недоступна на этом устройстве"
+                        strings.liveLocationUnavailable
                     }
                 )
             }
@@ -266,13 +274,13 @@ fun ChatScreen(
     videoDraft?.let { path ->
         AlertDialog(
             onDismissRequest = { videoDraft = null },
-            title = { Text("Отправить видео?") },
+            title = { Text(strings.sendVideoTitle) },
             text = {
                 Column {
-                    Text("Видео записано. Просмотрите его перед отправкой.")
+                    Text(strings.videoRecordedHint)
                     TextButton(onClick = { com.matrix.messenger.platform.openLocalFile(path) }) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Text("Просмотреть")
+                        Text(strings.preview)
                     }
                 }
             },
@@ -280,9 +288,9 @@ fun ChatScreen(
                 TextButton(onClick = {
                     videoDraft = null
                     viewModel.sendVideoMessage(path)
-                }) { Text("Отправить") }
+                }) { Text(strings.send) }
             },
-            dismissButton = { TextButton(onClick = { videoDraft = null }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { videoDraft = null }) { Text(strings.cancel) } }
         )
     }
     val callRepository: CallRepository = koinInject()
@@ -294,7 +302,7 @@ fun ChatScreen(
     val requestCallPermissions = rememberCallPermissionRequester { granted ->
         if (!granted) {
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Нет доступа к микрофону — звонок невозможен")
+                snackbarHostState.showSnackbar(strings.micNoAccessCall)
             }
         } else {
             coroutineScope.launch {
@@ -302,13 +310,13 @@ fun ChatScreen(
                     callRepository.startCall(
                         roomId = roomId,
                         peerUserId = matrixRepository.resolveDirectChatPeerId(roomId) ?: "",
-                        peerName = uiState.roomName ?: "Собеседник",
+                        peerName = uiState.roomName ?: strings.peerFallback,
                         isVideo = pendingVideoCall,
                         screenShareSourceId = pendingScreenShareId
                     )
                 }.onSuccess { onStartCall() }
                     .onFailure {
-                        snackbarHostState.showSnackbar("Не удалось начать звонок: ${it.message}")
+                        snackbarHostState.showSnackbar(strings.callStartFailed(it.message.orEmpty()))
                     }
             }
         }
@@ -466,9 +474,9 @@ fun ChatScreen(
                                     Icons.Filled.GppMaybe
                                 },
                                 contentDescription = when (trust.verified) {
-                                    true -> "Все участники верифицированы"
-                                    false -> "Есть неверифицированные участники"
-                                    null -> "Шифрование включено"
+                                    true -> strings.allParticipantsVerified
+                                    false -> strings.someParticipantsUnverified
+                                    null -> strings.encryptionEnabled
                                 },
                                 tint = if (trust.verified == true) {
                                     MaterialTheme.colorScheme.primary
@@ -481,7 +489,7 @@ fun ChatScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = uiState.roomName ?: "Чат",
+                                text = uiState.roomName ?: strings.chatTitleFallback,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -489,8 +497,8 @@ fun ChatScreen(
                             if (typingUsers.isNotEmpty()) {
                                 Text(
                                     text = when (typingUsers.size) {
-                                        1 -> "печатает…"
-                                        else -> "печатают…"
+                                        1 -> strings.typingOne
+                                        else -> strings.typingMany
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
@@ -515,14 +523,14 @@ fun ChatScreen(
                                         text = buildString {
                                             append(
                                                 when {
-                                                    presence.presence == "online" -> "в сети"
+                                                    presence.presence == "online" -> strings.presenceOnline
                                                     presence.lastActiveAgoMinutes != null && presence.lastActiveAgoMinutes < 1 ->
-                                                        "был(а) только что"
+                                                        strings.presenceJustNow
                                                     presence.lastActiveAgoMinutes != null && presence.lastActiveAgoMinutes < 60 ->
-                                                        "был(а) ${presence.lastActiveAgoMinutes} мин назад"
+                                                        strings.presenceMinutesAgo(presence.lastActiveAgoMinutes)
                                                     presence.lastActiveAgoMinutes != null && presence.lastActiveAgoMinutes < 1440 ->
-                                                        "был(а) ${presence.lastActiveAgoMinutes / 60} ч назад"
-                                                    else -> "не в сети"
+                                                        strings.presenceHoursAgo(presence.lastActiveAgoMinutes / 60)
+                                                    else -> strings.presenceOffline
                                                 }
                                             )
                                             presence.statusMessage?.takeIf { it.isNotBlank() }?.let {
@@ -540,34 +548,36 @@ fun ChatScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        pendingVideoCall = false
-                        pendingScreenShareId = null
-                        requestCallPermissions(false)
-                    }) {
-                        Icon(Icons.Default.Call, contentDescription = "Аудио звонок")
-                    }
-                    IconButton(onClick = {
-                        pendingVideoCall = true
-                        pendingScreenShareId = null
-                        requestCallPermissions(true)
-                    }) {
-                        Icon(Icons.Default.Videocam, contentDescription = "Видео звонок")
+                    if (callsEnabled) {
+                        IconButton(onClick = {
+                            pendingVideoCall = false
+                            pendingScreenShareId = null
+                            requestCallPermissions(false)
+                        }) {
+                            Icon(Icons.Default.Call, contentDescription = strings.audioCall)
+                        }
+                        IconButton(onClick = {
+                            pendingVideoCall = true
+                            pendingScreenShareId = null
+                            requestCallPermissions(true)
+                        }) {
+                            Icon(Icons.Default.Videocam, contentDescription = strings.videoCall)
+                        }
                     }
                     Box {
                         IconButton(onClick = { roomMenuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Ещё")
+                            Icon(Icons.Default.MoreVert, contentDescription = strings.more)
                         }
                         DropdownMenu(
                             expanded = roomMenuExpanded,
                             onDismissRequest = { roomMenuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Вложения") },
+                                text = { Text(strings.attachments) },
                                 leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                                 onClick = {
                                     roomMenuExpanded = false
@@ -576,7 +586,7 @@ fun ChatScreen(
                             )
                             if (uiState.pinnedMessages.isNotEmpty()) {
                                 DropdownMenuItem(
-                                    text = { Text(if (showPinned) "Скрыть закреплённые" else "Закреплённые") },
+                                    text = { Text(if (showPinned) strings.hidePinned else strings.pinned) },
                                     leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
                                     onClick = {
                                         roomMenuExpanded = false
@@ -584,39 +594,45 @@ fun ChatScreen(
                                     }
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("Демонстрация экрана") },
-                                leadingIcon = { Icon(Icons.Default.PresentToAll, contentDescription = null) },
-                                onClick = {
-                                    roomMenuExpanded = false
-                                    coroutineScope.launch {
-                                        val sources = listScreenSources()
-                                        if (sources.isEmpty()) {
-                                            snackbarHostState.showSnackbar("Демонстрация экрана недоступна на этом устройстве")
-                                        } else {
-                                            screenSources = sources
+                            if (callsEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.screenShare) },
+                                    leadingIcon = { Icon(Icons.Default.PresentToAll, contentDescription = null) },
+                                    onClick = {
+                                        roomMenuExpanded = false
+                                        coroutineScope.launch {
+                                            val sources = listScreenSources()
+                                            if (sources.isEmpty()) {
+                                                snackbarHostState.showSnackbar(strings.screenShareUnavailable)
+                                            } else {
+                                                screenSources = sources
+                                            }
                                         }
                                     }
-                                }
-                            )
+                                )
+                            }
+                            if (widgetsEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.groupCallElementCall) },
+                                    leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null) },
+                                    onClick = {
+                                        roomMenuExpanded = false
+                                        onStartGroupCall()
+                                    }
+                                )
+                            }
+                            if (callsEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.groupCallNative) },
+                                    leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null) },
+                                    onClick = {
+                                        roomMenuExpanded = false
+                                        onStartNativeGroupCall()
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
-                                text = { Text("Групповой звонок (Element Call)") },
-                                leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null) },
-                                onClick = {
-                                    roomMenuExpanded = false
-                                    onStartGroupCall()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Групповой звонок (нативный)") },
-                                leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null) },
-                                onClick = {
-                                    roomMenuExpanded = false
-                                    onStartNativeGroupCall()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Поиск в чате") },
+                                text = { Text(strings.searchInChat) },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 onClick = {
                                     roomMenuExpanded = false
@@ -624,7 +640,7 @@ fun ChatScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Настройки комнаты") },
+                                text = { Text(strings.roomSettings) },
                                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                 onClick = {
                                     roomMenuExpanded = false
@@ -632,7 +648,7 @@ fun ChatScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Пригласить пользователя") },
+                                text = { Text(strings.inviteUser) },
                                 leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
                                 onClick = {
                                     roomMenuExpanded = false
@@ -640,7 +656,7 @@ fun ChatScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Выйти и удалить чат") },
+                                text = { Text(strings.leaveAndDeleteChat) },
                                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                                 onClick = {
                                     roomMenuExpanded = false
@@ -703,7 +719,7 @@ fun ChatScreen(
                 OutlinedTextField(
                     value = chatSearchQuery,
                     onValueChange = { chatSearchQuery = it },
-                    placeholder = { Text("Поиск в чате") },
+                    placeholder = { Text(strings.searchInChat) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.extraLarge,
                     modifier = Modifier.weight(1f)
@@ -720,7 +736,7 @@ fun ChatScreen(
                     chatSearchActive = false
                     chatSearchQuery = ""
                 }) {
-                    Icon(Icons.Default.Close, contentDescription = "Закрыть поиск")
+                    Icon(Icons.Default.Close, contentDescription = strings.closeSearch)
                 }
             }
         }
@@ -769,7 +785,7 @@ fun ChatScreen(
                                             CircularProgressIndicator(modifier = Modifier.size(24.dp))
                                         } else {
                                             TextButton(onClick = { viewModel.loadEarlierMessages() }) {
-                                                Text("Загрузить ранее")
+                                                Text(strings.loadEarlier)
                                             }
                                         }
                                     }
@@ -849,7 +865,7 @@ fun ChatScreen(
     if (showInviteDialog) {
         AlertDialog(
             onDismissRequest = { showInviteDialog = false },
-            title = { Text("Пригласить пользователя") },
+            title = { Text(strings.inviteUser) },
             text = {
                 OutlinedTextField(
                     value = inviteInput,
@@ -864,10 +880,10 @@ fun ChatScreen(
                     showInviteDialog = false
                     viewModel.inviteUser(inviteInput)
                     inviteInput = ""
-                }) { Text("Пригласить") }
+                }) { Text(strings.invite) }
             },
             dismissButton = {
-                TextButton(onClick = { showInviteDialog = false }) { Text("Отмена") }
+                TextButton(onClick = { showInviteDialog = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -875,13 +891,13 @@ fun ChatScreen(
     if (showPollDialog) {
         AlertDialog(
             onDismissRequest = { showPollDialog = false },
-            title = { Text("Новый опрос") },
+            title = { Text(strings.newPoll) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = pollQuestion,
                         onValueChange = { pollQuestion = it },
-                        label = { Text("Вопрос") },
+                        label = { Text(strings.pollQuestion) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -892,7 +908,7 @@ fun ChatScreen(
                             onValueChange = { value ->
                                 pollOptions = pollOptions.toMutableList().also { it[index] = value }
                             },
-                            label = { Text("Вариант ${index + 1}") },
+                            label = { Text(strings.pollOption(index + 1)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -900,7 +916,7 @@ fun ChatScreen(
                     }
                     if (pollOptions.size < 5) {
                         TextButton(onClick = { pollOptions = pollOptions + "" }) {
-                            Text("Добавить вариант")
+                            Text(strings.addOption)
                         }
                     }
                 }
@@ -910,7 +926,7 @@ fun ChatScreen(
                     val answers = pollOptions.map { it.trim() }.filter { it.isNotEmpty() }
                     if (pollQuestion.isBlank() || answers.size < 2) {
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Нужен вопрос и минимум 2 варианта")
+                            snackbarHostState.showSnackbar(strings.needQuestionAndOptions)
                         }
                     } else {
                         showPollDialog = false
@@ -918,17 +934,17 @@ fun ChatScreen(
                         pollQuestion = ""
                         pollOptions = listOf("", "")
                     }
-                }) { Text("Создать") }
+                }) { Text(strings.create) }
             },
             dismissButton = {
-                TextButton(onClick = { showPollDialog = false }) { Text("Отмена") }
+                TextButton(onClick = { showPollDialog = false }) { Text(strings.cancel) }
             }
         )
     }
 
     screenSources?.let { sources ->        AlertDialog(
             onDismissRequest = { screenSources = null },
-            title = { Text("Что показать?") },
+            title = { Text(strings.whatToShare) },
             text = {
                 Column {
                     sources.forEach { source ->
@@ -941,13 +957,13 @@ fun ChatScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(source.title.ifBlank { "Экран ${source.id}" }, modifier = Modifier.fillMaxWidth())
+                            Text(source.title.ifBlank { strings.screenN(source.id) }, modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { screenSources = null }) { Text("Отмена") }
+                TextButton(onClick = { screenSources = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -955,7 +971,7 @@ fun ChatScreen(
     editingMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { editingMessage = null },
-            title = { Text("Редактировать сообщение") },
+            title = { Text(strings.editMessage) },
             text = {
                 OutlinedTextField(
                     value = editText,
@@ -972,12 +988,12 @@ fun ChatScreen(
                     },
                     enabled = editText.isNotBlank()
                 ) {
-                    Text("Сохранить")
+                    Text(strings.save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { editingMessage = null }) {
-                    Text("Отмена")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -986,8 +1002,8 @@ fun ChatScreen(
     messageToDelete?.let { message ->
         AlertDialog(
             onDismissRequest = { messageToDelete = null },
-            title = { Text("Удалить сообщение?") },
-            text = { Text("Это удалит сообщение для участников комнаты, если сервер разрешает удаление.") },
+            title = { Text(strings.deleteMessageTitle) },
+            text = { Text(strings.deleteMessageDesc) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -995,12 +1011,12 @@ fun ChatScreen(
                         messageToDelete = null
                     }
                 ) {
-                    Text("Удалить")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { messageToDelete = null }) {
-                    Text("Отмена")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -1009,8 +1025,8 @@ fun ChatScreen(
     if (confirmLeaveRoom) {
         AlertDialog(
             onDismissRequest = { confirmLeaveRoom = false },
-            title = { Text("Удалить чат?") },
-            text = { Text("Вы выйдете из комнаты. Она исчезнет из списка чатов.") },
+            title = { Text(strings.leaveRoomTitle) },
+            text = { Text(strings.leaveRoomBody) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1018,12 +1034,12 @@ fun ChatScreen(
                         viewModel.leaveRoom()
                     }
                 ) {
-                    Text("Выйти и удалить")
+                    Text(strings.leaveAndDelete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmLeaveRoom = false }) {
-                    Text("Отмена")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -1081,7 +1097,7 @@ fun ChatScreen(
                     }
                 } else {
                     Text(
-                        text = "Стикер-паки не найдены. Паки берутся из комнат с im.ponies.room_emotes (MSC2545).",
+                        text = strings.stickerPacksNotFound,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
@@ -1092,13 +1108,13 @@ fun ChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TextButton(onClick = { showAddPackDialog = true }) {
-                        Text("Добавить пак…")
+                        Text(strings.addPackEllipsis)
                     }
                     TextButton(onClick = {
                         showManagePacksDialog = true
                         viewModel.loadStickerPackRooms()
                     }) {
-                        Text("Управление паками")
+                        Text(strings.managePacks)
                     }
                 }
                 HorizontalDivider()
@@ -1109,7 +1125,7 @@ fun ChatScreen(
                     },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 ) {
-                    Text("Отправить файл как стикер")
+                    Text(strings.sendFileAsSticker)
                 }
             }
         }
@@ -1119,12 +1135,12 @@ fun ChatScreen(
     if (showAddPackDialog) {
         AlertDialog(
             onDismissRequest = { showAddPackDialog = false },
-            title = { Text("Добавить пак") },
+            title = { Text(strings.addPackTitle) },
             text = {
                 OutlinedTextField(
                     value = addPackInput,
                     onValueChange = { addPackInput = it },
-                    label = { Text("Ссылка matrix.to, #алиас:сервер или !roomId:сервер") },
+                    label = { Text(strings.addPackLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1137,10 +1153,10 @@ fun ChatScreen(
                         addPackInput = ""
                     },
                     enabled = addPackInput.isNotBlank()
-                ) { Text("Добавить") }
+                ) { Text(strings.addAction) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddPackDialog = false }) { Text("Отмена") }
+                TextButton(onClick = { showAddPackDialog = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -1149,11 +1165,11 @@ fun ChatScreen(
     if (showManagePacksDialog) {
         AlertDialog(
             onDismissRequest = { showManagePacksDialog = false },
-            title = { Text("Управление паками") },
+            title = { Text(strings.managePacks) },
             text = {
                 if (uiState.packRooms.isEmpty()) {
                     Text(
-                        text = "Вы не подписаны на паки комнат",
+                        text = strings.packsNotSubscribed,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1182,7 +1198,7 @@ fun ChatScreen(
                                 ) {
                                     Icon(
                                         Icons.Default.Delete,
-                                        contentDescription = "Удалить пак",
+                                        contentDescription = strings.deletePack,
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -1193,7 +1209,7 @@ fun ChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showManagePacksDialog = false }) { Text("Закрыть") }
+                TextButton(onClick = { showManagePacksDialog = false }) { Text(strings.close) }
             }
         )
     }
@@ -1202,12 +1218,12 @@ fun ChatScreen(
     reportingMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { reportingMessage = null },
-            title = { Text("Пожаловаться на сообщение") },
+            title = { Text(strings.reportMessageTitle) },
             text = {
                 OutlinedTextField(
                     value = reportReason,
                     onValueChange = { reportReason = it },
-                    label = { Text("Причина (необязательно)") },
+                    label = { Text(strings.reportReasonLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1217,10 +1233,10 @@ fun ChatScreen(
                     viewModel.reportMessage(message.eventId, reportReason)
                     reportingMessage = null
                     reportReason = ""
-                }) { Text("Отправить") }
+                }) { Text(strings.send) }
             },
             dismissButton = {
-                TextButton(onClick = { reportingMessage = null }) { Text("Отмена") }
+                TextButton(onClick = { reportingMessage = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -1228,7 +1244,7 @@ fun ChatScreen(
     // Multi-select: pick a target room for forwarding.
     if (showForwardDialog) {
         ForwardRoomPickerDialog(
-            title = "Переслать в…",
+            title = strings.forwardTo,
             rooms = chatListPreview,
             onPick = { roomId ->
                 showForwardDialog = false
@@ -1241,7 +1257,7 @@ fun ChatScreen(
     // Direct forward from a message's context menu.
     singleForwardMessage?.let { message ->
         ForwardRoomPickerDialog(
-            title = "Переслать в…",
+            title = strings.forwardTo,
             rooms = chatListPreview,
             onPick = { roomId ->
                 singleForwardMessage = null
@@ -1256,8 +1272,8 @@ fun ChatScreen(
     if (confirmDeleteSelected) {
         AlertDialog(
             onDismissRequest = { confirmDeleteSelected = false },
-            title = { Text("Удалить сообщения?") },
-            text = { Text("Будет удалено сообщений: ${uiState.selectedEventIds.size}. Это удалит их для участников комнаты, если сервер разрешает удаление.") },
+            title = { Text(strings.deleteMessagesTitle) },
+            text = { Text(strings.deleteMessagesBody(uiState.selectedEventIds.size)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1265,12 +1281,12 @@ fun ChatScreen(
                         viewModel.deleteSelected()
                     }
                 ) {
-                    Text("Удалить")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDeleteSelected = false }) {
-                    Text("Отмена")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -1280,15 +1296,15 @@ fun ChatScreen(
     if (showLiveLocationDialog) {
         AlertDialog(
             onDismissRequest = { showLiveLocationDialog = false },
-            title = { Text("Live-геолокация") },
+            title = { Text(strings.liveLocationTitle) },
             text = {
                 Column {
-                    Text("Ваша геолокация будет транслироваться в комнате в реальном времени. Выберите длительность:")
+                    Text(strings.liveLocationPrompt)
                     Spacer(modifier = Modifier.height(8.dp))
                     listOf(
-                        "15 минут" to 15 * 60_000L,
-                        "1 час" to 3_600_000L,
-                        "8 часов" to 8 * 3_600_000L
+                        strings.duration15m to 15 * 60_000L,
+                        strings.duration1h to 3_600_000L,
+                        strings.duration8h to 8 * 3_600_000L
                     ).forEach { (label, durationMs) ->
                         TextButton(
                             onClick = {
@@ -1303,7 +1319,7 @@ fun ChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showLiveLocationDialog = false }) { Text("Отмена") }
+                TextButton(onClick = { showLiveLocationDialog = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -1324,11 +1340,11 @@ fun ChatScreen(
                 // Outside clicks must NOT cancel: the SAS flow continues while the
                 // peer decides; only the explicit buttons confirm or cancel.
                 onDismissRequest = {},
-                title = { Text("Верификация устройства") },
+                title = { Text(strings.verifyDeviceTitle) },
                 text = {
                     if (vs is com.matrix.messenger.data.model.VerificationUiState.Compare) {
                         Column {
-                            Text("Сравните эмодзи с другим устройством. Они должны совпадать:")
+                            Text(strings.verifyCompareEmoji)
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = vs.emojis.joinToString("  ") { it.second },
@@ -1336,19 +1352,19 @@ fun ChatScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Код: " + vs.decimal.joinToString(" "),
+                                text = strings.verifyCode(vs.decimal.joinToString(" ")),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {
-                        Text("Ожидание другого устройства… Оно должно подтвердить запрос на верификацию.")
+                        Text(strings.verifyWaiting)
                     }
                 },
                 confirmButton = {
                     if (vs is com.matrix.messenger.data.model.VerificationUiState.Compare) {
                         TextButton(onClick = { viewModel.confirmVerification(true) }) {
-                            Text("Совпадают")
+                            Text(strings.verifyMatch)
                         }
                     }
                 },
@@ -1356,10 +1372,10 @@ fun ChatScreen(
                     Row {
                         if (vs is com.matrix.messenger.data.model.VerificationUiState.Compare) {
                             TextButton(onClick = { viewModel.confirmVerification(false) }) {
-                                Text("Не совпадают", color = MaterialTheme.colorScheme.error)
+                                Text(strings.verifyNoMatch, color = MaterialTheme.colorScheme.error)
                             }
                         }
-                        TextButton(onClick = { viewModel.cancelVerification() }) { Text("Отмена") }
+                        TextButton(onClick = { viewModel.cancelVerification() }) { Text(strings.cancel) }
                     }
                 }
             )
@@ -1367,10 +1383,10 @@ fun ChatScreen(
         com.matrix.messenger.data.model.VerificationUiState.Done -> {
             AlertDialog(
                 onDismissRequest = { viewModel.cancelVerification() },
-                title = { Text("Устройство верифицировано") },
-                text = { Text("Сессии подтверждены. Ключи зашифрованных чатов будут доступны обоим устройствам.") },
+                title = { Text(strings.verifiedTitle) },
+                text = { Text(strings.verifiedDesc) },
                 confirmButton = {
-                    TextButton(onClick = { viewModel.cancelVerification() }) { Text("Готово") }
+                    TextButton(onClick = { viewModel.cancelVerification() }) { Text(strings.done) }
                 }
             )
         }
@@ -1418,6 +1434,7 @@ internal fun MessageItem(
     onSelect: (() -> Unit)? = null,
     onForward: (() -> Unit)? = null
 ) {
+    val strings = rememberAppStrings()
     if (message.messageType == MessageType.SYSTEM) {
         Text(
             text = message.body,
@@ -1544,7 +1561,7 @@ internal fun MessageItem(
                             ) {
                                 if (message.isEdited) {
                                     Text(
-                                        text = "(ред.)",
+                                        text = strings.editedShort,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1614,7 +1631,7 @@ internal fun MessageItem(
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                                             Text(
-                                                text = replyTo.senderName?.substringBefore(":") ?: "Unknown",
+                                                text = replyTo.senderName?.substringBefore(":") ?: strings.unknownSender,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (message.isMine) {
                                                     bubbleContentColor
@@ -1638,7 +1655,7 @@ internal fun MessageItem(
                                 }
                                 if (message.isDeleted) {
                                     Text(
-                                        text = "Сообщение удалено",
+                                        text = strings.messageDeleted,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = bubbleSecondaryColor
                                     )
@@ -1648,7 +1665,7 @@ internal fun MessageItem(
                                         poll != null && onVotePoll == null -> Column {
                                             Text(poll.question)
                                             poll.answers.forEach { Text(it.text) }
-                                            Text("Голосование недоступно", style = MaterialTheme.typography.labelSmall)
+                                            Text(strings.pollUnavailable, style = MaterialTheme.typography.labelSmall)
                                         }
                                         poll != null -> PollContent(
                                             message = message,
@@ -1668,21 +1685,21 @@ internal fun MessageItem(
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
-                                                        text = "Запрос верификации ключа",
+                                                        text = strings.keyVerificationRequest,
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         color = bubbleContentColor
                                                     )
                                                 }
                                                 if (!message.isMine) {
                                                     Text(
-                                                        text = "Устройство ${message.verificationDeviceId ?: "неизвестно"}",
+                                                        text = strings.deviceLabel(message.verificationDeviceId ?: strings.deviceUnknown),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = bubbleSecondaryColor
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
-                                                    text = "Element отменяет запросы верификации из чата — верифицируйте эту сессию через Настройки → Сессии в Element",
+                                                    text = strings.elementVerificationHint,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = bubbleSecondaryColor
                                                 )
@@ -1749,7 +1766,7 @@ internal fun MessageItem(
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
                                                             Icons.Default.PlayArrow,
-                                                            contentDescription = "Воспроизвести видео",
+                                                            contentDescription = strings.playVideo,
                                                             tint = MaterialTheme.colorScheme.primary,
                                                             modifier = Modifier.size(28.dp)
                                                         )
@@ -1777,7 +1794,7 @@ internal fun MessageItem(
 
                                         message.mediaUrl != null || message.encryptedFile != null -> {
                                             if (message.messageType == MessageType.AUDIO && onPlayAudio == null) {
-                                                Text("Аудио: ${message.body} · воспроизведение недоступно")
+                                                Text(strings.audioUnavailable(message.body))
                                             } else if (message.messageType == MessageType.AUDIO) {
                                                 VoiceMessageRow(
                                                     message = message,
@@ -1842,7 +1859,7 @@ internal fun MessageItem(
                                 ) {
                                     if (message.isEdited) {
                                         Text(
-                                            text = "(ред.)",
+                                            text = strings.editedShort,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = bubbleSecondaryColor
                                         )
@@ -1867,7 +1884,7 @@ internal fun MessageItem(
                                 .clickable { onOpenThread?.invoke() }
                         ) {
                             Text(
-                                text = "💬 В ветке: $threadReplyCount",
+                                text = strings.threadReply(threadReplyCount),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1900,7 +1917,7 @@ internal fun MessageItem(
                             Spacer(Modifier.width(4.dp))
                             Icon(
                                 Icons.Default.CheckCircle,
-                                contentDescription = "Прочитано",
+                                contentDescription = strings.actionMarkRead,
                                 modifier = Modifier.size(14.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -1992,7 +2009,7 @@ internal fun MessageItem(
                         }
                         if (onReaction != null) HorizontalDivider()
                         if (onSelect != null) DropdownMenuItem(
-                            text = { Text("Выбрать") },
+                            text = { Text(strings.select) },
                             leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -2000,7 +2017,7 @@ internal fun MessageItem(
                             }
                         )
                         if (onSelect != null) DropdownMenuItem(
-                            text = { Text("Переслать") },
+                            text = { Text(strings.forward) },
                             leadingIcon = { Icon(Icons.Default.Forward, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -2009,14 +2026,14 @@ internal fun MessageItem(
                         )
                         if (!message.isDeleted) {
                             if (onReply != null) DropdownMenuItem(
-                                text = { Text("Ответить") },
+                                text = { Text(strings.reply) },
                                 onClick = {
                                     menuExpanded = false
                                     onReply?.invoke()
                                 }
                             )
                             if (onOpenThread != null) DropdownMenuItem(
-                                text = { Text(if (message.threadRootId != null) "Открыть ветку" else "Ответить в ветке") },
+                                text = { Text(if (message.threadRootId != null) strings.openThread else strings.replyInThread) },
                                 leadingIcon = { Icon(Icons.Default.Forum, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -2024,7 +2041,7 @@ internal fun MessageItem(
                                 }
                             )
                             if (onTogglePin != null) DropdownMenuItem(
-                                text = { Text(if (isPinned) "Открепить" else "Закрепить") },
+                                text = { Text(if (isPinned) strings.unpin else strings.pin) },
                                 leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -2034,14 +2051,14 @@ internal fun MessageItem(
                         }
                         if (message.isMine && !message.isDeleted) {
                             if (onEdit != null && message.messageType in setOf(MessageType.TEXT, MessageType.EMOTE) && message.poll == null) DropdownMenuItem(
-                                text = { Text("Редактировать") },
+                                text = { Text(strings.edit) },
                                 onClick = {
                                     menuExpanded = false
                                     onEdit?.invoke()
                                 }
                             )
                             if (onDelete != null) DropdownMenuItem(
-                                text = { Text("Удалить") },
+                                text = { Text(strings.delete) },
                                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -2050,7 +2067,7 @@ internal fun MessageItem(
                             )
                             if (message.poll != null && message.isMine && !message.pollEnded && onEndPoll != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Завершить опрос") },
+                                    text = { Text(strings.endPoll) },
                                     leadingIcon = { Icon(Icons.Default.HowToVote, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -2060,7 +2077,7 @@ internal fun MessageItem(
                             }
                         }
                         if (!message.isMine && !message.isDeleted && onReport != null) DropdownMenuItem(
-                            text = { Text("Пожаловаться") },
+                            text = { Text(strings.report) },
                             leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -2082,7 +2099,7 @@ internal fun MessageItem(
             if (selectionMode) {
                 Icon(
                     imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                    contentDescription = if (isSelected) "Выбрано" else "Не выбрано",
+                    contentDescription = if (isSelected) strings.selected else strings.notSelected,
                     tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterVertically)
                 )
@@ -2101,6 +2118,7 @@ private fun GalleryPanel(
     onOpen: (Message) -> Unit,
     onClose: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     val media = messages.filter {
         it.messageType == MessageType.IMAGE && !it.isDeleted && (it.mediaUrl != null || it.encryptedFile != null)
     }.asReversed()
@@ -2113,17 +2131,17 @@ private fun GalleryPanel(
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Вложения",
+                    text = strings.attachments,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Закрыть", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Close, contentDescription = strings.close, modifier = Modifier.size(16.dp))
                 }
             }
             if (media.isEmpty() && files.isEmpty()) {
                 Text(
-                    text = "В загруженной истории нет вложений",
+                    text = strings.noAttachmentsInHistory,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2185,6 +2203,7 @@ private fun GroupCallBanner(
     participants: Int,
     onJoin: () -> Unit,
 ) {
+    val strings = rememberAppStrings()
     Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -2198,13 +2217,13 @@ private fun GroupCallBanner(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "В комнате идёт звонок ($participants)",
+                text = strings.roomCallOngoing(participants),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onJoin) {
-                Text("Присоединиться")
+                Text(strings.join)
             }
         }
     }
@@ -2215,6 +2234,7 @@ private fun PinnedBanner(
     pinned: List<Message>,
     onClose: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2226,12 +2246,12 @@ private fun PinnedBanner(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Закреплённые: ${pinned.size}",
+                    text = strings.pinnedCount(pinned.size),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Закрыть", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Close, contentDescription = strings.close, modifier = Modifier.size(16.dp))
                 }
             }
             pinned.take(3).forEach { msg ->
@@ -2257,17 +2277,18 @@ private fun SelectionModeBar(
     onForward: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     TopAppBar(
-        title = { Text("Выбрано: $selectedCount") },
+        title = { Text(strings.selectedCount(selectedCount)) },
         navigationIcon = {
             IconButton(onClick = onCancel) {
-                Icon(Icons.Default.Close, contentDescription = "Отмена")
+                Icon(Icons.Default.Close, contentDescription = strings.cancel)
             }
         },
         actions = {
-            TextButton(onClick = onForward) { Text("Переслать") }
+            TextButton(onClick = onForward) { Text(strings.forward) }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Удалить")
+                Icon(Icons.Default.Delete, contentDescription = strings.delete)
             }
         }
     )
@@ -2281,13 +2302,14 @@ private fun ForwardRoomPickerDialog(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             if (rooms.isEmpty()) {
                 Text(
-                    text = "Список чатов загружается…",
+                    text = strings.chatListLoading,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2326,7 +2348,7 @@ private fun ForwardRoomPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
         }
     )
 }
@@ -2357,6 +2379,7 @@ private fun MessageInputBar(
     canStartBroadcast: Boolean = false,
     onStartBroadcast: () -> Unit = {}
 ) {
+    val strings = rememberAppStrings()
     var emojiVisible by remember { mutableStateOf(false) }
     var attachMenuVisible by remember { mutableStateOf(false) }
     val hasText = value.isNotBlank()
@@ -2378,7 +2401,7 @@ private fun MessageInputBar(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Ответ: ${replyingTo.senderName?.substringBefore(":")}",
+                                text = strings.replyLabel(replyingTo.senderName?.substringBefore(":").orEmpty()),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -2391,7 +2414,7 @@ private fun MessageInputBar(
                             )
                         }
                         IconButton(onClick = onCancelReply) {
-                            Icon(Icons.Default.Close, contentDescription = "Отмена")
+                            Icon(Icons.Default.Close, contentDescription = strings.cancel)
                         }
                     }
                 }
@@ -2403,7 +2426,7 @@ private fun MessageInputBar(
             ) {
                 if (isRecordingVoice) {
                     OutlinedTextField(
-                        value = "● Голосовое ${recordingSeconds / 60}:${(recordingSeconds % 60).toString().padStart(2, '0')}",
+                        value = strings.voiceMessageDraft(recordingSeconds),
                         onValueChange = { },
                         readOnly = true,
                         modifier = Modifier.weight(1f),
@@ -2412,12 +2435,12 @@ private fun MessageInputBar(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     IconButton(onClick = { onStopVoice(false) }) {
-                        Icon(Icons.Default.Close, contentDescription = "Отменить запись")
+                        Icon(Icons.Default.Close, contentDescription = strings.cancelRecording)
                     }
                     IconButton(onClick = { onStopVoice(true) }) {
                         Icon(
                             Icons.Default.Send,
-                            contentDescription = "Отправить голосовое",
+                            contentDescription = strings.sendVoice,
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -2426,7 +2449,7 @@ private fun MessageInputBar(
                         IconButton(onClick = { emojiVisible = !emojiVisible }) {
                             Icon(
                                 Icons.Default.EmojiEmotions,
-                                contentDescription = "Эмодзи",
+                                contentDescription = strings.emoji,
                                 tint = if (emojiVisible) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2442,7 +2465,7 @@ private fun MessageInputBar(
                     OutlinedTextField(
                         value = value,
                         onValueChange = onValueChange,
-                        placeholder = { Text("Сообщение...") },
+                        placeholder = { Text(strings.messagePlaceholder) },
                         modifier = Modifier.weight(1f),
                         shape = MaterialTheme.shapes.extraLarge,
                         maxLines = 4
@@ -2460,7 +2483,7 @@ private fun MessageInputBar(
                         IconButton(onClick = { attachMenuVisible = !attachMenuVisible }) {
                             Icon(
                                 Icons.Default.Add,
-                                contentDescription = "Прикрепить",
+                                contentDescription = strings.attach,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -2469,7 +2492,7 @@ private fun MessageInputBar(
                             onDismissRequest = { attachMenuVisible = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Файл") },
+                                text = { Text(strings.file) },
                                 leadingIcon = { Icon(Icons.Default.AttachFile, contentDescription = null) },
                                 onClick = {
                                     attachMenuVisible = false
@@ -2477,7 +2500,7 @@ private fun MessageInputBar(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Геолокация") },
+                                text = { Text(strings.location) },
                                 leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
                                 onClick = {
                                     attachMenuVisible = false
@@ -2485,7 +2508,7 @@ private fun MessageInputBar(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Live-геолокация") },
+                                text = { Text(strings.liveLocation) },
                                 leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
                                 onClick = {
                                     attachMenuVisible = false
@@ -2494,7 +2517,7 @@ private fun MessageInputBar(
                             )
                             if (activeBeaconCount > 0) {
                                 DropdownMenuItem(
-                                    text = { Text("Активные трансляции") },
+                                    text = { Text(strings.activeBroadcasts) },
                                     leadingIcon = { Icon(Icons.Default.ShareLocation, contentDescription = null) },
                                     onClick = {
                                         attachMenuVisible = false
@@ -2504,7 +2527,7 @@ private fun MessageInputBar(
                             }
                             if (canStartBroadcast) {
                                 DropdownMenuItem(
-                                    text = { Text("Голосовая трансляция") },
+                                    text = { Text(strings.voiceBroadcast) },
                                     leadingIcon = { Icon(Icons.Default.Mic, contentDescription = null) },
                                     onClick = {
                                         attachMenuVisible = false
@@ -2513,7 +2536,7 @@ private fun MessageInputBar(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Видео") },
+                                text = { Text(strings.video) },
                                 leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null) },
                                 onClick = {
                                     attachMenuVisible = false
@@ -2521,7 +2544,7 @@ private fun MessageInputBar(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Стикер") },
+                                text = { Text(strings.sticker) },
                                 leadingIcon = { Icon(Icons.Default.EmojiEmotions, contentDescription = null) },
                                 onClick = {
                                     attachMenuVisible = false
@@ -2529,7 +2552,7 @@ private fun MessageInputBar(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Опрос") },
+                                text = { Text(strings.poll) },
                                 leadingIcon = { Icon(Icons.Default.HowToVote, contentDescription = null) },
                                 onClick = {
                                     attachMenuVisible = false
@@ -2551,7 +2574,7 @@ private fun MessageInputBar(
                         ) {
                             Icon(
                                 Icons.Default.Send,
-                                contentDescription = "Отправить",
+                                contentDescription = strings.send,
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -2561,7 +2584,7 @@ private fun MessageInputBar(
                             onClick = onStartVoice,
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Default.Mic, contentDescription = "Голосовое сообщение")
+                            Icon(Icons.Default.Mic, contentDescription = strings.voiceMessage)
                         }
                     }
                 }
@@ -2608,6 +2631,7 @@ private fun EmojiPickerMenu(
 
 @Composable
 private fun UnreadDividerRow() {
+    val strings = rememberAppStrings()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2616,7 +2640,7 @@ private fun UnreadDividerRow() {
     ) {
         HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
         Text(
-            text = "Новые сообщения",
+            text = strings.newMessages,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 8.dp)
@@ -2633,6 +2657,7 @@ private fun LocationCard(
     onOpenMap: () -> Unit,
     onStopLive: (() -> Unit)? = null
 ) {
+    val strings = rememberAppStrings()
     // Ticking clock for the live beacon countdown (updates once a second).
     var nowMs by remember(liveBeacon?.infoEventId) {
         mutableStateOf(kotlinx.datetime.Clock.System.now().toEpochMilliseconds())
@@ -2660,7 +2685,7 @@ private fun LocationCard(
         ) {
             AsyncImage(
                 model = GeoUri.toTileUrl(location, zoom = 15),
-                contentDescription = "Карта",
+                contentDescription = strings.map,
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                 contentScale = ContentScale.Crop
             )
@@ -2706,7 +2731,7 @@ private fun LocationCard(
                             )
                         } else {
                             Text(
-                                text = if (liveBeacon.live) "Завершена" else "Трансляция остановлена",
+                                text = if (liveBeacon.live) strings.broadcastEnded else strings.broadcastStopped,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White
                             )
@@ -2732,10 +2757,12 @@ private fun LocationCard(
             ) {
                 Text(
                     text = when {
-                        !liveBeacon.live -> "Трансляция остановлена"
-                        beaconEnded -> "Завершена"
-                        remainingMs != null -> "Осталось: " + com.matrix.messenger.data.model.MediaFormat.duration(remainingMs)
-                        else -> "Трансляция активна"
+                        !liveBeacon.live -> strings.broadcastStopped
+                        beaconEnded -> strings.broadcastEnded
+                        remainingMs != null -> strings.broadcastRemaining(
+                            com.matrix.messenger.data.model.MediaFormat.duration(remainingMs)
+                        )
+                        else -> strings.broadcastActive
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2743,7 +2770,7 @@ private fun LocationCard(
                 )
                 if (isMine && liveActive && onStopLive != null) {
                     TextButton(onClick = onStopLive) {
-                        Text("Остановить")
+                        Text(strings.stop)
                     }
                 }
             }
@@ -2763,6 +2790,7 @@ private fun LocationSendDialog(
     onDismiss: () -> Unit,
     onSend: (Double, Double) -> Unit
 ) {
+    val strings = rememberAppStrings()
     var latText by remember {
         mutableStateOf(initial?.latitude?.toString() ?: "")
     }
@@ -2774,12 +2802,12 @@ private fun LocationSendDialog(
     val valid = lat != null && lat in -90.0..90.0 && lon != null && lon in -180.0..180.0
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Отправить геолокацию") },
+        title = { Text(strings.sendLocationTitle) },
         text = {
             Column {
                 if (initial == null) {
                     Text(
-                        text = "GPS недоступен — введите координаты вручную",
+                        text = strings.gpsUnavailable,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2787,7 +2815,7 @@ private fun LocationSendDialog(
                 } else {
                     Text(
                         text = GeoUri.format(initial) +
-                            (initial.accuracyMeters?.let { " (±${it.toInt()} м)" } ?: ""),
+                            (initial.accuracyMeters?.let { strings.accuracyLabel(it.toInt()) } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2796,7 +2824,7 @@ private fun LocationSendDialog(
                 OutlinedTextField(
                     value = latText,
                     onValueChange = { latText = it },
-                    label = { Text("Широта (-90…90)") },
+                    label = { Text(strings.latitudeLabel) },
                     singleLine = true,
                     isError = latText.isNotBlank() && (lat == null || lat !in -90.0..90.0)
                 )
@@ -2804,7 +2832,7 @@ private fun LocationSendDialog(
                 OutlinedTextField(
                     value = lonText,
                     onValueChange = { lonText = it },
-                    label = { Text("Долгота (-180…180)") },
+                    label = { Text(strings.longitudeLabel) },
                     singleLine = true,
                     isError = lonText.isNotBlank() && (lon == null || lon !in -180.0..180.0)
                 )
@@ -2814,10 +2842,10 @@ private fun LocationSendDialog(
             TextButton(
                 onClick = { if (valid) onSend(lat!!, lon!!) },
                 enabled = valid
-            ) { Text("Отправить") }
+            ) { Text(strings.send) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
         }
     )
 }
@@ -2828,6 +2856,7 @@ private fun ActiveBeaconsDialog(
     beacons: List<ActiveBeaconInfo>,
     onDismiss: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     // Ticking clock so the "осталось …" labels stay fresh.
     var nowMs by remember { mutableStateOf(kotlinx.datetime.Clock.System.now().toEpochMilliseconds()) }
     LaunchedEffect(beacons) {
@@ -2838,11 +2867,11 @@ private fun ActiveBeaconsDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Кто сейчас транслирует") },
+        title = { Text(strings.whoBroadcasting) },
         text = {
             if (beacons.isEmpty()) {
                 Text(
-                    text = "Нет активных трансляций",
+                    text = strings.noActiveBroadcasts,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2855,13 +2884,14 @@ private fun ActiveBeaconsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Закрыть") }
+            TextButton(onClick = onDismiss) { Text(strings.close) }
         }
     )
 }
 
 @Composable
 private fun ActiveBeaconRow(beacon: ActiveBeaconInfo, nowMs: Long) {
+    val strings = rememberAppStrings()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -2873,7 +2903,7 @@ private fun ActiveBeaconRow(beacon: ActiveBeaconInfo, nowMs: Long) {
         if (tileUrl != null) {
             AsyncImage(
                 model = tileUrl,
-                contentDescription = "Карта",
+                contentDescription = strings.map,
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(8.dp)),
@@ -2913,7 +2943,7 @@ private fun ActiveBeaconRow(beacon: ActiveBeaconInfo, nowMs: Long) {
             Text(
                 text = beacon.endTimestamp
                     ?.let { end -> formatBeaconRemaining(end - nowMs) }
-                    ?: "трансляция активна",
+                    ?: strings.broadcastActiveLower,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -2923,11 +2953,12 @@ private fun ActiveBeaconRow(beacon: ActiveBeaconInfo, nowMs: Long) {
 
 /** Human-readable countdown for a live beacon, e.g. "осталось 7 мин". */
 private fun formatBeaconRemaining(msRemaining: Long): String {
+    val strings = Localization.strings.value
     val totalMinutes = (msRemaining / 60_000).coerceAtLeast(0)
     return when {
-        totalMinutes >= 60 -> "осталось ${totalMinutes / 60} ч ${totalMinutes % 60} мин"
-        totalMinutes >= 1 -> "осталось $totalMinutes мин"
-        else -> "осталось меньше минуты"
+        totalMinutes >= 60 -> strings.remainingHoursMinutes(totalMinutes / 60, totalMinutes % 60)
+        totalMinutes >= 1 -> strings.remainingMinutes(totalMinutes)
+        else -> strings.remainingLessMinute
     }
 }
 
@@ -2947,8 +2978,9 @@ private fun senderAccentColor(senderName: String?, isMine: Boolean): Color {
 /** Small "БОТ" chip next to bot names (Element X style). */
 @Composable
 fun BotBadge() {
+    val strings = rememberAppStrings()
     Text(
-        text = "БОТ",
+        text = strings.botChip,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
@@ -2967,6 +2999,7 @@ private fun VoiceMessageRow(
     onToggle: () -> Unit,
     onSeek: (Float) -> Unit
 ) {
+    val strings = rememberAppStrings()
     // Inside an outgoing primary bubble the controls invert to onPrimary for contrast.
     val playCircleColor = if (isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
     val playIconColor = if (isMine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary
@@ -2998,7 +3031,7 @@ private fun VoiceMessageRow(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (playing) "Пауза" else "Воспроизвести",
+                    contentDescription = if (playing) strings.pause else strings.play,
                     tint = playIconColor,
                     modifier = Modifier.size(20.dp)
                 )
@@ -3038,7 +3071,7 @@ private fun VoiceMessageRow(
                         append(" / ")
                         append(com.matrix.messenger.data.model.MediaFormat.duration(playback.durationMs))
                     } else {
-                        append("Голосовое сообщение")
+                        append(strings.voiceMessage)
                         message.mediaDurationMs?.let {
                             append(" · ")
                             append(com.matrix.messenger.data.model.MediaFormat.duration(it))
@@ -3053,12 +3086,8 @@ private fun VoiceMessageRow(
     }
 }
 
-/** Russian plural for chunk counts: 1 чанк / 2 чанка / 5 чанков. */
-internal fun chunkCountLabel(count: Int): String = when {
-    count % 10 == 1 && count % 100 != 11 -> "$count чанк"
-    count % 10 in 2..4 && count % 100 !in 12..14 -> "$count чанка"
-    else -> "$count чанков"
-}
+/** Localized chunk count: 1 чанк / 2 чанка / 5 чанков (or 1 chunk / 2 chunks). */
+internal fun chunkCountLabel(count: Int): String = Localization.strings.value.chunkCount(count)
 
 /**
  * MSC3401 broadcast tile replacing the text bubble: play/pause with chunk
@@ -3073,6 +3102,7 @@ private fun BroadcastCard(
     onClick: () -> Unit,
     onTogglePlayback: (() -> Unit)?
 ) {
+    val strings = rememberAppStrings()
     val info = message.broadcastInfo ?: return
     val isMyLive = info.live && info.isMine
     val active = playback != null && playback.infoEventId == info.infoEventId
@@ -3094,20 +3124,20 @@ private fun BroadcastCard(
     else MaterialTheme.colorScheme.onPrimary
 
     val title = when {
-        info.live -> "Голосовая трансляция"
-        info.isMine -> "Трансляция остановлена"
-        else -> "Трансляция завершена"
+        info.live -> strings.voiceBroadcast
+        info.isMine -> strings.broadcastStopped
+        else -> strings.broadcastFinished
     }
     val statusText = when {
-        isMyLive -> if (chunkTotal > 0) "REC · ${chunkCountLabel(chunkTotal)}" else "REC"
-        buffering -> "Загрузка чанка ${(playback?.currentIndex ?: 0) + 1}/${playback?.totalChunks ?: 0}…"
+        isMyLive -> if (chunkTotal > 0) "REC · ${strings.chunkCount(chunkTotal)}" else "REC"
+        buffering -> strings.loadingChunk((playback?.currentIndex ?: 0) + 1, playback?.totalChunks ?: 0)
         active -> buildString {
-            if (!playing) append("Пауза · ")
-            append("Чанк ${(playback?.currentIndex ?: 0) + 1}/${playback?.totalChunks ?: 0}")
+            if (!playing) append(strings.pause + " · ")
+            append(strings.chunkLabel((playback?.currentIndex ?: 0) + 1, playback?.totalChunks ?: 0))
         }
-        chunkTotal > 0 -> chunkCountLabel(chunkTotal)
-        info.live -> "Ожидание аудио…"
-        else -> "Записей нет"
+        chunkTotal > 0 -> strings.chunkCount(chunkTotal)
+        info.live -> strings.waitingAudio
+        else -> strings.noRecordings
     }
     // A live own broadcast has nothing to play back; otherwise any received chunk is playable.
     val playEnabled = onTogglePlayback != null && !isMyLive && (chunkTotal > 0 || active)
@@ -3130,7 +3160,7 @@ private fun BroadcastCard(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.Mic,
-                                contentDescription = "Идёт запись трансляции",
+                                contentDescription = strings.recordingInProgress,
                                 tint = MaterialTheme.colorScheme.onError,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -3147,7 +3177,7 @@ private fun BroadcastCard(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (playing) "Пауза" else "Воспроизвести",
+                                contentDescription = if (playing) strings.pause else strings.play,
                                 tint = if (playEnabled) playIconColor else playIconColor.copy(alpha = 0.45f),
                                 modifier = Modifier.size(20.dp)
                             )
@@ -3206,6 +3236,7 @@ private fun BroadcastRecordingBar(
     chunkCount: Int,
     onStop: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     val pulse = rememberInfiniteTransition(label = "broadcastRecording").animateFloat(
         initialValue = 1f,
         targetValue = 0.25f,
@@ -3231,7 +3262,7 @@ private fun BroadcastRecordingBar(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "Трансляция идёт · ${chunkCountLabel(chunkCount)}",
+                text = strings.broadcastOngoing(strings.chunkCount(chunkCount)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f)
@@ -3245,7 +3276,7 @@ private fun BroadcastRecordingBar(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Остановить",
+                    text = strings.stop,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
             }

@@ -11,7 +11,8 @@
 ## Возможности
 
 ### 💬 Мессенджер
-- ✅ Вход по логину/паролю и по Matrix access token, server discovery (.well-known)
+- ✅ Вход по логину/паролю, по Matrix access token и через **SSO/OIDC** (браузер + deep link `matrixtalk://sso/callback`), server discovery (.well-known)
+- ✅ **Регистрация в приложении** с UIA-этапами (dummy, terms, email, регистрационный токен; recaptcha — через веб-fallback) и **сброс пароля** по email
 - ✅ Список чатов в стиле Element X: фильтр-чипы (Все / Личные / Группы / Избранные / Непрочитанные), непрочитанные, «отметить как непрочитанную» (m.marked_unread, синхронно с Element), даты
 - ✅ **Фильтр по пространствам** — чипы Spaces фильтруют ленту, долгое нажатие открывает каталог пространства
 - ✅ Избранное, приглашения (принять/отклонить), каталог публичных комнат, контакты (поиск по user directory)
@@ -90,11 +91,12 @@
 - ✅ Нативные групповые звонки в комнатах: состав участников — в состоянии комнаты по MatrixRTC (`org.matrix.msc3401.call.member`), медиа — через SFU LiveKit; совместимо с Element Call в режиме совместимости
 - ✅ Входящее приглашение — карточка «Входящий групповой звонок» с принятием и отклонением (MSC4075 / MSC4310)
 - ✅ Баннер в чате «В комнате идёт звонок» с кнопкой «Присоединиться»
-- ✅ Экран звонка: сетка участников с видео, микрофон, камера, демонстрация экрана (desktop), динамик, таймер
-- ✅ Фоновая работа на Android: foreground-сервис type=camera|microphone с уведомлением и кнопкой «Завершить»
+- ✅ Экран звонка: сетка участников с видео, микрофон, камера, демонстрация экрана (desktop и Android в групповых звонках), динамик, таймер
+- ✅ Фоновая работа на Android: foreground-сервис type=camera|microphone (+mediaProjection при показе экрана) с уведомлением и кнопкой «Завершить»
 - ✅ Токен для SFU: MSC4195 (`/_matrix/client/v1/rtc/livekit/get_token` через homeserver) или старый JWT-сервис (OpenID → `/sfu/get`)
 - ✅ Транспорт сессии берётся у homeserver (`/_matrix/client/v1/rtc/transports`), а если там его нет — у участников звонка
-- ⚠️ Медиа не шифруется сквозным шифрованием; демонстрация экрана на Android отложена; залипающие события MSC4354 не поддерживаются
+- ✅ Sticky-события MatrixRTC (MSC4143/4354): отправка, обновление и очистка `m.rtc.member` рядом с legacy state event, delayed leave, чтение из таймлайна (если сервер объявляет `org.matrix.msc4354`)
+- ⚠️ Медиа не шифруется сквозным шифрованием (POC вывода ключей и кадрового шифрования готов; транспортные биндинги не дают HKDF/SFrame)
 - 🖥 Серверная часть: профиль `rtc` в Docker-стеке — LiveKit SFU + focus-сервис выдачи токенов (см. ниже)
 
 ### 🔗 Мосты (12 сетей)
@@ -157,13 +159,13 @@ docker compose -f docker-compose.bridges.yml restart synapse
 
 | Компонент | Технология |
 |-----------|-----------|
-| **Язык** | Kotlin Multiplatform (2.0.21) |
+| **Язык** | Kotlin Multiplatform (2.1.20) |
 | **UI** | Compose Multiplatform + Material 3 (стиль Element X) |
 | **Архитектура** | MVVM + Clean Architecture, общий модуль `shared` |
 | **DI** | Koin 4 |
 | **Matrix SDK** | [Trixnity](https://github.com/trixnity/trixnity) 4.9.2 |
 | **E2E-шифрование** | libolm (trixnity-olm) + шифрование медиа (AES-CTR-256) |
-| **Сеть** | Ktor client 3 |
+| **Сеть** | Ktor client 2.3.12 |
 | **Групповые звонки** | MatrixRTC (MSC4143/4140/4195) + LiveKit SFU (protobuf-сигналинг, WebRTC через stream-webrtc-android / webrtc-java) |
 | **Изображения** | Coil 3 (KMP), медиа через аутентифицированный клиент (MSC3916) |
 | **Push** | UnifiedPush (connector 2.4) + WorkManager-фолбэк |
@@ -256,20 +258,20 @@ GitHub Actions:
 Единый источник версии — корневой `gradle.properties`:
 
 ```properties
-releaseVersion=1.43.0
-androidVersionCode=64
+releaseVersion=1.53.0
+androidVersionCode=77
 ```
 
 Android `versionName`, Desktop `packageVersion` и встроенная версия для «О приложении» берутся из `releaseVersion`; `versionCode` должен увеличиваться при каждом Android-релизе. Не редактируйте номера в нескольких Gradle-файлах.
 
-Добавьте точный заголовок `## 1.43.0` в `RELEASE_NOTES.md`, обновите README и проверьте изменения перед коммитом/публикацией:
+Добавьте точный заголовок `## 1.53.0` в `RELEASE_NOTES.md`, обновите README и проверьте изменения перед коммитом/публикацией:
 
 ```bash
 python -I -m unittest discover -s scripts -p 'test_*.py'
-./gradlew verifyReleaseMetadata -PreleaseTag=v1.43.0
+./gradlew verifyReleaseMetadata -PreleaseTag=v1.53.0
 # После проверки и коммита:
-git tag -a v1.43.0 -m "MatrixTalk 1.43.0"
-git push origin v1.43.0
+git tag -a v1.53.0 -m "MatrixTalk 1.53.0"
+git push origin v1.53.0
 ```
 
 В исходных тегах v1.40.0–v1.42.0 ошибочно остались метаданные **1.39.0 / versionCode 59**, а публикация ожидала отключённый `macos-13`. Исправления опубликованы как **v1.42.1 / 63**; старые теги не перемещаются. Для восстановления старой версии ручной Release принимает `tag` и `source_ref`: исходники — отдельный потомок исходного тега с исправленной сборкой и номером этой версии. Точный SHA записывается в release notes; AppImage использует тот же SHA. Фактическую публикацию и содержимое пакетов проверяйте в GitHub Releases, а не только по имени тега.

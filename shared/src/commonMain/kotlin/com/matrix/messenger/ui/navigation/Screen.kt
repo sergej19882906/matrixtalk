@@ -6,6 +6,8 @@ sealed class Screen(val route: String) {
         fun createRoute(addAccount: Boolean = false): String = "login?add=$addAccount"
     }
     object Home : Screen("home")
+    object Register : Screen("register")
+    object ForgotPassword : Screen("forgot_password")
     object Bridges : Screen("bridges")
     object Chat : Screen("chat/{roomId}") {
         fun createRoute(roomId: String): String {

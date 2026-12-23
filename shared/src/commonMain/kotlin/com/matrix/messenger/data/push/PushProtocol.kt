@@ -19,6 +19,10 @@ data class BackgroundNotification(
     val body: String,
     val isRead: Boolean,
     val isHighlight: Boolean,
+    /** Human-readable room name for notification grouping; null when unknown. */
+    val roomName: String? = null,
+    /** Server timestamp of the notification in epoch milliseconds (0 when unknown). */
+    val timestamp: Long = 0L,
 )
 
 /** Notifications collected for one account during a background sync pass. */

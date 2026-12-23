@@ -19,6 +19,20 @@ expect fun rememberFilePicker(
 
 expect fun openUrl(url: String)
 
+/**
+ * Whether this platform can capture the screen into a call: Android through
+ * MediaProjection, desktop through the native screen capturer.
+ */
+expect fun screenSharingSupported(): Boolean
+
+/**
+ * Asks for the platform's consent to capture the screen. On Android this is the
+ * system MediaProjection dialog; on desktop the source is picked in the call UI,
+ * so the request succeeds immediately. [onResult] tells whether capture may start.
+ */
+@Composable
+expect fun rememberScreenSharePermission(onResult: (Boolean) -> Unit): () -> Unit
+
 /** Human-readable background-push status for settings; null on platforms without push. */
 expect suspend fun pushServiceStatusText(): String?
 
@@ -77,7 +91,7 @@ expect fun setMessageNotificationsEnabled(enabled: Boolean)
  * Keeps MSC3488 live location beacons flowing while the app is backgrounded:
  * a type=location foreground service with a stop action on Android; no-op on desktop.
  */
-expect fun startLiveLocationForeground(durationMs: Long, description: String?)
+expect fun startLiveLocationForeground(durationMs: Long, description: String?, roomId: String? = null)
 
 /** Ends the live location foreground state (user stop or share expiry). */
 expect fun stopLiveLocationForeground()
@@ -86,7 +100,7 @@ expect fun stopLiveLocationForeground()
  * Keeps an MSC3401 voice broadcast recording while the app is backgrounded:
  * a type=microphone foreground service with a stop action on Android; no-op on desktop.
  */
-expect fun startVoiceBroadcastForeground(description: String? = null)
+expect fun startVoiceBroadcastForeground(description: String? = null, roomId: String? = null)
 
 /** Ends the voice broadcast foreground state. */
 expect fun stopVoiceBroadcastForeground()

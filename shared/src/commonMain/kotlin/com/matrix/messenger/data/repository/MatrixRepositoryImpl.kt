@@ -1,16 +1,20 @@
 package com.matrix.messenger.data.repository
 
 import com.matrix.messenger.data.call.CallInviteEventContent
+import com.matrix.messenger.data.call.StickyMemberEventContent
 import com.matrix.messenger.data.call.RtcNotificationEventContent
 import com.matrix.messenger.call.rtc.EVENT_DECLINE
 import com.matrix.messenger.call.rtc.EVENT_MEMBERSHIP
 import com.matrix.messenger.call.rtc.EVENT_NOTIFICATION
+import com.matrix.messenger.call.rtc.EVENT_STICKY_MEMBER
 import com.matrix.messenger.call.rtc.MatrixRtcApi
 import com.matrix.messenger.call.rtc.MatrixRtcSession
 import com.matrix.messenger.call.rtc.MatrixRtcSessionManager
 import com.matrix.messenger.call.rtc.RtcMember
 import com.matrix.messenger.call.rtc.RtcTransport
 import com.matrix.messenger.call.rtc.SLOT_ID_ROOM
+import com.matrix.messenger.call.rtc.STICKY_DURATION_MS
+import com.matrix.messenger.call.rtc.StickyMemberMap
 import com.matrix.messenger.call.rtc.TRANSPORT_LIVEKIT
 import com.matrix.messenger.call.rtc.TRANSPORT_M_LIVEKIT
 import com.matrix.messenger.call.rtc.declineContent
@@ -82,9 +86,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import net.folivo.trixnity.core.model.events.m.MarkedUnreadEventContent
 import net.folivo.trixnity.core.model.events.m.Presence
+import net.folivo.trixnity.core.serialization.events.contentSerializer
 import net.folivo.trixnity.core.model.events.EventType
 import net.folivo.trixnity.core.model.events.StateEventContent
 import net.folivo.trixnity.core.model.push.PushRule
@@ -138,6 +145,7 @@ import net.folivo.trixnity.client.key.UserTrustLevel
 import org.koin.core.qualifier.named
 import net.folivo.trixnity.client.loginWith
 import net.folivo.trixnity.client.loginWithPassword
+import net.folivo.trixnity.client.loginWithToken
 import net.folivo.trixnity.client.media
 import net.folivo.trixnity.client.media.InMemoryMediaStore
 import net.folivo.trixnity.client.room
@@ -256,6 +264,11 @@ class MatrixRepositoryImpl : MatrixRepository {
     private var rtcSession: MatrixRtcSessionManager? = null
     private var rtcSessionRoomId: String? = null
     private var rtcNotificationType: String? = null
+    private var rtcKeepAliveJob: Job? = null
+    private var rtcExpiryRefreshJob: Job? = null
+
+    /** Ends the native group call (media room, membership, foreground service) on detach. */
+    internal var stopGroupCall: (suspend () -> Unit)? = null
 
     /** The client of the focus: it is not the homeserver and must not see the access token. */
     private var focusHttpClient: io.ktor.client.HttpClient? = null
@@ -573,7 +586,12 @@ class MatrixRepositoryImpl : MatrixRepository {
         val transport = resolveRtcTransport(api, roomId, c)
             ?: error("The homeserver offers no LiveKit transport for MatrixRTC sessions")
         val deviceId = c.deviceId
-        val memberId = "${c.userId.full}:$deviceId"
+        // MSC4143 members are named by a random id; the legacy state event keeps
+        // `user:device`. The SFU token uses the same id as the sticky event, so
+        // that the participant can be mapped back to its membership.
+        val stickySupported = runCatching { api.supportsStickyEvents() }.getOrDefault(false)
+        val stickyMemberId = if (stickySupported) randomMemberId() else null
+        val memberId = stickyMemberId ?: "${c.userId.full}:$deviceId"
         val access = when {
             !transport.url.isNullOrBlank() -> {
                 // MSC4195: the homeserver asks the LiveKit server for the token.
@@ -596,16 +614,36 @@ class MatrixRepositoryImpl : MatrixRepository {
             deviceId = deviceId,
             roomVersion = roomVersionOf(c, roomId),
             log = { message, problem -> logError("Rtc", message, problem) },
+            encryptSticky = { content ->
+                val rId = RoomId(roomId)
+                val room = requireJoinedRoom(c, rId)
+                if (!room.encrypted) {
+                    EVENT_STICKY_MEMBER to content
+                } else {
+                    // The membership content of an encrypted room must not go out in
+                    // the clear: the sticky key and transports are metadata too.
+                    val encrypted = c.roomEventEncryptionServices
+                        .encrypt(StickyMemberEventContent(content), rId)
+                        ?.getOrThrow()
+                        ?: error("The room encryption service does not support this event")
+                    val serializer = c.api.eventContentSerializerMappings.message.contentSerializer(encrypted)
+                    "m.room.encrypted" to c.api.json.encodeToJsonElement(serializer, encrypted).jsonObject
+                }
+            },
         )
+        rtcKeepAliveJob?.cancel()
+        rtcKeepAliveJob = null
+        rtcExpiryRefreshJob?.cancel()
+        rtcExpiryRefreshJob = null
         rtcSession?.let { previous -> runCatching { previous.leave() } }
-        manager.join(publishedTransport(transport), intent.eventValue)
+        manager.join(publishedTransport(transport), intent.eventValue, stickyMemberId = stickyMemberId)
         rtcSession = manager
         rtcSessionRoomId = roomId
         // A call in a personal chat rings; a call in a room only shows a notification.
         val direct = runCatching { getRoomInfo(roomId)?.isDirect == true }.getOrDefault(false)
         rtcNotificationType = notificationType ?: if (direct) "ring" else "notification"
-        manager.startKeepingAlive(repositoryScope)
-        manager.startExpiryRefresh(repositoryScope)
+        rtcKeepAliveJob = manager.startKeepingAlive(repositoryScope)
+        rtcExpiryRefreshJob = manager.startExpiryRefresh(repositoryScope)
         // The first member of a call tells the others about it.
         val others = readRtcMembers(api, roomId, c)
             .filter { it.userId != c.userId.full || it.deviceId != deviceId }
@@ -614,8 +652,13 @@ class MatrixRepositoryImpl : MatrixRepository {
     }.onFailure { logError("Rtc", "Could not join the call", it) }
 
     override suspend fun leaveRtcSession(roomId: String) {
-        val session = rtcSession ?: return
+        val session = rtcSession
         if (rtcSessionRoomId != null && rtcSessionRoomId != roomId) return
+        rtcKeepAliveJob?.cancel()
+        rtcKeepAliveJob = null
+        rtcExpiryRefreshJob?.cancel()
+        rtcExpiryRefreshJob = null
+        if (session == null) return
         rtcSession = null
         rtcSessionRoomId = null
         rtcNotificationType = null
@@ -657,16 +700,61 @@ class MatrixRepositoryImpl : MatrixRepository {
         return MatrixRtcSession.preferredTransport(fromMembers)
     }
 
-    /** The members of the room call, as the room state has them. */
+    /** The members of the room call, from the room state and the sticky map. */
     private suspend fun readRtcMembers(api: MatrixRtcApi, roomId: String, c: MatrixClient): List<RtcMember> {
-        val events = api.stateEvents(roomId, EVENT_MEMBERSHIP)
         val joined = joinedUserIds(c, roomId)
-        return MatrixRtcSession.collectMembers(
-            events = events,
+        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val legacy = MatrixRtcSession.collectMembers(
+            events = api.stateEvents(roomId, EVENT_MEMBERSHIP),
             joinedUserIds = joined,
-            now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+            now = now,
         )
+        val sticky = readStickyMembers(c, roomId, joined, now)
+        // One device may be listed by both forms: the newer event wins.
+        return (legacy + sticky)
+            .groupBy { it.userId to it.deviceId }
+            .map { (_, sameDevice) -> sameDevice.maxBy { it.originServerTs } }
+            .sortedBy { it.createdTs }
     }
+
+    /**
+     * The sticky memberships (MSC4143) found in the room timeline.
+     *
+     * Trixnity 4.9.2 does not expose the sticky section of the sync response, so
+     * only events that reached the timeline are seen; the sticky object is not part
+     * of the event model either, hence the recommended one-hour lifetime is assumed.
+     */
+    private suspend fun readStickyMembers(
+        c: MatrixClient,
+        roomId: String,
+        joined: Set<String>,
+        now: Long,
+    ): List<RtcMember> {
+        val rId = RoomId(roomId)
+        val events = runCatching {
+            c.room.getLastTimelineEvents(rId)
+                .toFlowList(pageSizeFor(roomId)).firstOrNull().orEmpty()
+                .mapNotNull { it.firstOrNull() }
+        }.getOrNull() ?: return emptyList()
+        val raw = events.mapNotNull { timelineEvent ->
+            val content = timelineEvent.content?.getOrNull() as? StickyMemberEventContent
+                ?: return@mapNotNull null
+            buildJsonObject {
+                put("event_id", timelineEvent.event.id.full)
+                put("sender", timelineEvent.event.sender.full)
+                put("type", EVENT_STICKY_MEMBER)
+                put("origin_server_ts", timelineEvent.event.originTimestamp)
+                put("content", content.raw)
+                put("sticky", buildJsonObject { put("duration_ms", STICKY_DURATION_MS) })
+            }
+        }
+        return StickyMemberMap.members(raw, joined, now)
+    }
+
+    /** A random id for the sticky map: it names us on the SFU and is never reused. */
+    private fun randomMemberId(): String =
+        net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(16)
+            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     /** The users that are in the room; the membership of somebody else does not count. */
     private suspend fun joinedUserIds(c: MatrixClient, roomId: String): Set<String> {
@@ -845,6 +933,25 @@ class MatrixRepositoryImpl : MatrixRepository {
             }
         }
 
+    override suspend fun loginWithSso(homeServer: String, loginToken: String): LoginResult =
+        lifecycleMutex.withLock {
+            val url = normalizeHomeServer(homeServer)
+            signInLocked(url, "Ошибка входа через SSO", "SSO login") { accountId ->
+                withClientScope { scope ->
+                    MatrixClient.loginWithToken(
+                        baseUrl = Url(url),
+                        token = loginToken,
+                        initialDeviceDisplayName = "MatrixTalk · ${com.matrix.messenger.platform.platformLabel()}",
+                        repositoriesModuleFactory = {
+                            createTrixnityRepositoriesModule(AccountStorage.realmDirectory(accountId))
+                        },
+                        mediaStoreFactory = { InMemoryMediaStore() },
+                        configuration = clientConfiguration(scope),
+                    ).getOrThrow()
+                } ?: error("SSO sign-in returned no client")
+            }
+        }
+
     /**
      * A sign-in always starts in a fresh account directory, so the stores of known
      * accounts are never reused for another session. The running client is replaced
@@ -950,6 +1057,8 @@ class MatrixRepositoryImpl : MatrixRepository {
             val account = activeAccount ?: return@withLock
             forgetPushAccount(account)
             val c = requireClient()
+            // Logout revokes the token, so end calls/broadcasts while it is still valid.
+            stopAccountActivity()
             val result = c.logout()
             if (result.isFailure) {
                 // The token is still valid: stay signed in and keep syncing.
@@ -1303,7 +1412,8 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     /** Client bound to the account's own store; null when that store cannot be used right now. */
     private suspend fun openStoreClient(account: StoredAccount): MatrixClient? {
-        check(account.id != activeAccount?.id) { "Two clients for one account store" }
+        // The active account may use a temporary client only while its running client is absent.
+        check(client == null || account.id != activeAccount?.id) { "Two clients for one account store" }
         return try {
             withClientScope { scope ->
                 MatrixClient.fromStore(
@@ -1338,6 +1448,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                     (eventId == null || notification.event.id.full == eventId)
             }
         val result = mutableListOf<BackgroundNotification>()
+        val roomNames = mutableMapOf<String, String?>()
         for (notification in notifications) {
             if (notification.read || notification.event.sender == c.userId ||
                 notification.actions.none { it is PushAction.Notify }) continue
@@ -1348,8 +1459,19 @@ class MatrixRepositoryImpl : MatrixRepository {
                     MessageType.UNKNOWN, MessageType.SYSTEM, MessageType.CALL,
                     MessageType.VERIFICATION_REQUEST,
                 )) continue
+            val roomId = notification.roomId.full
+            if (roomId !in roomNames) {
+                roomNames[roomId] = runCatching {
+                    c.room.getById(notification.roomId).firstOrNull()?.let { room ->
+                        room.name?.explicitName
+                            ?: room.name?.heroes?.takeIf { it.isNotEmpty() }
+                                ?.joinToString(", ") { it.full.substringBefore(":").removePrefix("@") }
+                            ?: roomId
+                    }
+                }.getOrNull()
+            }
             result += BackgroundNotification(
-                roomId = notification.roomId.full,
+                roomId = roomId,
                 // Keep source identity even when the timeline projects an edit.
                 eventId = sourceEventId,
                 senderId = notification.event.sender.full,
@@ -1359,6 +1481,8 @@ class MatrixRepositoryImpl : MatrixRepository {
                 isHighlight = notification.actions.any {
                     it is PushAction.SetHighlightTweak && it.value
                 },
+                roomName = roomNames[roomId],
+                timestamp = notification.timestamp.takeIf { it > 0 } ?: 0L,
             )
         }
         return result
@@ -2073,7 +2197,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         ).getOrThrow().full
         broadcastChunkIndex = 0
         broadcastRoomId = roomId
-        startVoiceBroadcastForeground()
+        startVoiceBroadcastForeground(roomId = roomId)
         broadcastJob = repositoryScope.launch {
             try {
                 while (isActive) {
@@ -2346,7 +2470,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             stateKey = c.userId.full,
         ).getOrThrow().full
         liveLocationRoomId = roomId
-        startLiveLocationForeground(durationMs, description)
+        startLiveLocationForeground(durationMs, description, roomId)
         liveLocationJob?.cancel()
         liveLocationJob = repositoryScope.launch {
             val deadline = now + durationMs
@@ -3246,6 +3370,11 @@ class MatrixRepositoryImpl : MatrixRepository {
             }
             rtcSessionRoomId?.let { roomId ->
                 withTimeoutOrNull(ACTIVITY_STOP_TIMEOUT_MS) { runCatching { leaveRtcSession(roomId) } }
+            }
+        }
+        runCatching {
+            stopGroupCall?.let { stop ->
+                withTimeoutOrNull(ACTIVITY_STOP_TIMEOUT_MS) { stop() }
             }
         }
         broadcastJob?.cancel()

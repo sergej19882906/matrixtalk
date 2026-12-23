@@ -13,6 +13,30 @@ import kotlinx.serialization.json.put
 /** The event type of a MatrixRTC membership in the legacy (state event) form. */
 internal const val EVENT_MEMBERSHIP = "org.matrix.msc3401.call.member"
 
+/** The event type of a sticky MatrixRTC membership (MSC4143). */
+internal const val EVENT_STICKY_MEMBER = "m.rtc.member"
+
+/** The event type of a sticky membership before MSC4143 was stabilised. */
+internal const val EVENT_STICKY_MEMBER_UNSTABLE = "org.matrix.msc4143.rtc.member"
+
+/** The key of the ephemeral map entry inside a sticky membership (MSC4354 addendum). */
+internal const val STICKY_KEY = "sticky_key"
+
+/** The query parameter that makes a sent event sticky (MSC4354). */
+internal const val STICKY_DURATION_PARAM = "org.matrix.msc4354.sticky_duration_ms"
+
+/** The unstable top-level key of the stickiness in an event (MSC4354). */
+internal const val STICKY_EVENT_KEY = "msc4354_sticky"
+
+/** The unstable key of the remaining stickiness in `unsigned` (MSC4354). */
+internal const val STICKY_TTL_KEY = "msc4354_sticky_duration_ttl_ms"
+
+/** The recommended stickiness of a MatrixRTC membership: one hour. */
+internal const val STICKY_DURATION_MS = 60L * 60 * 1000
+
+/** How often the sticky membership is written again, well ahead of its expiry. */
+internal const val STICKY_REFRESH_MS = 30L * 60 * 1000
+
 /** The event type of a call notification (MSC4075). */
 internal const val EVENT_NOTIFICATION = "org.matrix.msc4075.rtc.notification"
 
@@ -156,6 +180,58 @@ internal data class MembershipContent(
             },
         )
         put("foci_preferred", JsonArray(transports.map { RtcTransport.toJson(it) }))
+    }
+}
+
+/**
+ * A sticky MatrixRTC membership (MSC4143 over MSC4354).
+ *
+ * Unlike the legacy state event, this is a room message event with a `sticky_key`
+ * that forms an ephemeral per-user map: the newest event per key wins, and an event
+ * stops counting when its stickiness runs out. [memberId] is random per join and is
+ * also the key the media backend's identity is derived from.
+ */
+internal data class StickyMembership(
+    val memberId: String,
+    val joined: Boolean,
+    val deviceId: String? = null,
+    val userId: String? = null,
+    val intent: String? = null,
+    val transports: List<RtcTransport> = emptyList(),
+    val leaveReason: String? = null,
+    val slotId: String = SLOT_ID_ROOM,
+    val applicationType: String = APPLICATION_M_CALL,
+) {
+    fun toJson(): JsonObject = buildJsonObject {
+        put("slot_id", slotId)
+        put(
+            "member",
+            buildJsonObject {
+                put("id", memberId)
+                put("membership", if (joined) "join" else "leave")
+                // The reference implementation keeps these for older clients.
+                deviceId?.let { put("device_id", it) }
+                userId?.let { put("user_id", it) }
+            },
+        )
+        if (joined) {
+            put("application", buildJsonObject { put("type", applicationType) })
+            if (transports.isNotEmpty()) {
+                put(
+                    "transports",
+                    buildJsonObject {
+                        put("published", JsonArray(transports.map { RtcTransport.toJson(it) }))
+                        put("can_subscribe", JsonArray(listOf(JsonPrimitive(TRANSPORT_M_LIVEKIT))))
+                    },
+                )
+            }
+            intent?.let { put("m.call.intent", it) }
+        } else {
+            leaveReason?.let {
+                put("leave_reason", buildJsonObject { put("code", it) })
+            }
+        }
+        put(STICKY_KEY, memberId)
     }
 }
 

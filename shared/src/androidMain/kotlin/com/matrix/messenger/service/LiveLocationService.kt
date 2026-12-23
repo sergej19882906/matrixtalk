@@ -12,6 +12,13 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.Log
+import com.matrix.messenger.data.repository.MatrixRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 
 /**
  * Foreground service (type=location) that keeps the process alive — and location
@@ -24,14 +31,25 @@ class LiveLocationService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val stopTask = Runnable { stopSelf() }
 
+    /** Room of the running share, so the notification action can end it in the repository. */
+    private var activeRoomId: String? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             handler.removeCallbacks(stopTask)
+            val roomId = activeRoomId ?: intent.getStringExtra(EXTRA_ROOM_ID)
+            activeRoomId = null
+            // Clear before stopping so the repository's own foreground-stop is a no-op.
+            isRunning = false
+            if (!intent.getBooleanExtra(EXTRA_FROM_REPOSITORY, false) && roomId != null) {
+                stopInRepository(roomId)
+            }
             stopSelf()
             return START_NOT_STICKY
         }
+        activeRoomId = intent?.getStringExtra(EXTRA_ROOM_ID)
         isRunning = true
         val durationMs = intent?.getLongExtra(EXTRA_DURATION_MS, DEFAULT_DURATION_MS) ?: DEFAULT_DURATION_MS
         val description = intent?.getStringExtra(EXTRA_DESCRIPTION)
@@ -45,7 +63,19 @@ class LiveLocationService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(stopTask)
         isRunning = false
+        activeRoomId = null
         super.onDestroy()
+    }
+
+    /** The user tapped «Остановить»: end the share and emit live=false, not only hide the notification. */
+    private fun stopInRepository(roomId: String) {
+        runCatching {
+            val repository = GlobalContext.get().get<MatrixRepository>()
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                runCatching { repository.stopLiveLocationShare(roomId) }
+                    .onFailure { Log.w(TAG, "Could not stop live location share", it) }
+            }
+        }.onFailure { Log.w(TAG, "Could not resolve repository for live location stop", it) }
     }
 
     private fun startInForeground(description: String?) {
@@ -71,7 +101,9 @@ class LiveLocationService : Service() {
         val stopIntent = PendingIntent.getService(
             this,
             0,
-            Intent(this, LiveLocationService::class.java).setAction(ACTION_STOP),
+            Intent(this, LiveLocationService::class.java).setAction(ACTION_STOP)
+                .putExtra(EXTRA_ROOM_ID, activeRoomId)
+                .putExtra(EXTRA_FROM_REPOSITORY, false),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, CHANNEL_ID)
@@ -91,20 +123,24 @@ class LiveLocationService : Service() {
     }
 
     companion object {
+        private const val TAG = "LiveLocationService"
         private const val CHANNEL_ID = "live_location"
         private const val NOTIFICATION_ID = 4712
         private const val ACTION_STOP = "com.matrix.messenger.action.STOP_LIVE_LOCATION"
         private const val EXTRA_DURATION_MS = "durationMs"
         private const val EXTRA_DESCRIPTION = "description"
+        private const val EXTRA_ROOM_ID = "roomId"
+        private const val EXTRA_FROM_REPOSITORY = "fromRepository"
         private const val DEFAULT_DURATION_MS = 15 * 60_000L
 
         @Volatile
         private var isRunning = false
 
-        fun start(context: Context, durationMs: Long, description: String?) {
+        fun start(context: Context, durationMs: Long, description: String?, roomId: String?) {
             val intent = Intent(context, LiveLocationService::class.java)
                 .putExtra(EXTRA_DURATION_MS, durationMs)
                 .putExtra(EXTRA_DESCRIPTION, description)
+                .putExtra(EXTRA_ROOM_ID, roomId)
             context.startForegroundService(intent)
         }
 
@@ -112,7 +148,9 @@ class LiveLocationService : Service() {
             // Skip when nothing is running: startService would spawn-and-stop an idle service.
             if (!isRunning) return
             context.startService(
-                Intent(context, LiveLocationService::class.java).setAction(ACTION_STOP)
+                Intent(context, LiveLocationService::class.java)
+                    .setAction(ACTION_STOP)
+                    .putExtra(EXTRA_FROM_REPOSITORY, true)
             )
         }
     }

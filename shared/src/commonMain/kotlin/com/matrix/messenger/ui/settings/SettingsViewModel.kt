@@ -2,10 +2,14 @@ package com.matrix.messenger.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.matrix.messenger.config.FeatureFlag
+import com.matrix.messenger.config.FeatureFlags
 import com.matrix.messenger.data.model.ProxySettings
 import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.SessionStore
+import com.matrix.messenger.i18n.AppLanguage
+import com.matrix.messenger.i18n.Localization
 import com.matrix.messenger.platform.MediaDeviceInfo
 import com.matrix.messenger.platform.listAudioInputDevices
 import com.matrix.messenger.platform.listVideoInputDevices
@@ -25,6 +29,8 @@ data class SettingsUiState(
     val user: MatrixUser? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePalette: ThemePalette = ThemePalette.DEFAULT,
+    val language: AppLanguage = AppLanguage.RU,
+    val featureFlags: Map<FeatureFlag, Boolean> = emptyMap(),
     val notificationsEnabled: Boolean = true,
     val displayNameInput: String = "",
     val isSavingName: Boolean = false,
@@ -142,6 +148,16 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
+            Localization.language.collect { language ->
+                _uiState.value = _uiState.value.copy(language = language)
+            }
+        }
+        viewModelScope.launch {
+            FeatureFlags.flags.collect { flags ->
+                _uiState.value = _uiState.value.copy(featureFlags = flags)
+            }
+        }
+        viewModelScope.launch {
             attempt("Не удалось загрузить настройки уведомлений") {
                 val enabled = SessionStore.readNotificationsEnabled() ?: true
                 _uiState.update { it.copy(notificationsEnabled = enabled) }
@@ -190,6 +206,18 @@ class SettingsViewModel(
     fun setThemePalette(palette: ThemePalette) {
         viewModelScope.launch {
             attempt("Не удалось сохранить палитру") { ThemeManager.set(palette) }
+        }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            attempt("Не удалось сохранить язык") { Localization.setLanguage(language) }
+        }
+    }
+
+    fun setFeatureFlag(flag: FeatureFlag, enabled: Boolean) {
+        viewModelScope.launch {
+            attempt("Не удалось сохранить флаг") { FeatureFlags.set(flag, enabled) }
         }
     }
 

@@ -81,6 +81,7 @@ import com.matrix.messenger.data.model.ChatRoom
 import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.repository.StoredAccount
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.platform.rememberFilePicker
 import com.matrix.messenger.ui.components.MatrixAvatar
 import com.matrix.messenger.ui.components.TimeFormat
@@ -90,12 +91,8 @@ import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Client-side room-list filters (Element X chips). */
-private enum class RoomFilter(val label: String) {
-    ALL("Все"),
-    DIRECT("Личные"),
-    GROUPS("Группы"),
-    FAVORITES("Избранные"),
-    UNREAD("Непрочитанные")
+private enum class RoomFilter {
+    ALL, DIRECT, GROUPS, FAVORITES, UNREAD
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,6 +114,7 @@ fun HomeScreen(
     onAccountSwitched: () -> Unit = {},
     viewModel: HomeViewModel = koinViewModel()
 ) {
+    val strings = rememberAppStrings()
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -172,10 +170,10 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (selectedTab == 0) "Чаты" else "Контакты") },
+                title = { Text(if (selectedTab == 0) strings.chats else strings.contactsTab) },
                 actions = {
                     IconButton(onClick = onSearch) {
-                        Icon(Icons.Default.Search, contentDescription = "Поиск сообщений")
+                        Icon(Icons.Default.Search, contentDescription = strings.searchMessagesAction)
                     }
                     // Element X: one avatar button in the corner opening the account menu
                     Box {
@@ -231,7 +229,7 @@ fun HomeScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Настройки") },
+                                text = { Text(strings.settings) },
                                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                 onClick = {
                                     avatarMenuExpanded = false
@@ -257,7 +255,7 @@ fun HomeScreen(
                                 }
                             }
                             DropdownMenuItem(
-                                text = { Text("Добавить аккаунт") },
+                                text = { Text(strings.addAccount) },
                                 leadingIcon = { Icon(Icons.Default.AccountCircle, contentDescription = null) },
                                 onClick = {
                                     avatarMenuExpanded = false
@@ -266,7 +264,7 @@ fun HomeScreen(
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
-                                text = { Text("Создать чат") },
+                                text = { Text(strings.createChat) },
                                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                                 onClick = {
                                     avatarMenuExpanded = false
@@ -274,7 +272,7 @@ fun HomeScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Пространства") },
+                                text = { Text(strings.spaces) },
                                 leadingIcon = { Icon(Icons.Default.Workspaces, contentDescription = null) },
                                 onClick = {
                                     avatarMenuExpanded = false
@@ -282,7 +280,7 @@ fun HomeScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Каталог комнат") },
+                                text = { Text(strings.roomCatalog) },
                                 leadingIcon = { Icon(Icons.Default.Explore, contentDescription = null) },
                                 onClick = {
                                     avatarMenuExpanded = false
@@ -290,7 +288,7 @@ fun HomeScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Мосты") },
+                                text = { Text(strings.bridges) },
                                 leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
                                 onClick = {
                                     avatarMenuExpanded = false
@@ -298,7 +296,7 @@ fun HomeScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Настройки") },
+                                text = { Text(strings.settings) },
                                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                 onClick = {
                                     avatarMenuExpanded = false
@@ -307,7 +305,7 @@ fun HomeScreen(
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
-                                text = { Text("Выйти") },
+                                text = { Text(strings.logout) },
                                 leadingIcon = { Icon(Icons.Default.Logout, contentDescription = null) },
                                 onClick = {
                                     avatarMenuExpanded = false
@@ -325,13 +323,13 @@ fun HomeScreen(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Default.ChatBubbleOutline, contentDescription = null) },
-                    label = { Text("Чаты") }
+                    label = { Text(strings.chats) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Default.People, contentDescription = null) },
-                    label = { Text("Контакты") }
+                    label = { Text(strings.contactsTab) }
                 )
             }
         },
@@ -340,7 +338,7 @@ fun HomeScreen(
                 ExtendedFloatingActionButton(
                     onClick = { showCreateChatDialog = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Новый чат") }
+                    text = { Text(strings.newChat) }
                 )
             }
         },
@@ -352,7 +350,7 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = uiState.searchQuery,
                         onValueChange = viewModel::onSearchQueryChange,
-                        placeholder = { Text("Поиск чатов...") },
+                        placeholder = { Text(strings.searchChats) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         singleLine = true,
@@ -388,9 +386,9 @@ fun HomeScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         text = when {
-                                            uiState.searchQuery.isNotBlank() -> "Чаты не найдены"
-                                            selectedFilter != RoomFilter.ALL -> "В этой категории пусто"
-                                            else -> "Нет чатов"
+                                            uiState.searchQuery.isNotBlank() -> strings.chatsNotFound
+                                            selectedFilter != RoomFilter.ALL -> strings.noChatsInCategory
+                                            else -> strings.noChats
                                         },
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -420,7 +418,7 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = uiState.contactSearchQuery,
                         onValueChange = viewModel::onContactSearchQueryChange,
-                        placeholder = { Text("Имя или Matrix ID") },
+                        placeholder = { Text(strings.searchContactsPlaceholder) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         singleLine = true,
@@ -428,7 +426,7 @@ fun HomeScreen(
                     )
                     when {
                         uiState.contactSearchQuery.trim().length < 2 -> ContactSearchMessage(
-                            text = "Введите не менее 2 символов для поиска"
+                            text = strings.enterAtLeast2Chars
                         )
                         uiState.isSearchingContacts -> {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -436,9 +434,9 @@ fun HomeScreen(
                             }
                         }
                         uiState.contactSearchError != null -> ContactSearchMessage(
-                            text = uiState.contactSearchError ?: "Не удалось выполнить поиск"
+                            text = uiState.contactSearchError ?: strings.contactSearchFailed
                         )
-                        uiState.contacts.isEmpty() -> ContactSearchMessage(text = "Контакты не найдены")
+                        uiState.contacts.isEmpty() -> ContactSearchMessage(text = strings.contactsNotFound)
                         else -> LazyColumn {
                             items(uiState.contacts, key = { it.userId }) { user ->
                                 ContactItem(
@@ -457,7 +455,7 @@ fun HomeScreen(
     if (profileDialogVisible) {
         AlertDialog(
             onDismissRequest = { profileDialogVisible = false },
-            title = { Text("Профиль") },
+            title = { Text(strings.profile) },
             text = {
                 Column {
                     MatrixAvatar(
@@ -476,7 +474,7 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = displayName,
                         onValueChange = { displayName = it },
-                        label = { Text("Display name") },
+                        label = { Text(strings.displayName) },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -485,7 +483,7 @@ fun HomeScreen(
                     ) {
                         Icon(Icons.Default.AccountCircle, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Загрузить аватар")
+                        Text(strings.uploadAvatar)
                     }
                 }
             },
@@ -497,12 +495,12 @@ fun HomeScreen(
                     },
                     enabled = displayName.isNotBlank()
                 ) {
-                    Text("Сохранить")
+                    Text(strings.save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { profileDialogVisible = false }) {
-                    Text("Отмена")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -511,8 +509,8 @@ fun HomeScreen(
     roomToLeave?.let { room ->
         AlertDialog(
             onDismissRequest = { roomToLeave = null },
-            title = { Text("Удалить чат?") },
-            text = { Text("Вы выйдете из комнаты «${room.name ?: "Без названия"}». Она исчезнет из списка чатов.") },
+            title = { Text(strings.leaveChatTitle) },
+            text = { Text(strings.leaveChatBody(room.name ?: strings.titleUntitled)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -520,12 +518,12 @@ fun HomeScreen(
                         roomToLeave = null
                     }
                 ) {
-                    Text("Выйти и удалить")
+                    Text(strings.leaveAndDelete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { roomToLeave = null }) {
-                    Text("Отмена")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -534,33 +532,28 @@ fun HomeScreen(
     uiState.accountToRemove?.let { account ->
         AlertDialog(
             onDismissRequest = viewModel::cancelRemoveAccount,
-            title = { Text("Удалить аккаунт?") },
-            text = {
-                Text(
-                    "Локальные данные аккаунта ${account.userId} — история, ключи шифрования и " +
-                        "настройки — будут удалены с этого устройства."
-                )
-            },
+            title = { Text(strings.deleteAccountTitle) },
+            text = { Text(strings.deleteAccountBody(account.userId)) },
             confirmButton = {
                 TextButton(onClick = viewModel::confirmRemoveAccount) {
-                    Text("Удалить", color = MaterialTheme.colorScheme.error)
+                    Text(strings.delete, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::cancelRemoveAccount) { Text("Отмена") }
+                TextButton(onClick = viewModel::cancelRemoveAccount) { Text(strings.cancel) }
             }
         )
     }
     if (showCreateChatDialog) {
         AlertDialog(
             onDismissRequest = { showCreateChatDialog = false },
-            title = { Text("Создать чат") },
+            title = { Text(strings.createChatTitle) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = createChatName,
                         onValueChange = { createChatName = it },
-                        label = { Text("Название (необязательно)") },
+                        label = { Text(strings.chatNameOptional) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -568,8 +561,8 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = createChatUsers,
                         onValueChange = { createChatUsers = it },
-                        label = { Text("Участники") },
-                        placeholder = { Text("@user1:server, @user2:server") },
+                        label = { Text(strings.participants) },
+                        placeholder = { Text(strings.participantsPlaceholder) },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -584,7 +577,7 @@ fun HomeScreen(
                             onCheckedChange = { createChatEncrypted = it }
                         )
                         Text(
-                            text = "Включить сквозное шифрование",
+                            text = strings.enableE2ee,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -597,7 +590,7 @@ fun HomeScreen(
                         .filter { it.startsWith("@") && it.contains(":") }
                     if (ids.isEmpty()) {
                         scope.launch {
-                            snackbarHostState.showSnackbar("Укажите минимум одного участника (@user:server)")
+                            snackbarHostState.showSnackbar(strings.needParticipant)
                         }
                     } else {
                         showCreateChatDialog = false
@@ -606,10 +599,10 @@ fun HomeScreen(
                         createChatUsers = ""
                         createChatEncrypted = true
                     }
-                }) { Text("Создать") }
+                }) { Text(strings.create) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateChatDialog = false }) { Text("Отмена") }
+                TextButton(onClick = { showCreateChatDialog = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -618,6 +611,7 @@ fun HomeScreen(
 /** One inactive account in the account menu: avatar with unread badge, name, and its state. */
 @Composable
 private fun AccountMenuItem(account: StoredAccount, onClick: () -> Unit, onRemove: () -> Unit) {
+    val strings = rememberAppStrings()
     DropdownMenuItem(
         text = {
             Column {
@@ -628,7 +622,7 @@ private fun AccountMenuItem(account: StoredAccount, onClick: () -> Unit, onRemov
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (account.needsAuth) "Сессия истекла — войдите заново" else account.userId,
+                    text = if (account.needsAuth) strings.accountSessionExpired else account.userId,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -659,7 +653,7 @@ private fun AccountMenuItem(account: StoredAccount, onClick: () -> Unit, onRemov
                 IconButton(onClick = onRemove) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = "Удалить аккаунт",
+                        contentDescription = strings.deleteAccount,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -674,6 +668,7 @@ private fun FilterChipsRow(
     selected: RoomFilter,
     onSelect: (RoomFilter) -> Unit
 ) {
+    val strings = rememberAppStrings()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -685,7 +680,17 @@ private fun FilterChipsRow(
             FilterChip(
                 selected = selected == filter,
                 onClick = { onSelect(filter) },
-                label = { Text(filter.label) },
+                label = {
+                    Text(
+                        when (filter) {
+                            RoomFilter.ALL -> strings.filterAll
+                            RoomFilter.DIRECT -> strings.filterDirect
+                            RoomFilter.GROUPS -> strings.filterGroups
+                            RoomFilter.FAVORITES -> strings.filterFavorites
+                            RoomFilter.UNREAD -> strings.filterUnread
+                        }
+                    )
+                },
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -704,6 +709,7 @@ private fun SpacesRow(
     onSpaceClick: (String) -> Unit,
     onSpaceLongClick: (String) -> Unit = {}
 ) {
+    val strings = rememberAppStrings()
     LazyRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -717,7 +723,7 @@ private fun SpacesRow(
                 modifier = Modifier.clickable { onSpaceClick("") }
             ) {
                 Text(
-                    text = "Все",
+                    text = strings.filterAll,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (selectedSpaceId == null) MaterialTheme.colorScheme.onPrimary
                     else MaterialTheme.colorScheme.onSurface,
@@ -771,10 +777,11 @@ private fun InvitesSection(
     onAccept: (String) -> Unit,
     onDecline: (String) -> Unit
 ) {
+    val strings = rememberAppStrings()
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Text(
-                text = "Приглашения: ${invites.size}",
+                text = strings.invitesCount(invites.size),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -791,7 +798,7 @@ private fun InvitesSection(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "Принять",
+                        text = strings.accept,
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier
@@ -801,7 +808,7 @@ private fun InvitesSection(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Отклонить",
+                        text = strings.decline,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier
@@ -872,6 +879,7 @@ private fun RoomItem(
     onToggleFavorite: () -> Unit,
     onMarkUnread: (Boolean) -> Unit = {}
 ) {
+    val strings = rememberAppStrings()
     var menuExpanded by remember { mutableStateOf(false) }
     val hasUnread = room.unreadCount > 0
     Surface(
@@ -917,7 +925,7 @@ private fun RoomItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = room.name ?: "Без названия",
+                        text = room.name ?: strings.titleUntitled,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -927,7 +935,7 @@ private fun RoomItem(
                     if (room.bridge != null) {
                         Icon(
                             Icons.Default.Link,
-                            contentDescription = "Мост: ${room.bridge}",
+                            contentDescription = strings.bridgeLabel(room.bridge),
                             modifier = Modifier.size(13.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -961,8 +969,8 @@ private fun RoomItem(
                 ) {
                     Text(
                         text = room.lastMessage?.let { msg ->
-                            "${msg.senderName?.substringBefore(":") ?: "Unknown"}: ${msg.body}"
-                        } ?: "Нет сообщений",
+                            "${msg.senderName?.substringBefore(":") ?: strings.unknownSender}: ${msg.body}"
+                        } ?: strings.noMessagesYet,
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -974,7 +982,7 @@ private fun RoomItem(
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
                             Icons.Default.NotificationsOff,
-                            contentDescription = "Уведомления отключены",
+                            contentDescription = strings.notificationsMuted,
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1001,7 +1009,7 @@ private fun RoomItem(
                         ) {
                             Icon(
                                 Icons.Default.MoreVert,
-                                contentDescription = "Действия с чатом",
+                                contentDescription = strings.chatActions,
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1011,7 +1019,7 @@ private fun RoomItem(
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(if (room.isFavorite) "Убрать из избранного" else "В избранное") },
+                                text = { Text(if (room.isFavorite) strings.removeFromFavorites else strings.addToFavorites) },
                                 leadingIcon = {
                                     Icon(
                                         if (room.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
@@ -1024,7 +1032,7 @@ private fun RoomItem(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text(if (room.isMarkedUnread) "Отметить прочитанной" else "Отметить как непрочитанную") },
+                                text = { Text(if (room.isMarkedUnread) strings.markAsRead else strings.markAsUnread) },
                                 leadingIcon = {
                                     Icon(
                                         if (room.isMarkedUnread) Icons.Default.MarkChatRead else Icons.Default.MarkChatUnread,
@@ -1037,7 +1045,7 @@ private fun RoomItem(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Выйти и удалить чат") },
+                                text = { Text(strings.leaveAndDeleteChat) },
                                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false

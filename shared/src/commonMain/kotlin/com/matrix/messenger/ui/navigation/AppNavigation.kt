@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalDivider
@@ -34,7 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.matrix.messenger.data.deeplink.DeepLink
+import com.matrix.messenger.data.deeplink.parseDeepLink
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.settings.AppLockManager
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +67,8 @@ import com.matrix.messenger.ui.call.IncomingGroupCallCard
 import com.matrix.messenger.ui.chat.ChatScreen
 import com.matrix.messenger.ui.home.HomeScreen
 import com.matrix.messenger.ui.login.LoginScreen
+import com.matrix.messenger.ui.login.ForgotPasswordScreen
+import com.matrix.messenger.ui.login.RegisterScreen
 import org.koin.compose.koinInject
 
 @Composable
@@ -72,7 +79,11 @@ fun AppNavigation(
     /** Room a notification asked to open; opened as soon as the home screen exists (after the PIN gate). */
     pendingRoomId: String? = null,
     onPendingRoomConsumed: () -> Unit = {},
+    /** matrix.to / matrix: link to confirm and open; consumed once parsed. */
+    pendingDeepLink: String? = null,
+    onPendingDeepLinkConsumed: () -> Unit = {},
 ) {
+    val strings = rememberAppStrings()
     val callRepository: CallRepository = koinInject()
     val callState by callRepository.callState.collectAsState()
     val matrixRepository: MatrixRepository = koinInject()
@@ -94,6 +105,14 @@ fun AppNavigation(
     val appLock = AppLockManager
     val lockState by appLock.state.collectAsState()
     val scope = rememberCoroutineScope()
+    var pendingLink by remember { mutableStateOf<DeepLink?>(null) }
+    var deepLinkBusy by remember { mutableStateOf(false) }
+    var deepLinkError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingDeepLink) {
+        val raw = pendingDeepLink ?: return@LaunchedEffect
+        pendingLink = parseDeepLink(raw)
+        onPendingDeepLinkConsumed()
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(appLock) { appLock.start(this) }
     DisposableEffect(lifecycleOwner, appLock) {
@@ -109,7 +128,7 @@ fun AppNavigation(
             else Column {
                 Text(lockState.error!!)
                 TextButton(onClick = { scope.launch { appLock.initialize() } }, enabled = !lockState.busy) {
-                    Text("Повторить")
+                    Text(strings.retry)
                 }
             }
         }
@@ -152,8 +171,21 @@ fun AppNavigation(
             LoginScreen(
                 addAccount = backStackEntry.arguments?.getBoolean("add") == true,
                 onCancel = { navController.popBackStack() },
-                onLoginSuccess = rebuildAfterSwitch
+                onLoginSuccess = rebuildAfterSwitch,
+                onForgotPassword = { navController.navigate(Screen.ForgotPassword.route) },
+                onRegister = { navController.navigate(Screen.Register.route) },
             )
+        }
+
+        composable(Screen.Register.route) {
+            RegisterScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onRegistered = rebuildAfterSwitch,
+            )
+        }
+
+        composable(Screen.ForgotPassword.route) {
+            ForgotPasswordScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(Screen.Home.route) {
@@ -278,7 +310,7 @@ fun AppNavigation(
             LaunchedEffect(roomId) {
                 try { homeServer = matrixRepository.activeHomeServer() }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { sessionError = "Не удалось загрузить данные сессии" }
+                catch (_: Exception) { sessionError = strings.callWidgetSessionError }
                 finally { sessionLoaded = true }
             }
             if (!sessionLoaded) {
@@ -288,8 +320,8 @@ fun AppNavigation(
             if (homeServer == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column {
-                        Text(sessionError ?: "Для звонка необходимо войти в аккаунт")
-                        TextButton(onClick = { navController.popBackStack() }) { Text("Назад") }
+                        Text(sessionError ?: strings.callWidgetLoginRequired)
+                        TextButton(onClick = { navController.popBackStack() }) { Text(strings.back) }
                     }
                 }
                 return@composable
@@ -405,6 +437,77 @@ fun AppNavigation(
         if (navController.currentDestination?.route == Screen.Home.route) return@LaunchedEffect
         onPendingRoomConsumed()
         navController.navigate(Screen.Chat.createRoute(roomId))
+    }
+
+    // A matrix.to / matrix: link always asks for confirmation before joining a room.
+    val link = pendingLink
+    if (link != null && accounts?.activeAccount != null && lockState.initialized && !lockState.locked) {
+        val isUser = link is DeepLink.User
+        AlertDialog(
+            onDismissRequest = { if (!deepLinkBusy) pendingLink = null },
+            title = { Text(if (isUser) strings.deepLinkOpenTitle else strings.deepLinkJoinTitle) },
+            text = {
+                Text(
+                    when (link) {
+                        is DeepLink.Room -> strings.deepLinkJoinMessage(link.target)
+                        is DeepLink.User -> strings.deepLinkUserMessage(link.userId)
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deepLinkBusy,
+                    onClick = {
+                        deepLinkBusy = true
+                        scope.launch {
+                            try {
+                                val roomId = when (link) {
+                                    is DeepLink.Room -> matrixRepository.joinRoom(link.target)
+                                    is DeepLink.User -> {
+                                        val existing = matrixRepository.getRoomsFlow().first()
+                                            .firstOrNull { room ->
+                                                room.isDirect &&
+                                                    matrixRepository.resolveDirectChatPeerId(room.roomId) == link.userId
+                                            }
+                                        existing?.roomId ?: matrixRepository.createRoom(
+                                            name = null,
+                                            topic = null,
+                                            isDirect = true,
+                                            userIds = listOf(link.userId),
+                                            isEncrypted = true
+                                        )
+                                    }
+                                }
+                                pendingLink = null
+                                navController.navigate(Screen.Chat.createRoute(roomId))
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                pendingLink = null
+                                deepLinkError = strings.deepLinkError
+                            } finally {
+                                deepLinkBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (isUser) strings.deepLinkOpen else strings.deepLinkJoin) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLink = null }, enabled = !deepLinkBusy) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
+    deepLinkError?.let { error ->
+        AlertDialog(
+            onDismissRequest = { deepLinkError = null },
+            title = { Text(strings.deepLinkOpenTitle) },
+            text = { Text(error) },
+            confirmButton = {
+                TextButton(onClick = { deepLinkError = null }) { Text(strings.close) }
+            }
+        )
     }
 }
 
@@ -551,7 +654,9 @@ private fun TwoPaneDragHandle(onDrag: (Float) -> Unit) {
 }
 
 @Composable
-private fun TwoPanePlaceholder() {    Box(
+private fun TwoPanePlaceholder() {
+    val strings = rememberAppStrings()
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
@@ -566,7 +671,7 @@ private fun TwoPanePlaceholder() {    Box(
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                "Выберите чат слева",
+                strings.selectChatPlaceholder,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,10 +50,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.matrix.messenger.call.VideoTrackView
 import com.matrix.messenger.data.model.GroupCallParticipant
 import com.matrix.messenger.data.model.GroupCallStatus
 import com.matrix.messenger.data.model.GroupCallVideoTile
+import com.matrix.messenger.i18n.rememberAppStrings
+import com.matrix.messenger.platform.rememberScreenSharePermission
+import com.matrix.messenger.platform.screenSharingSupported
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -74,8 +81,25 @@ fun GroupCallScreen(
     val isSpeakerOn by viewModel.isSpeakerOn.collectAsState()
     val duration by viewModel.durationSeconds.collectAsState()
     val error by viewModel.error.collectAsState()
+    val strings = rememberAppStrings()
 
     LaunchedEffect(roomId) { viewModel.start(roomId) }
+
+    // The share is a foreground activity: leaving the app ends it (the call itself
+    // keeps running in its foreground service).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.stopScreenShare()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Android asks the system for capture consent first; the source is the whole screen.
+    val requestScreenShare = rememberScreenSharePermission { granted ->
+        if (granted) viewModel.toggleScreenShare() else viewModel.reportScreenShareDenied()
+    }
 
     // The screen is left when the call is over; a call that never came up closes it too.
     var wasActive by remember { mutableStateOf(false) }
@@ -185,9 +209,15 @@ fun GroupCallScreen(
                 )
                 CallButton(
                     icon = Icons.Default.PresentToAll,
-                    description = "Экран",
+                    description = strings.screenShare,
                     background = if (isScreenSharing) Color(0xFF22C55E) else Color.White.copy(alpha = 0.12f),
-                    onClick = { viewModel.toggleScreenShare() },
+                    onClick = {
+                        when {
+                            isScreenSharing -> viewModel.toggleScreenShare()
+                            screenSharingSupported() -> requestScreenShare()
+                            else -> viewModel.reportScreenShareUnavailable()
+                        }
+                    },
                 )
                 CallButton(
                     icon = if (isSpeakerOn) Icons.Default.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,

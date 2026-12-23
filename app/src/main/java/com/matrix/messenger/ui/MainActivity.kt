@@ -19,14 +19,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
+import com.matrix.messenger.config.FeatureFlags
 import com.matrix.messenger.data.repository.CallRepository
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.data.repository.SsoCallbackBus
+import com.matrix.messenger.i18n.Localization
+import com.matrix.messenger.receiver.NotificationChannels
 import com.matrix.messenger.receiver.OemBatteryHelper
+import com.matrix.messenger.service.EXTRA_ACCOUNT_USER_ID
 import com.matrix.messenger.service.MessageNotificationWorker
+import com.matrix.messenger.service.cancelRoomNotification
 import com.matrix.messenger.ui.navigation.AppNavigation
 import com.matrix.messenger.ui.navigation.Screen
 import com.matrix.messenger.ui.theme.MatrixMessengerTheme
 import com.matrix.messenger.ui.theme.ThemeManager
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
@@ -45,15 +52,31 @@ class MainActivity : ComponentActivity() {
     /** Room a notification asked to open; handed to navigation once the home screen exists. */
     private var pendingRoom by mutableStateOf<String?>(null)
 
+    /** matrix.to / matrix: link that launched or resumed the activity. */
+    private var pendingDeepLink by mutableStateOf<String?>(null)
+
     /** Extras written by MessageNotificationWorker; the room may belong to a non-active account. */
-    private class NotificationTarget(val accountId: String?, val roomId: String)
+    private class NotificationTarget(
+        val accountId: String?,
+        val accountUserId: String?,
+        val roomId: String,
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        intent?.dataString?.let { uri ->
+            if (uri.startsWith("matrixtalk://sso")) SsoCallbackBus.offer(uri) else pendingDeepLink = uri
+        }
 
         lifecycleScope.launch {
             ThemeManager.load()
+            Localization.load()
+            FeatureFlags.load()
+            launch {
+                // Channel names follow the selected language; existing channels are updated.
+                Localization.language.collect { NotificationChannels.createAll(this@MainActivity) }
+            }
             try {
                 matrixRepository.initialize()
                 notificationTarget(intent)?.let { openNotification(it) }
@@ -93,7 +116,9 @@ class MainActivity : ComponentActivity() {
                                 Screen.Login.createRoute()
                             },
                             pendingRoomId = pendingRoom,
-                            onPendingRoomConsumed = { pendingRoom = null }
+                            onPendingRoomConsumed = { pendingRoom = null },
+                            pendingDeepLink = pendingDeepLink,
+                            onPendingDeepLinkConsumed = { pendingDeepLink = null }
                         )
                     }
                 }
@@ -103,8 +128,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // singleTask: a notification tapped while the app runs arrives here.
+        // singleTask: a notification tap or deep link while the app runs arrives here.
         setIntent(intent)
+        intent.dataString?.let { uri ->
+            if (uri.startsWith("matrixtalk://sso")) SsoCallbackBus.offer(uri) else pendingDeepLink = uri
+        }
         val target = notificationTarget(intent) ?: return
         lifecycleScope.launch { openNotification(target) }
     }
@@ -114,6 +142,7 @@ class MainActivity : ComponentActivity() {
         // Notifications of versions before multi-account carry no account.
         return NotificationTarget(
             accountId = intent.getStringExtra(MessageNotificationWorker.KEY_ACCOUNT),
+            accountUserId = intent.getStringExtra(EXTRA_ACCOUNT_USER_ID),
             roomId = roomId
         )
     }
@@ -126,6 +155,11 @@ class MainActivity : ComponentActivity() {
             runCatching { matrixRepository.switchAccount(account.id) }
                 .onFailure { Log.w(TAG, "Notification account could not be activated", it) }
         }
+        cancelRoomNotification(
+            this,
+            target.accountUserId ?: account?.userId,
+            target.roomId
+        )
         pendingRoom = target.roomId
     }
 

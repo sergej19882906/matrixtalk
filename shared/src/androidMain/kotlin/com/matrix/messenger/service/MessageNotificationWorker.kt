@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -17,12 +19,15 @@ import androidx.work.WorkerParameters
 import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.push.AccountNotifications
 import com.matrix.messenger.data.push.AndroidPushStateStore
+import com.matrix.messenger.data.push.BackgroundNotification
 import com.matrix.messenger.data.push.PushTarget
+import com.matrix.messenger.data.push.StoredNotificationMessage
 import com.matrix.messenger.data.push.shouldNotify
 import com.matrix.messenger.data.repository.AccountRegistry
 import com.matrix.messenger.data.repository.AccountStorage
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.SessionStore
+import com.matrix.messenger.i18n.Localization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
 import org.koin.core.context.GlobalContext
@@ -31,11 +36,16 @@ import java.util.concurrent.TimeUnit
 private const val CHANNEL_MESSAGES = "message_channel"
 const val MESSAGE_SYNC_WORK = "push_background_sync"
 private const val PERIODIC_WORK = "message_notifications"
+private const val GROUP_KEY_PREFIX = "com.matrix.messenger.account."
+private const val MAX_MESSAGES_PER_ROOM = 8
+
+internal fun accountGroupKey(userId: String): String = GROUP_KEY_PREFIX + userId
 
 /**
  * Syncs every signed-in account and posts the notifications of each one with its own
  * muted rooms and levels. A notification carries the room and its account, so tapping
- * it opens the room in the right account.
+ * it opens the room in the right account. Notifications use MessagingStyle history,
+ * are grouped per account and offer inline reply / mark-as-read.
  */
 class MessageNotificationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -85,29 +95,120 @@ class MessageNotificationWorker(context: Context, params: WorkerParameters) : Co
                 val state = AndroidPushStateStore.read(applicationContext)
                 val dedupKey = "${account.userId}|${event.roomId}|${event.eventId}"
                 if (dedupKey in state.delivered) return@withLock
-                // One request code per account and room: a room can belong to several
-                // accounts, and a PendingIntent ignores extras when it is matched.
-                val id = dedupKey.substringBeforeLast('|').hashCode()
-                val launchIntent = applicationContext.packageManager
-                    .getLaunchIntentForPackage(applicationContext.packageName) ?: return@withLock
-                launchIntent.putExtra(KEY_ROOM, event.roomId)
-                // A room id may exist for several accounts: say which one to open.
-                launchIntent.putExtra(KEY_ACCOUNT, account.id)
-                val pendingIntent = PendingIntent.getActivity(applicationContext, id, launchIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                val notification = NotificationCompat.Builder(applicationContext, CHANNEL_MESSAGES)
-                    .setSmallIcon(android.R.drawable.ic_dialog_email)
-                    // Several accounts share the notification shade: name the one it belongs to.
-                    .setSubText(account.displayName ?: account.userId)
-                    .setContentTitle(event.title).setContentText(event.body)
-                    .setContentIntent(pendingIntent).setAutoCancel(true)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH).build()
-                // Do not advance dedup on decryption/fetch/permission/notify failure.
-                NotificationManagerCompat.from(applicationContext).notify(account.userId, id, notification)
-                AndroidPushStateStore.save(applicationContext, state.copy(
-                    delivered = (state.delivered + dedupKey).takeLast(512)))
+                val id = roomNotificationId(account.userId, event.roomId)
+                val timestamp = event.timestamp.takeIf { it > 0 } ?: System.currentTimeMillis()
+                val historyKey = "${account.userId}|${event.roomId}"
+                val history = (state.roomMessages[historyKey].orEmpty() +
+                    StoredNotificationMessage(
+                        eventId = event.eventId,
+                        senderId = event.senderId,
+                        senderName = event.title,
+                        body = event.body,
+                        timestamp = timestamp,
+                        roomName = event.roomName,
+                    )).takeLast(MAX_MESSAGES_PER_ROOM)
+                val updatedState = state.copy(
+                    delivered = (state.delivered + dedupKey).takeLast(512),
+                    roomMessages = state.roomMessages + (historyKey to history),
+                )
+                val accountRooms = updatedState.roomMessages.filterKeys {
+                    it.startsWith("${account.userId}|")
+                }
+                // Do not advance dedup on notification posting failure.
+                postNotification(account, event, id, history, timestamp, accountRooms)
+                AndroidPushStateStore.save(applicationContext, updatedState)
             }
         }
+    }
+
+    private fun postNotification(
+        account: com.matrix.messenger.data.repository.StoredAccount,
+        event: BackgroundNotification,
+        id: Int,
+        history: List<StoredNotificationMessage>,
+        timestamp: Long,
+        accountRooms: Map<String, List<StoredNotificationMessage>>,
+    ) {
+        val strings = Localization.strings.value
+        val context = applicationContext
+        val manager = NotificationManagerCompat.from(context)
+        val accountLabel = account.displayName ?: account.userId
+        val groupKey = accountGroupKey(account.userId)
+        val roomLabel = event.roomName?.takeIf { it.isNotBlank() } ?: event.roomId
+
+        val launchIntent = context.packageManager
+            .getLaunchIntentForPackage(context.packageName) ?: return
+        launchIntent.putExtra(KEY_ROOM, event.roomId)
+        // A room id may exist for several accounts: say which one to open.
+        launchIntent.putExtra(KEY_ACCOUNT, account.id)
+        launchIntent.putExtra(EXTRA_ACCOUNT_USER_ID, account.userId)
+        val contentIntent = PendingIntent.getActivity(context, id, launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+        val replyIntent = notificationActionIntent(context, ACTION_NOTIFICATION_REPLY,
+            account.id, account.userId, event.roomId, event.eventId)
+        val replyPending = PendingIntent.getBroadcast(context, id, replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+        val remoteInput = RemoteInput.Builder(EXTRA_REPLY_TEXT).setLabel(strings.actionReply).build()
+        val replyAction = NotificationCompat.Action.Builder(
+            android.R.drawable.ic_menu_send, strings.actionReply, replyPending
+        ).addRemoteInput(remoteInput).setAllowGeneratedReplies(true).build()
+
+        val markReadIntent = notificationActionIntent(context, ACTION_NOTIFICATION_MARK_READ,
+            account.id, account.userId, event.roomId, event.eventId)
+        val markReadPending = PendingIntent.getBroadcast(context, id, markReadIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val markReadAction = NotificationCompat.Action.Builder(
+            android.R.drawable.ic_menu_close_clear_cancel, strings.actionMarkRead, markReadPending
+        ).build()
+
+        val messagingStyle = NotificationCompat.MessagingStyle(Person.Builder().setName(accountLabel).build())
+            .setConversationTitle(roomLabel)
+        history.forEach { stored ->
+            val person = Person.Builder().setName(stored.senderName).setKey(stored.senderId).build()
+            messagingStyle.addMessage(stored.body, stored.timestamp, person)
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setSubText(accountLabel)
+            .setContentTitle(roomLabel)
+            .setContentText(event.body)
+            .setStyle(messagingStyle)
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .addAction(replyAction)
+            .addAction(markReadAction)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        manager.notify(account.userId, id, notification)
+
+        // Account group summary: several accounts share the shade, and one account can
+        // have several room notifications. List the latest message of every room.
+        val summaryStyle = NotificationCompat.InboxStyle()
+        val summaryLines = accountRooms
+            .mapNotNull { (key, messages) ->
+                messages.lastOrNull()?.let { last -> (last.roomName?.takeIf { it.isNotBlank() }
+                    ?: key.substringAfter('|', event.roomId)) to last }
+            }
+            .sortedByDescending { it.second.timestamp }
+            .take(5)
+        summaryLines.forEach { (label, message) -> summaryStyle.addLine("$label: ${message.body}") }
+        val summary = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setContentTitle(accountLabel)
+            .setContentText(summaryLines.firstOrNull()?.let { "${it.first}: ${it.second.body}" } ?: roomLabel)
+            .setStyle(summaryStyle)
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setGroup(groupKey)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .build()
+        manager.notify(account.userId, SUMMARY_NOTIFICATION_ID, summary)
     }
 
     companion object {

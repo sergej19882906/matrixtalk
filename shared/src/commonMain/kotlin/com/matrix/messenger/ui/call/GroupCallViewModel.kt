@@ -85,6 +85,23 @@ class GroupCallViewModel(
         }
     }
 
+    /** Stops the screen share, e.g. when the app leaves the foreground or the call ends. */
+    fun stopScreenShare() {
+        if (!isScreenSharing.value) return
+        viewModelScope.launch {
+            groupCallRepository.setScreenSharing(false)
+        }
+    }
+
+    /** The user refused the system screen capture dialog, or the platform cannot capture. */
+    fun reportScreenShareDenied() {
+        groupCallRepository.setError(com.matrix.messenger.i18n.Localization.strings.value.screenShareDenied)
+    }
+
+    fun reportScreenShareUnavailable() {
+        groupCallRepository.setError(com.matrix.messenger.i18n.Localization.strings.value.screenShareUnavailable)
+    }
+
     fun toggleSpeaker() {
         groupCallRepository.setSpeakerOn(!isSpeakerOn.value)
     }
@@ -115,7 +132,7 @@ class GroupCallViewModel(
     fun formatDuration(seconds: Long): String {
         val minutes = seconds / 60
         val rest = seconds % 60
-        return String.format("%02d:%02d", minutes, rest)
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", minutes, rest)
     }
 
     override fun onCleared() {

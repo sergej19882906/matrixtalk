@@ -24,6 +24,11 @@ internal class MatrixRtcSessionManager(
     private val deviceId: String,
     private val roomVersion: String,
     private val log: (String, Throwable?) -> Unit,
+    /**
+     * Encrypts sticky content for an encrypted room (MSC4143 requires it there) and
+     * returns the event type and body to send; null leaves the content as it is.
+     */
+    private val encryptSticky: (suspend (JsonObject) -> Pair<String, JsonObject>)? = null,
 ) {
     /** The state key of our membership. */
     val stateKey: String = MatrixRtcSession.membershipStateKey(userId, deviceId, roomVersion)
@@ -39,6 +44,16 @@ internal class MatrixRtcSessionManager(
     var delayId: String? = null
         private set
 
+    /**
+     * The id of our sticky-map entry (MSC4143/4354); null when the session runs on
+     * the legacy state event only. It is random per join and names us on the SFU.
+     */
+    var stickyMemberId: String? = null
+        private set
+
+    private var stickyDelayId: String? = null
+    private var stickyTransport: RtcTransport? = null
+
     private var createdTs: Long? = null
     private var expiresIteration = 1
     private var transport: RtcTransport? = null
@@ -52,9 +67,10 @@ internal class MatrixRtcSessionManager(
      * Writes our membership into the room state.
      *
      * The delayed leave is scheduled first, so that the call ends for us even when the
-     * app dies right after this call.
+     * app dies right after this call. When [stickyMemberId] is given, the membership is
+     * also written as a sticky event (MSC4143), which is what the newer clients read.
      */
-    suspend fun join(transport: RtcTransport, intent: String): String {
+    suspend fun join(transport: RtcTransport, intent: String, stickyMemberId: String? = null): String {
         this.transport = transport
         this.intent = intent
         this.left = false
@@ -74,6 +90,14 @@ internal class MatrixRtcSessionManager(
         // The state event we just sent may have replaced the delayed leave, so it is
         // started again to be sure it is still there.
         restartDelayedLeave()
+        // The sticky membership lives beside the legacy one: old clients read the
+        // state event, the ones of MSC4143 the sticky map.
+        this.stickyMemberId = stickyMemberId
+        this.stickyTransport = transport
+        if (stickyMemberId != null) {
+            scheduleDelayedStickyLeave()
+            sendStickyMembership(joined = true)
+        }
         log("Joined the MatrixRTC session of $roomId", null)
         return eventId
     }
@@ -104,6 +128,10 @@ internal class MatrixRtcSessionManager(
         runCatching {
             api.sendStateEvent(roomId, EVENT_MEMBERSHIP, stateKey, content.toJson())
         }.onFailure { log("Could not refresh the membership", it) }
+        if (stickyMemberId != null) {
+            restartStickyDelayedLeave()
+            sendStickyMembership(joined = true)
+        }
     }
 
     /** Schedules the leave that ends our membership when we stop renewing it. */
@@ -153,8 +181,76 @@ internal class MatrixRtcSessionManager(
             }.onFailure { log("Could not leave the MatrixRTC session", it) }
         }
         delayId = null
+        // The sticky map is cleaned up by a leave with the same key (redaction is not
+        // reliable for sticky events); its delayed leave must not fire afterwards.
+        if (stickyMemberId != null) {
+            stickyDelayId?.let { stickyDelay ->
+                runCatching { api.cancelDelayedEvent(stickyDelay) }
+                    .onFailure { log("Could not cancel the sticky delayed leave", it) }
+            }
+            sendStickyMembership(joined = false)
+            stickyMemberId = null
+            stickyDelayId = null
+        }
         membershipEventId = null
         log("Left the MatrixRTC session of $roomId", null)
+    }
+
+    // ---- the sticky membership (MSC4143/4354) ----
+
+    /**
+     * Writes the sticky membership. The event is the current value of our
+     * `sticky_key` in the ephemeral map; a leave replaces the join.
+     */
+    private suspend fun sendStickyMembership(joined: Boolean) {
+        val id = stickyMemberId ?: return
+        runCatching {
+            val content = StickyMembership(
+                memberId = id,
+                joined = joined,
+                deviceId = deviceId,
+                userId = userId,
+                intent = if (joined) intent else null,
+                transports = if (joined) listOfNotNull(stickyTransport) else emptyList(),
+                leaveReason = if (joined) null else "leave",
+            ).toJson()
+            val (eventType, body) = encryptSticky?.invoke(content) ?: (EVENT_STICKY_MEMBER to content)
+            api.sendStickyRoomEvent(roomId, eventType, txnId(), body, STICKY_DURATION_MS)
+        }.onFailure { log("Could not write the sticky membership", it) }
+    }
+
+    /** Schedules the sticky leave that takes our map entry down when the app dies. */
+    private suspend fun scheduleDelayedStickyLeave(): Boolean {
+        val id = stickyMemberId ?: return false
+        val content = StickyMembership(
+            memberId = id,
+            joined = false,
+            deviceId = deviceId,
+            userId = userId,
+            leaveReason = "delayed_leave",
+        ).toJson()
+        val delayId = runCatching {
+            val (eventType, body) = encryptSticky?.invoke(content) ?: (EVENT_STICKY_MEMBER to content)
+            api.scheduleDelayedStickyLeave(
+                roomId = roomId,
+                eventType = eventType,
+                content = body,
+                delayMs = DELAYED_LEAVE_DELAY_MS,
+                stickyDurationMs = STICKY_DURATION_MS,
+            )
+        }.onFailure { log("Could not schedule the sticky delayed leave", it) }.getOrNull()
+        stickyDelayId = delayId
+        return delayId != null
+    }
+
+    /** Pushes the sticky delayed leave further into the future. */
+    private suspend fun restartStickyDelayedLeave(): Boolean {
+        val id = stickyDelayId ?: return false
+        val restarted = runCatching { api.restartDelayedEvent(id) }
+            .onFailure { log("Could not restart the sticky delayed leave", it) }
+            .getOrDefault(false)
+        if (!restarted && stickyMemberId != null && !left) scheduleDelayedStickyLeave()
+        return restarted
     }
 
     /**
@@ -191,20 +287,22 @@ internal class MatrixRtcSessionManager(
     }.onFailure { log("Could not decline the call", it) }.getOrDefault(false)
 
     /**
-     * Keeps the membership alive: the delayed leave is restarted and the expiry is
+     * Keeps the membership alive: the delayed leaves are restarted and the expiry is
      * written again now and then.
      */
     fun startKeepingAlive(scope: CoroutineScope): Job = scope.launch {
         while (isActive) {
             delay(DELAYED_LEAVE_RESTART_MS)
             restartDelayedLeave()
+            restartStickyDelayedLeave()
         }
     }
 
     /** Writes the membership again now and then, so that it does not expire. */
     fun startExpiryRefresh(scope: CoroutineScope): Job = scope.launch {
         while (isActive) {
-            delay(EXPIRY_REFRESH_MS)
+            // A sticky membership has to be renewed well before its one-hour lifetime ends.
+            delay(if (stickyMemberId != null) STICKY_REFRESH_MS else EXPIRY_REFRESH_MS)
             refreshExpiry()
         }
     }

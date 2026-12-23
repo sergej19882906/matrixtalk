@@ -81,7 +81,9 @@ open class SessionPreferencesStore(
         val proxyHost: String? = null,
         val proxyPort: Int? = null,
         val proxyUsername: String? = null,
-        val proxyPassword: String? = null
+        val proxyPassword: String? = null,
+        val language: String? = null,
+        val featureFlags: Map<String, Boolean>? = null
     ) {
         fun pinState() = StoredPinState(pinHash, pinFailedAttempts, pinRetryAtEpochMillis)
 
@@ -189,5 +191,12 @@ open class SessionPreferencesStore(
     suspend fun readRecentReactions(): List<String> = mutex.withLock { load().recentReactions.orEmpty() }
     suspend fun saveRecentReactions(reactions: List<String>) = mutex.withLock {
         save(load().copy(recentReactions = reactions))
+    }
+    suspend fun readLanguage(): String? = mutex.withLock { load().language }
+    suspend fun saveLanguage(code: String) = mutex.withLock { save(load().copy(language = code)) }
+    suspend fun readFeatureFlags(): Map<String, Boolean> = mutex.withLock { load().featureFlags.orEmpty() }
+    suspend fun saveFeatureFlag(key: String, enabled: Boolean) = mutex.withLock {
+        val current = load().featureFlags.orEmpty()
+        save(load().copy(featureFlags = current + (key to enabled)))
     }
 }

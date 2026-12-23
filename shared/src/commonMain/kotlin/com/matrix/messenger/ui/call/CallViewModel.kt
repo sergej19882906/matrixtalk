@@ -128,7 +128,7 @@ class CallViewModel(
     fun formatDuration(durationSeconds: Long): String {
         val minutes = durationSeconds / 60
         val seconds = durationSeconds % 60
-        return String.format("%02d:%02d", minutes, seconds)
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", minutes, seconds)
     }
 
     override fun onCleared() {

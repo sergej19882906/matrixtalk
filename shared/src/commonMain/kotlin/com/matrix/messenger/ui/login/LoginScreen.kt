@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +36,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.UiEvent
+import com.matrix.messenger.config.FeatureFlag
+import com.matrix.messenger.config.FeatureFlags
+import com.matrix.messenger.i18n.rememberAppStrings
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -43,8 +47,11 @@ fun LoginScreen(
     /** Element X «Add account»: a second session is added; the running one is kept. */
     addAccount: Boolean = false,
     onCancel: () -> Unit = {},
+    onForgotPassword: () -> Unit = {},
+    onRegister: () -> Unit = {},
     viewModel: LoginViewModel = koinViewModel()
 ) {
+    val strings = rememberAppStrings()
     val uiState by viewModel.uiState.collectAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -65,7 +72,7 @@ fun LoginScreen(
     ) {
         if (addAccount) {
             TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.TopStart)) {
-                Text("‹ Назад")
+                Text("‹ ${strings.back}")
             }
         }
         Column(
@@ -100,11 +107,7 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = if (addAccount) {
-                    "Войдите в другой аккаунт — текущий останется в списке"
-                } else {
-                    "Войдите в свой аккаунт"
-                },
+                text = if (addAccount) strings.loginSubtitleAdd else strings.loginSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -114,8 +117,8 @@ fun LoginScreen(
             OutlinedTextField(
                 value = uiState.homeServer,
                 onValueChange = viewModel::onHomeServerChange,
-                label = { Text("Сервер") },
-                placeholder = { Text("matrix.org или ваш сервер") },
+                label = { Text(strings.serverLabel) },
+                placeholder = { Text(strings.serverPlaceholder) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge,
@@ -130,7 +133,7 @@ fun LoginScreen(
             OutlinedTextField(
                 value = uiState.username,
                 onValueChange = viewModel::onUsernameChange,
-                label = { Text(if (uiState.useAccessToken) "Matrix user ID" else "Имя пользователя") },
+                label = { Text(if (uiState.useAccessToken) strings.usernameLabelToken else strings.usernameLabel) },
                 placeholder = { Text("@username:matrix.org") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
@@ -148,7 +151,7 @@ fun LoginScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (uiState.useAccessToken) "Вход по access token" else "Вход по паролю")
+                Text(if (uiState.useAccessToken) strings.loginMethodToken else strings.loginMethodPassword)
                 Switch(
                     checked = uiState.useAccessToken,
                     onCheckedChange = viewModel::onUseAccessTokenChange
@@ -160,7 +163,7 @@ fun LoginScreen(
             OutlinedTextField(
                 value = uiState.password,
                 onValueChange = viewModel::onPasswordChange,
-                label = { Text(if (uiState.useAccessToken) "Access token" else "Пароль") },
+                label = { Text(if (uiState.useAccessToken) strings.accessTokenLabel else strings.passwordLabel) },
                 placeholder = { Text(if (uiState.useAccessToken) "syt_..." else "••••••••") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
@@ -197,17 +200,33 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            TextButton(
-                onClick = {
-                    val server = uiState.homeServer.trim().ifBlank { "matrix.org" }
-                    val base = if (server.startsWith("http")) server.trimEnd('/') else "https://$server"
-                    com.matrix.messenger.platform.openUrl(
-                        "$base/#/register?hs_url=$base"
-                    )
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Нет аккаунта? Создать через Element Web")
+                TextButton(onClick = onForgotPassword) {
+                    Text(strings.authForgotPassword)
+                }
+                TextButton(onClick = onRegister) {
+                    Text(strings.authRegisterTitle)
+                }
+            }
+
+            if (FeatureFlags.isEnabled(FeatureFlag.SSO)) {
+                TextButton(
+                    onClick = viewModel::startSso,
+                    enabled = !uiState.isLoading && !uiState.ssoWaiting,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(strings.authSsoLogin)
+                }
+                if (uiState.ssoWaiting) {
+                    Text(
+                        text = strings.authSsoWaitingBrowser,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             Button(
@@ -227,7 +246,7 @@ fun LoginScreen(
                     )
                 } else {
                     Text(
-                        text = if (addAccount) "Добавить аккаунт" else "Войти",
+                        text = if (addAccount) strings.actionAddAccount else strings.actionLogin,
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
@@ -236,10 +255,30 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Нет аккаунта? Зарегистрируйтесь на matrix.org",
+                text = strings.createAccountOnMatrixOrg,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+
+    uiState.ssoProviders?.let { providers ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissSsoProviders,
+            title = { Text(strings.authSsoChooseProvider) },
+            text = {
+                Column {
+                    providers.forEach { provider ->
+                        TextButton(onClick = { viewModel.chooseSsoProvider(provider) }) {
+                            Text(provider.name)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissSsoProviders) { Text(strings.close) }
+            }
+        )
     }
 }

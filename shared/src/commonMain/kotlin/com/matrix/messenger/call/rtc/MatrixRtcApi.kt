@@ -162,6 +162,78 @@ internal class MatrixRtcApi(
         return false
     }
 
+    // ---- sticky events (MSC4354) ----
+
+    /**
+     * Whether the homeserver implements sticky events. Servers ignore the query
+     * parameter otherwise, which would leave never-expiring events behind, so the
+     * feature is only used when it is advertised.
+     */
+    suspend fun supportsStickyEvents(): Boolean {
+        val response = runCatching { homeserver.get("/_matrix/client/v3/versions") }.getOrNull() ?: return false
+        if (!response.status.isSuccess()) return false
+        val unstable = response.readJson()["unstable_features"] as? JsonObject ?: return false
+        return unstable["org.matrix.msc4354"]?.jsonPrimitive?.content?.toBoolean() == true
+    }
+
+    /**
+     * Sends a sticky room event (MSC4354): the server keeps it deliverable to the
+     * joined members for [stickyDurationMs], regardless of the timeline window,
+     * and the event expires afterwards.
+     */
+    suspend fun sendStickyRoomEvent(
+        roomId: String,
+        eventType: String,
+        txnId: String,
+        content: JsonObject,
+        stickyDurationMs: Long,
+    ): String {
+        val path = "/_matrix/client/v3/rooms/${roomId.encodeURLPathPart()}/send/" +
+            "${eventType.encodeURLPathPart()}/${txnId.encodeURLPathPart()}?$STICKY_DURATION_PARAM=$stickyDurationMs"
+        val response = homeserver.put(path) {
+            contentType(ContentType.Application.Json)
+            setBody(content.toString())
+        }
+        return response.readEventId()
+    }
+
+    /**
+     * Schedules the sticky leave as a delayed event (MSC4140 + MSC4354): the body
+     * carries the content and the sticky duration instead of a state key.
+     */
+    suspend fun scheduleDelayedStickyLeave(
+        roomId: String,
+        eventType: String,
+        content: JsonObject,
+        delayMs: Long,
+        stickyDurationMs: Long,
+    ): String? {
+        val body = buildJsonObject {
+            put("delay_ms", delayMs)
+            put("content", content)
+            put(STICKY_DURATION_PARAM, stickyDurationMs)
+        }
+        val paths = listOf(
+            "/_matrix/client/unstable/org.matrix.msc4140/rooms/${roomId.encodeURLPathPart()}/delayed_event/" +
+                "${eventType.encodeURLPathPart()}/${txnId()}",
+            "/_matrix/client/v3/rooms/${roomId.encodeURLPathPart()}/delayed_event/" +
+                "${eventType.encodeURLPathPart()}/${txnId()}",
+        )
+        for (path in paths) {
+            val response = runCatching {
+                homeserver.put(path) {
+                    contentType(ContentType.Application.Json)
+                    setBody(body.toString())
+                }
+            }.getOrNull() ?: continue
+            if (response.status.isSuccess()) {
+                return response.readJson()["delay_id"]?.jsonPrimitive?.content
+            }
+            if (response.status.value != 404 && response.status.value != 400) return null
+        }
+        return null
+    }
+
     // ---- the transports ----
 
     /** The transports the homeserver offers for MatrixRTC sessions. */

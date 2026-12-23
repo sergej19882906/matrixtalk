@@ -64,6 +64,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.matrix.messenger.config.FeatureFlag
+import com.matrix.messenger.i18n.AppLanguage
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.theme.ThemeMode
 import com.matrix.messenger.ui.theme.ThemePalette
 import com.matrix.messenger.platform.MediaDeviceInfo
@@ -80,6 +83,7 @@ fun SettingsScreen(
     onLogout: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel()
 ) {
+    val strings = rememberAppStrings()
     val uiState by viewModel.uiState.collectAsState()
     val pickAvatar = rememberFilePicker(listOf("image/*")) { file ->
         viewModel.uploadAvatar(file.path, file.mimeType)
@@ -146,11 +150,11 @@ fun SettingsScreen(
     if (showDeactivateConfirm) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showDeactivateConfirm = false },
-            title = { Text("Деактивировать аккаунт?") },
+            title = { Text(strings.deactivateConfirmTitle) },
             text = {
                 Column {
                     Text(
-                        "Аккаунт будет удалён навсегда. Вы потеряете доступ ко всем комнатам и не сможете войти под этим же пользователем. Это действие необратимо."
+                        strings.deactivateConfirmBody
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,7 +163,7 @@ fun SettingsScreen(
                             onCheckedChange = { deactivateErase = it }
                         )
                         Text(
-                            text = "Также стереть мои сообщения",
+                            text = strings.deactivateEraseMessages,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -169,25 +173,25 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     showDeactivateConfirm = false
                     showDeactivatePassword = true
-                }) { Text("Продолжить") }
+                }) { Text(strings.continueLabel) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeactivateConfirm = false }) { Text("Отмена") }
+                TextButton(onClick = { showDeactivateConfirm = false }) { Text(strings.cancel) }
             }
         )
     }
     if (showDeactivatePassword) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { if (!uiState.isDeactivating) showDeactivatePassword = false },
-            title = { Text("Подтвердите паролем") },
+            title = { Text(strings.deactivatePasswordTitle) },
             text = {
                 Column {
-                    Text("Для удаления аккаунта введите пароль.")
+                    Text(strings.deactivatePasswordDesc)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = deactivatePassword,
                         onValueChange = { deactivatePassword = it },
-                        label = { Text("Пароль") },
+                        label = { Text(strings.deactivatePasswordLabel) },
                         singleLine = true,
                         enabled = !uiState.isDeactivating,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
@@ -202,13 +206,13 @@ fun SettingsScreen(
                         deactivatePassword = ""
                     },
                     enabled = !uiState.isDeactivating && deactivatePassword.isNotBlank()
-                ) { Text("Деактивировать") }
+                ) { Text(strings.deactivateConfirmButton) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showDeactivatePassword = false },
                     enabled = !uiState.isDeactivating
-                ) { Text("Отмена") }
+                ) { Text(strings.cancel) }
             }
         )
     }
@@ -217,13 +221,13 @@ fun SettingsScreen(
     if (showChangePasswordDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { if (!uiState.isChangingPassword) showChangePasswordDialog = false },
-            title = { Text("Сменить пароль") },
+            title = { Text(strings.changePasswordTitle) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = changePasswordNew,
                         onValueChange = { changePasswordNew = it },
-                        label = { Text("Новый пароль") },
+                        label = { Text(strings.newPasswordLabel) },
                         singleLine = true,
                         enabled = !uiState.isChangingPassword,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
@@ -232,7 +236,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = changePasswordCurrent,
                         onValueChange = { changePasswordCurrent = it },
-                        label = { Text("Текущий пароль") },
+                        label = { Text(strings.currentPasswordLabel) },
                         singleLine = true,
                         enabled = !uiState.isChangingPassword,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
@@ -245,7 +249,7 @@ fun SettingsScreen(
                             enabled = !uiState.isChangingPassword
                         )
                         Text(
-                            text = "Выйти на всех устройствах",
+                            text = strings.logoutAllDevices,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -263,13 +267,13 @@ fun SettingsScreen(
                     enabled = !uiState.isChangingPassword &&
                         changePasswordNew.isNotBlank() &&
                         changePasswordCurrent.isNotBlank()
-                ) { Text("Сохранить") }
+                ) { Text(strings.save) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showChangePasswordDialog = false },
                     enabled = !uiState.isChangingPassword
-                ) { Text("Отмена") }
+                ) { Text(strings.cancel) }
             }
         )
     }
@@ -278,12 +282,12 @@ fun SettingsScreen(
     if (showIdentifiersDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showIdentifiersDialog = false },
-            title = { Text("Email и телефон") },
+            title = { Text(strings.identifiersTitle) },
             text = {
                 Column {
                     if (uiState.thirdPartyIds.isEmpty()) {
                         Text(
-                            text = "Не привязано",
+                            text = strings.identifiersNotBound,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -296,7 +300,7 @@ fun SettingsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(id.address, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        text = if (id.isEmail) "email" else "телефон",
+                                        text = if (id.isEmail) strings.identifierEmail else strings.identifierPhone,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -308,7 +312,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(
                                         Icons.Default.Close,
-                                        contentDescription = "Удалить",
+                                        contentDescription = strings.removeIdentifier,
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -318,14 +322,14 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Добавление нового email — через веб-клиент Element или приглашение администратора",
+                        text = strings.identifiersHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showIdentifiersDialog = false }) { Text("Закрыть") }
+                TextButton(onClick = { showIdentifiersDialog = false }) { Text(strings.close) }
             }
         )
     }
@@ -334,10 +338,10 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Настройки") },
+                title = { Text(strings.settingsTitle) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -350,7 +354,7 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             // Профиль
-            SettingsSectionHeader("Профиль")
+            SettingsSectionHeader(strings.sectionProfile)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -374,7 +378,7 @@ fun SettingsScreen(
                     )
                 }
                 IconButton(onClick = { pickAvatar() }) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = "Сменить аватар")
+                    Icon(Icons.Default.PhotoCamera, contentDescription = strings.changeAvatar)
                 }
             }
             Row(
@@ -384,7 +388,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = uiState.displayNameInput,
                     onValueChange = viewModel::onDisplayNameChange,
-                    label = { Text("Отображаемое имя") },
+                    label = { Text(strings.displayNameLabel) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.extraLarge,
                     modifier = Modifier.weight(1f)
@@ -395,7 +399,7 @@ fun SettingsScreen(
                     enabled = !uiState.isSavingName &&
                         uiState.displayNameInput.trim() != uiState.user?.displayName
                 ) {
-                    Text("Сохранить")
+                    Text(strings.save)
                 }
             }
             // Статус (presence status_msg, виден другим в списке чатов)
@@ -407,7 +411,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = statusInput,
                     onValueChange = { statusInput = it },
-                    label = { Text("Статус (виден другим)") },
+                    label = { Text(strings.statusLabel) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.extraLarge,
                     modifier = Modifier.weight(1f)
@@ -420,21 +424,21 @@ fun SettingsScreen(
                     },
                     enabled = !uiState.isSavingStatus
                 ) {
-                    Text("Сохранить")
+                    Text(strings.save)
                 }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
             // Внешний вид
-            SettingsSectionHeader("Внешний вид")
+            SettingsSectionHeader(strings.sectionAppearance)
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Тема оформления", style = MaterialTheme.typography.bodyLarge)
+                Text(strings.themeModeLabel, style = MaterialTheme.typography.bodyLarge)
             }
             ThemeMode.entries.forEach { mode ->
                 Row(
@@ -450,9 +454,9 @@ fun SettingsScreen(
                     )
                     Text(
                         text = when (mode) {
-                            ThemeMode.SYSTEM -> "Как в системе"
-                            ThemeMode.LIGHT -> "Светлая"
-                            ThemeMode.DARK -> "Тёмная"
+                            ThemeMode.SYSTEM -> strings.themeSystem
+                            ThemeMode.LIGHT -> strings.themeLight
+                            ThemeMode.DARK -> strings.themeDark
                         },
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -461,7 +465,7 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Палитра цветов (element-themes)",
+                strings.paletteLabel,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -511,8 +515,39 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
+            // Язык интерфейса
+            SettingsSectionHeader(strings.sectionLanguage)
+            Text(
+                text = strings.languageLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            AppLanguage.entries.forEach { language ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.setLanguage(language) }
+                        .padding(horizontal = 24.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = uiState.language == language,
+                        onClick = { viewModel.setLanguage(language) }
+                    )
+                    Text(
+                        text = when (language) {
+                            AppLanguage.RU -> strings.languageRussian
+                            AppLanguage.EN -> strings.languageEnglish
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
             // Шифрование и ключи
-            SettingsSectionHeader("Уведомления")
+            SettingsSectionHeader(strings.sectionNotifications)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -523,7 +558,7 @@ fun SettingsScreen(
                 Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Уведомления о сообщениях",
+                    text = strings.notificationsMessages,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f)
                 )
@@ -534,22 +569,22 @@ fun SettingsScreen(
                 )
             }
             Text(
-                text = uiState.pushStatus ?: "Фоновая проверка новых сообщений каждые 15 минут (Android)",
+                text = uiState.pushStatus ?: strings.notificationsHintAndroid,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Для новых комнат:",
+                text = strings.notificationsForNewRooms,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 listOf(
-                    com.matrix.messenger.data.model.RoomNotificationLevel.ALL_MESSAGES to "Все",
-                    com.matrix.messenger.data.model.RoomNotificationLevel.MENTIONS_ONLY to "Упоминания"
+                    com.matrix.messenger.data.model.RoomNotificationLevel.ALL_MESSAGES to strings.allMessages,
+                    com.matrix.messenger.data.model.RoomNotificationLevel.MENTIONS_ONLY to strings.mentionsOnly
                 ).forEach { (level, label) ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -578,7 +613,7 @@ fun SettingsScreen(
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
             // О приложении
-            SettingsSectionHeader("Безопасность и сессии")
+            SettingsSectionHeader(strings.sectionSecurity)
             Row(
                 modifier = Modifier.fillMaxWidth().clickable(enabled = !uiState.isSavingPin) { pinDialog = true }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -587,8 +622,8 @@ fun SettingsScreen(
                 Icon(Icons.Default.PhonelinkLock, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Блокировка приложения PIN", style = MaterialTheme.typography.bodyLarge)
-                    Text(if (uiState.pinEnabled) "Включена · изменить или отключить" else "Выключена · задать PIN",
+                    Text(strings.pinLock, style = MaterialTheme.typography.bodyLarge)
+                    Text(if (uiState.pinEnabled) strings.pinEnabledState else strings.pinDisabledState,
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -606,9 +641,9 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
-                    Text("Сессии и ключи", style = MaterialTheme.typography.bodyLarge)
+                    Text(strings.sessionsTitle, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Верификация, выход с устройств, экспорт и импорт ключей",
+                        text = strings.sessionsDesc,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -632,18 +667,16 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (uiState.keyBackupVersion != null) {
-                            "Резервное копирование ключей включено"
+                            strings.keyBackupEnabled
                         } else {
-                            "Резервное копирование ключей не активно"
+                            strings.keyBackupDisabled
                         },
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        text = if (uiState.keyBackupVersion != null) {
-                            "Версия: ${uiState.keyBackupVersion}. История расшифровывается автоматически."
-                        } else {
-                            "Включите резервное копирование в Element, чтобы переносить историю."
-                        },
+                        text = uiState.keyBackupVersion
+                            ?.let { strings.keyBackupVersion(it) }
+                            ?: strings.keyBackupNotActive,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -656,10 +689,10 @@ fun SettingsScreen(
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
             // Сеть: прокси
-            SettingsSectionHeader("Звук и видео")
+            SettingsSectionHeader(strings.sectionAudioVideo)
             if (uiState.audioInputDevices.isNotEmpty()) {
                 MediaDeviceSelector(
-                    label = "Микрофон",
+                    label = strings.micLabel,
                     devices = uiState.audioInputDevices,
                     selectedId = uiState.selectedAudioInput,
                     onSelect = viewModel::selectAudioInputDevice
@@ -667,7 +700,7 @@ fun SettingsScreen(
             }
             if (uiState.videoDevices.isNotEmpty()) {
                 MediaDeviceSelector(
-                    label = "Камера",
+                    label = strings.cameraLabel,
                     devices = uiState.videoDevices,
                     selectedId = uiState.selectedVideoDevice,
                     onSelect = viewModel::selectVideoDevice
@@ -675,7 +708,7 @@ fun SettingsScreen(
             }
             if (uiState.audioInputDevices.isEmpty() && uiState.videoDevices.isEmpty()) {
                 Text(
-                    text = "Устройства не найдены",
+                    text = strings.devicesNotFound,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -685,7 +718,7 @@ fun SettingsScreen(
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
             // Устройства и безопасность
-            SettingsSectionHeader("Прокси")
+            SettingsSectionHeader(strings.sectionProxy)
             var proxyType by remember(uiState.proxy) {
                 mutableStateOf(uiState.proxy?.type ?: com.matrix.messenger.data.model.ProxyType.NONE)
             }
@@ -703,9 +736,9 @@ fun SettingsScreen(
             }
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 listOf(
-                    com.matrix.messenger.data.model.ProxyType.NONE to "Нет",
-                    com.matrix.messenger.data.model.ProxyType.HTTP to "HTTP",
-                    com.matrix.messenger.data.model.ProxyType.SOCKS to "SOCKS5"
+                    com.matrix.messenger.data.model.ProxyType.NONE to strings.proxyNoneLabel,
+                    com.matrix.messenger.data.model.ProxyType.HTTP to strings.proxyTypeHttp,
+                    com.matrix.messenger.data.model.ProxyType.SOCKS to strings.proxyTypeSocks,
                 ).forEach { (type, label) ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -725,7 +758,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = proxyHost,
                     onValueChange = { proxyHost = it },
-                    label = { Text("Хост") },
+                    label = { Text(strings.proxyHost) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 )
@@ -733,7 +766,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = proxyPort,
                     onValueChange = { proxyPort = it.filter { ch -> ch.isDigit() }.take(5) },
-                    label = { Text("Порт") },
+                    label = { Text(strings.proxyPort) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 )
@@ -741,7 +774,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = proxyUser,
                     onValueChange = { proxyUser = it },
-                    label = { Text("Логин (опционально)") },
+                    label = { Text(strings.proxyLogin) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 )
@@ -749,7 +782,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = proxyPass,
                     onValueChange = { proxyPass = it },
-                    label = { Text("Пароль (опционально)") },
+                    label = { Text(strings.proxyPassword) },
                     singleLine = true,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -777,10 +810,10 @@ fun SettingsScreen(
                 enabled = proxyValid && !uiState.isSavingProxy,
                 modifier = Modifier.padding(horizontal = 16.dp)
             ) {
-                Text(if (uiState.proxyDirty) "Сохранить" else "Сохранить (без изменений)")
+                Text(if (uiState.proxyDirty) strings.save else strings.proxySaveWithoutChanges)
             }
             Text(
-                text = "Весь трафик Matrix (включая фоновую синхронизацию) пойдёт через прокси. Применяется после перезапуска приложения.",
+                text = strings.proxyHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -788,8 +821,51 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
+            // Экспериментальные функции (feature flags)
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            SettingsSectionHeader(strings.sectionExperimental)
+            Text(
+                text = strings.experimentalNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            FeatureFlag.entries.forEach { flag ->
+                val label = when (flag) {
+                    FeatureFlag.E2EE_CALLS -> strings.flagE2eeCalls
+                    FeatureFlag.WIDGETS -> strings.flagWidgets
+                    FeatureFlag.SSO -> strings.flagSso
+                }
+                val description = when (flag) {
+                    FeatureFlag.E2EE_CALLS -> strings.flagE2eeCallsDesc
+                    FeatureFlag.WIDGETS -> strings.flagWidgetsDesc
+                    FeatureFlag.SSO -> strings.flagSsoDesc
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = uiState.featureFlags[flag] ?: flag.defaultEnabled,
+                        onCheckedChange = { viewModel.setFeatureFlag(flag, it) }
+                    )
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
             // Уведомления
-            SettingsSectionHeader("О приложении")
+            SettingsSectionHeader(strings.sectionAbout)
             Text(
                 text = "MatrixTalk ${appVersionName()}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -805,17 +881,17 @@ fun SettingsScreen(
                 },
                 modifier = Modifier.padding(horizontal = 16.dp)
             ) {
-                Text(if (logsShared) "Журналы подготовлены" else "Поделиться журналами (для баг-репорта)")
+                Text(if (logsShared) strings.logsPrepared else strings.shareLogs)
             }
             Text(
-                text = "Клиент Matrix на Kotlin Multiplatform",
+                text = strings.clientDesc,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
-            SettingsSectionHeader("Аккаунт")
+            SettingsSectionHeader(strings.sectionAccount)
 
             // Сменить пароль
             Row(
@@ -833,9 +909,9 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Сменить пароль", style = MaterialTheme.typography.bodyLarge)
+                    Text(strings.changePasswordRowTitle, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Обновить пароль аккаунта",
+                        text = strings.changePasswordRowDesc,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -861,9 +937,9 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Email и телефон", style = MaterialTheme.typography.bodyLarge)
+                    Text(strings.identifiersRowTitle, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Привязанные адреса аккаунта",
+                        text = strings.identifiersRowDesc,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -882,7 +958,7 @@ fun SettingsScreen(
             ) {
                 Icon(Icons.Default.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Выйти из аккаунта")
+                Text(strings.logoutAccount)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -899,10 +975,10 @@ fun SettingsScreen(
                 ),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             ) {
-                Text("Деактивировать аккаунт")
+                Text(strings.deactivateAction)
             }
             Text(
-                text = "Безвозвратно удаляет аккаунт на сервере.",
+                text = strings.deactivateDesc,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -921,6 +997,7 @@ private fun MediaDeviceSelector(
     selectedId: String?,
     onSelect: (String) -> Unit
 ) {
+    val strings = rememberAppStrings()
     var expanded by remember { mutableStateOf(false) }
     val selected = devices.firstOrNull { it.id == selectedId }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -934,11 +1011,11 @@ private fun MediaDeviceSelector(
             onExpandedChange = { expanded = it }
         ) {
             OutlinedTextField(
-                value = selected?.name ?: "По умолчанию",
+                value = selected?.name ?: strings.defaultDeviceLabel,
                 onValueChange = {},
                 readOnly = true,
                 singleLine = true,
-                label = { Text("Устройство") },
+                label = { Text(strings.deviceLabel) },
                 trailingIcon = {
                     Icon(
                         if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -981,19 +1058,20 @@ private fun PinSetupDialog(
     onSet: (String, String?) -> Unit,
     onClear: (String) -> Unit
 ) {
+    val strings = rememberAppStrings()
     var oldPin by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (pinEnabled) "Изменить PIN" else "Задать PIN") },
+        title = { Text(if (pinEnabled) strings.changePinTitle else strings.setPinTitle) },
         text = {
             Column {
                 if (pinEnabled) {
                     OutlinedTextField(
                         value = oldPin,
                         onValueChange = { oldPin = it.filter { ch -> ch in '0'..'9' }.take(4) },
-                        label = { Text("Текущий PIN") },
+                        label = { Text(strings.currentPinLabel) },
                         enabled = !busy,
                         singleLine = true,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
@@ -1004,7 +1082,7 @@ private fun PinSetupDialog(
                 androidx.compose.material3.OutlinedTextField(
                     value = pin,
                     onValueChange = { pin = it.filter { ch -> ch.isDigit() }.take(4) },
-                    label = { Text("PIN (4 цифры)") },
+                    label = { Text(strings.pinDigitsLabel) },
                     singleLine = true,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
                 )
@@ -1012,7 +1090,7 @@ private fun PinSetupDialog(
                 androidx.compose.material3.OutlinedTextField(
                     value = confirm,
                     onValueChange = { confirm = it.filter { ch -> ch.isDigit() }.take(4) },
-                    label = { Text("Повторите PIN") },
+                    label = { Text(strings.repeatPinLabel) },
                     singleLine = true,
                     isError = confirm.length == 4 && confirm != pin,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
@@ -1023,13 +1101,13 @@ private fun PinSetupDialog(
             TextButton(
                 onClick = { onSet(pin, oldPin.takeIf { pinEnabled }) },
                 enabled = !busy && pin.length == 4 && pin == confirm && (!pinEnabled || oldPin.length == 4)
-            ) { Text(if (pinEnabled) "Изменить" else "Включить") }
+            ) { Text(if (pinEnabled) strings.changePinButton else strings.enablePinButton) }
         },
         dismissButton = {
             if (pinEnabled) {
-                TextButton(onClick = { onClear(oldPin) }, enabled = !busy && oldPin.length == 4) { Text("Отключить") }
+                TextButton(onClick = { onClear(oldPin) }, enabled = !busy && oldPin.length == 4) { Text(strings.disablePinButton) }
             } else {
-                TextButton(onClick = onDismiss) { Text("Отмена") }
+                TextButton(onClick = onDismiss) { Text(strings.cancel) }
             }
         }
     )
@@ -1044,19 +1122,20 @@ private fun PushRulesSection(
     onToggleRule: (net.folivo.trixnity.core.model.push.PushRuleKind, String, Boolean) -> Unit,
     onToggleExpanded: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     var newKeyword by remember { mutableStateOf("") }
 
     Text(
-        text = "Режим аккаунта (сервер)",
+        text = strings.accountModeLabel,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp)
     )
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         listOf(
-            com.matrix.messenger.data.repository.AccountNotificationMode.ALL_MESSAGES to "Все",
-            com.matrix.messenger.data.repository.AccountNotificationMode.MENTIONS_ONLY to "Упоминания",
-            com.matrix.messenger.data.repository.AccountNotificationMode.OFF to "Выкл."
+            com.matrix.messenger.data.repository.AccountNotificationMode.ALL_MESSAGES to strings.allMessages,
+            com.matrix.messenger.data.repository.AccountNotificationMode.MENTIONS_ONLY to strings.mentionsOnly,
+            com.matrix.messenger.data.repository.AccountNotificationMode.OFF to strings.accountModeOff,
         ).forEach { (mode, label) ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1075,7 +1154,7 @@ private fun PushRulesSection(
 
     Spacer(modifier = Modifier.height(8.dp))
     Text(
-        text = "Ключевые слова",
+        text = strings.keywordsTitle,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp)
@@ -1091,7 +1170,7 @@ private fun PushRulesSection(
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = { onRemoveKeyword(rule.ruleId) }, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Удалить ключевое слово", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Close, contentDescription = strings.removeKeywordContentDesc, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -1102,7 +1181,7 @@ private fun PushRulesSection(
         OutlinedTextField(
             value = newKeyword,
             onValueChange = { newKeyword = it },
-            placeholder = { Text("Новое ключевое слово") },
+            placeholder = { Text(strings.newKeywordPlaceholder) },
             singleLine = true,
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.weight(1f)
@@ -1114,10 +1193,10 @@ private fun PushRulesSection(
                 newKeyword = ""
             },
             enabled = newKeyword.isNotBlank()
-        ) { Text("Добавить") }
+        ) { Text(strings.addKeyword) }
     }
     Text(
-        text = "Сообщения с ключевым словом уведомляют даже в комнатах без звука.",
+        text = strings.keywordNotifyHint,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp)
@@ -1134,20 +1213,20 @@ private fun PushRulesSection(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Правила уведомлений (сервер)",
+            text = strings.pushRulesServerTitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = if (uiState.pushRulesExpanded) "скрыть" else "показать",
+            text = if (uiState.pushRulesExpanded) strings.pushRulesToggleHide else strings.pushRulesToggleShow,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary
         )
     }
     if (uiState.pushRulesExpanded) {
         Text(
-            text = "Пушеры (куда доставляются уведомления):",
+            text = strings.pushersHint,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp)
@@ -1161,7 +1240,7 @@ private fun PushRulesSection(
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Правила (тумблер = включено):",
+            text = strings.pushRulesToggleHint,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp)
@@ -1180,7 +1259,7 @@ private fun PushRulesSection(
             ) {
                 Text(
                     text = "[$kindLabel] ${rule.ruleId}" +
-                        if (rule.notify) "" else " (без уведомления)",
+                        if (rule.notify) "" else strings.ruleNoNotifySuffix,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

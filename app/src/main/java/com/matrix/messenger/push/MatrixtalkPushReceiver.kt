@@ -15,6 +15,8 @@ import com.matrix.messenger.service.notificationsAllowed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import org.unifiedpush.android.connector.MessagingReceiver
@@ -23,7 +25,6 @@ import org.unifiedpush.android.connector.MessagingReceiver
  * Do not bypass super.onReceive or trust a caller-supplied instance/package extra.
  */
 class MatrixtalkPushReceiver : MessagingReceiver() {
-    private val scope = CoroutineScope(Dispatchers.IO)
     private var pendingResult: android.content.BroadcastReceiver.PendingResult? = null
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -40,11 +41,16 @@ class MatrixtalkPushReceiver : MessagingReceiver() {
     private fun defer(block: suspend () -> Unit) {
         val pending = pendingResult
         pendingResult = null
+        // Each deferred callback gets its own scope and cancels it once the result is delivered.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch {
             try { block() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { /* Worker/lifecycle retry can reconcile persisted state. */ }
-            finally { pending?.finish() }
+            finally {
+                pending?.finish()
+                scope.cancel()
+            }
         }
     }
 
@@ -76,6 +82,9 @@ class MatrixtalkPushReceiver : MessagingReceiver() {
                 val updated = state.copy(generation = state.generation + 1, endpoint = endpoint,
                     removals = (state.removals + listOfNotNull(state.activeEndpoint?.takeUnless { it == endpoint },
                         state.endpoint?.takeUnless { it == endpoint })).distinct(),
+                    // A new endpoint needs a pusher of every account; the old registrations
+                    // belonged to the endpoint that is being removed.
+                    registeredUserIds = emptyList(),
                     status = PushRegistrationStatus.PENDING, reason = null)
                 AndroidPushStateStore.save(context, updated)
                 enqueuePusherRegistration(context, updated.generation)

@@ -39,9 +39,12 @@ internal suspend fun removePusherEndpoint(
     accounts.forEach {
         repository.removeHttpPusherForAccount(it.id, endpoint, MATRIX_PUSH_APP_ID).getOrThrow()
     }
+    val wasActive = state.activeEndpoint == endpoint
     val updated = state.copy(
         removals = state.removals - endpoint,
         activeEndpoint = state.activeEndpoint?.takeUnless { it == endpoint },
+        // Registered users describe the pushers of the active endpoint only.
+        registeredUserIds = if (wasActive) emptyList() else state.registeredUserIds,
     )
     AndroidPushStateStore.save(context, updated)
     return updated
@@ -76,6 +79,10 @@ class RegisterPusherWorker(context: Context, params: WorkerParameters) : Corouti
                     else if (state.status == PushRegistrationStatus.PENDING || state.status == PushRegistrationStatus.ACTIVE)
                         PushRegistrationStatus.UNAVAILABLE else state.status))
                 return@withLock Result.success()
+            }
+            // Registrations only count for the endpoint they were made on.
+            if (state.activeEndpoint != endpoint) {
+                state = state.copy(registeredUserIds = emptyList())
             }
             for (account in accounts) {
                 if (account.userId in state.registeredUserIds) continue

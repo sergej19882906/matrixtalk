@@ -178,7 +178,7 @@ internal class LiveKitRoom(
         true
     }
 
-    suspend fun stopScreenShare() = unpublish(SCREEN_SHARE)
+    suspend fun stopScreenShare(): Boolean = unpublish(SCREEN_SHARE)
 
     /** Swaps the camera for [device] (its descriptor or name): a new track replaces the published one. */
     suspend fun setCameraDevice(device: String?) = replaceDevice(CAMERA) { platform.preferredVideoDevice = device }
@@ -241,11 +241,12 @@ internal class LiveKitRoom(
         if (role == CAMERA) setCameraEnabled(true) else setMicrophoneEnabled(true)
     }
 
-    private suspend fun unpublish(role: String) {
-        val entry = takeLocalEntry(role) ?: return
-        runCatching { engine.unpublish(entry) }
+    private suspend fun unpublish(role: String): Boolean {
+        val entry = takeLocalEntry(role) ?: return true
+        val unpublished = runCatching { engine.unpublish(entry) }.isSuccess
         releaseEntry(entry)
         publishLocalState()
+        return unpublished
     }
 
     private fun takeLocalEntry(role: String): LocalPublishedTrack? = synchronized(lock) {
