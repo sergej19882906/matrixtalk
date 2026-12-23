@@ -194,3 +194,30 @@ iosApp/                 Xcode-проект: SwiftUI-оболочка + Compose U
 
 Первые три фазы (1–5 недель) дают работающий мессенджер на iPhone без звонков;
 звонки - отдельный этап с собственным решением по RTC-слою.
+
+## 9. CI на GitHub Actions
+
+macOS-раннеры в проекте уже используются (`release.yml` собирает DMG на
+`macos-15-intel`), отдельная инфраструктура не нужна.
+
+| Триггер | Что собирается | Подпись |
+|---|---|---|
+| PR / push в `main` | `:shared:compileKotlinIosSimulatorArm64`, общие тесты на симуляторе, `xcodebuild -sdk iphonesimulator` | не нужна |
+| тег `ios-vX.Y.Z` | `xcodebuild archive` + `exportArchive` (ipa), загрузка в TestFlight | сертификат `.p12`, provisioning profile, App Store Connect API key |
+| ручной запуск | как тег, с выбором ветки | те же секреты |
+
+Секреты репозитория: `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`,
+`IOS_PROVISIONING_PROFILE_BASE64`, `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`,
+`APPSTORE_API_PRIVATE_KEY`. Как и для Android/Windows/macOS DMG, секреты не
+выводятся в журнал.
+
+Ограничения:
+
+- симулятор не заменяет устройство: PushKit, CallKit, APNs, камера и микрофон
+  проверяются только на реальном iPhone;
+- macOS-минуты дороже (×10 для приватных репозиториев; публичный бесплатен);
+- TestFlight требует Apple Developer Program, App ID и entitlements
+  (Push Notifications, Background Modes, VoIP).
+
+CI не входит в критический путь: сначала `iosApp`-проект (фаза 0), затем
+симуляторная сборка, затем подпись.
