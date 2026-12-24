@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.service.enqueueMessageNotifications
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,11 +31,11 @@ actual fun rememberFilePicker(
 actual suspend fun pushServiceStatusText(): String? {
     val status = com.matrix.messenger.platform.observePushRegistration().first()
     return when (status.status) {
-        com.matrix.messenger.data.push.PushRegistrationStatus.ACTIVE -> "Push зарегистрирован на сервере (ntfy)"
-        com.matrix.messenger.data.push.PushRegistrationStatus.PENDING -> "Регистрация push ожидает подтверждения сервера"
-        com.matrix.messenger.data.push.PushRegistrationStatus.FAILED -> "Ошибка регистрации push: ${status.reason ?: "неизвестная причина"}"
-        com.matrix.messenger.data.push.PushRegistrationStatus.DISABLED -> "Уведомления отключены"
-        com.matrix.messenger.data.push.PushRegistrationStatus.UNAVAILABLE -> "Мгновенный push не настроен; фоновая проверка с ограничениями Android"
+        com.matrix.messenger.data.push.PushRegistrationStatus.ACTIVE -> currentStrings.pushStatusActive
+        com.matrix.messenger.data.push.PushRegistrationStatus.PENDING -> currentStrings.pushStatusPending
+        com.matrix.messenger.data.push.PushRegistrationStatus.FAILED -> currentStrings.pushStatusFailed(status.reason ?: currentStrings.unknownReason)
+        com.matrix.messenger.data.push.PushRegistrationStatus.DISABLED -> currentStrings.pushStatusDisabled
+        com.matrix.messenger.data.push.PushRegistrationStatus.UNAVAILABLE -> currentStrings.pushStatusUnavailable
     }
 }
 
@@ -91,7 +92,7 @@ actual fun exportFile(fileName: String, bytes: ByteArray) {
             putExtra(android.content.Intent.EXTRA_STREAM, uri)
             addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = android.content.Intent.createChooser(sendIntent, "Экспорт ключей").apply {
+        val chooser = android.content.Intent.createChooser(sendIntent, currentStrings.keyExportChooser).apply {
             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
@@ -104,7 +105,7 @@ actual fun readFileBytes(path: String): ByteArray {
     val context = appContext ?: error("Application context not initialized")
     return if (path.startsWith("content://")) {
         context.contentResolver.openInputStream(Uri.parse(path))?.use { it.readBytes() }
-            ?: error("Не удалось прочитать файл")
+            ?: error(currentStrings.failedToReadFile)
     } else {
         java.io.File(path.removePrefix("file://")).readBytes()
     }

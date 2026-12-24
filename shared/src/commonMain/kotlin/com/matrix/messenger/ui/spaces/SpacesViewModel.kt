@@ -6,6 +6,10 @@ import com.matrix.messenger.data.model.ChatRoom
 import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.model.SpaceChildState
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,20 +44,20 @@ class SpacesViewModel(private val matrixRepository: MatrixRepository) : ViewMode
                         spaces.forEach { space ->
                             try { counts[space.roomId] = matrixRepository.getSpaceChildren(space.roomId).size }
                             catch (e: CancellationException) { throw e }
-                            catch (e: Exception) { _error.value = "Не удалось загрузить комнаты: ${e.message}" }
+                            catch (e: Exception) { _error.value = currentStrings.withDetail(currentStrings.failedToLoadRooms, e.message) }
                         }
                         _childrenCounts.value = counts
                     }
                 }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _error.value = "Не удалось загрузить пространства: ${e.message}"; _isLoading.value = false }
+            catch (e: Exception) { _error.value = currentStrings.withDetail(currentStrings.failedToLoadSpaces, e.message); _isLoading.value = false }
         }
     }
     fun leaveSpace(spaceId: String, onLeft: () -> Unit) {
         viewModelScope.launch {
             try { matrixRepository.leaveRoom(spaceId); onLeft() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _error.value = "Не удалось выйти: ${e.message}" }
+            catch (e: Exception) { _error.value = currentStrings.withDetail(currentStrings.failedToLeave, e.message) }
         }
     }
 }
@@ -102,7 +106,7 @@ class SpaceDetailViewModel(private val matrixRepository: MatrixRepository, priva
                 )
                 _shareLink.value = matrixRepository.getRoomShareLink(spaceId)
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _uiState.value = _uiState.value.copy(isLoading = false, error = "Не удалось загрузить пространство: ${e.message}") }
+            catch (e: Exception) { _uiState.value = _uiState.value.copy(isLoading = false, error = currentStrings.withDetail(currentStrings.failedToLoadSpace, e.message)) }
         }
     }
     fun joinChild(child: PublicRoomItem, onJoined: (String) -> Unit) {
@@ -111,7 +115,7 @@ class SpaceDetailViewModel(private val matrixRepository: MatrixRepository, priva
         viewModelScope.launch {
             try { onJoined(matrixRepository.joinRoom(child.roomId)) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _uiState.value = _uiState.value.copy(error = "Не удалось присоединиться: ${e.message}") }
+            catch (e: Exception) { _uiState.value = _uiState.value.copy(error = currentStrings.withDetail(currentStrings.failedToJoin, e.message)) }
             finally { _uiState.value = _uiState.value.copy(isWorking = false) }
         }
     }
@@ -121,7 +125,7 @@ class SpaceDetailViewModel(private val matrixRepository: MatrixRepository, priva
         viewModelScope.launch {
             try { matrixRepository.leaveRoom(spaceId); onLeft() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _uiState.value = _uiState.value.copy(error = "Не удалось выйти: ${e.message}") }
+            catch (e: Exception) { _uiState.value = _uiState.value.copy(error = currentStrings.withDetail(currentStrings.failedToLeave, e.message)) }
             finally { _uiState.value = _uiState.value.copy(isWorking = false) }
         }
     }
@@ -144,7 +148,7 @@ class SpaceDetailViewModel(private val matrixRepository: MatrixRepository, priva
         } else {
             state.childSpaces.map { it.roomId } + reordered
         }
-        launchManaged("Не удалось изменить порядок") {
+        launchManaged(currentStrings.failedToChangeOrder) {
             matrixRepository.reorderSpaceChildren(spaceId, fullOrder)
             reload()
         }
@@ -152,7 +156,7 @@ class SpaceDetailViewModel(private val matrixRepository: MatrixRepository, priva
 
     /** Persists a drag-reordered display order (spaces section first, then rooms) — same persistence as moveChild. */
     fun persistChildOrder(fullOrder: List<String>) {
-        launchManaged("Не удалось изменить порядок") {
+        launchManaged(currentStrings.failedToChangeOrder) {
             matrixRepository.reorderSpaceChildren(spaceId, fullOrder)
             reload()
         }
@@ -160,7 +164,7 @@ class SpaceDetailViewModel(private val matrixRepository: MatrixRepository, priva
 
     fun toggleChildSuggested(childRoomId: String) {
         val current = _uiState.value.childStates[childRoomId]
-        launchManaged("Не удалось изменить статус") {
+        launchManaged(currentStrings.failedToChangeStatus) {
             matrixRepository.updateSpaceChild(
                 spaceId,
                 childRoomId,
@@ -172,7 +176,7 @@ class SpaceDetailViewModel(private val matrixRepository: MatrixRepository, priva
     }
 
     fun removeChild(childRoomId: String) {
-        launchManaged("Не удалось удалить связь") {
+        launchManaged(currentStrings.failedToRemoveLink) {
             matrixRepository.removeSpaceChild(spaceId, childRoomId)
             reload()
         }
@@ -186,12 +190,12 @@ class SpaceDetailViewModel(private val matrixRepository: MatrixRepository, priva
                 _addCandidates.value = matrixRepository.getRoomsFlow().first()
                     .filter { it.roomId != spaceId && it.roomId !in children }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _uiState.value = _uiState.value.copy(error = "Не удалось загрузить комнаты: ${e.message}") }
+            catch (e: Exception) { _uiState.value = _uiState.value.copy(error = currentStrings.withDetail(currentStrings.failedToLoadRooms, e.message)) }
         }
     }
 
     fun addChild(childRoomId: String) {
-        launchManaged("Не удалось добавить комнату") {
+        launchManaged(currentStrings.failedToAddRoom) {
             matrixRepository.updateSpaceChild(spaceId, childRoomId, order = null, suggested = false)
             _addCandidates.value = _addCandidates.value.filter { it.roomId != childRoomId }
             reload()

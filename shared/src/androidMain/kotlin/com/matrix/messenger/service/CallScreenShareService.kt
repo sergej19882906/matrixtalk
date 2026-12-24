@@ -1,5 +1,6 @@
 package com.matrix.messenger.service
 
+import com.matrix.messenger.i18n.currentStrings
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -25,13 +26,13 @@ class CallScreenShareService : Service() {
         val title = intent?.getStringExtra(EXTRA_TITLE)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Демонстрация экрана", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, currentStrings.screenShareChannel, NotificationManager.IMPORTANCE_LOW)
                 .apply { setShowBadge(false) }
         )
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_share)
-            .setContentTitle("Идёт демонстрация экрана")
-            .setContentText(title?.takeIf { it.isNotBlank() } ?: "Личный звонок")
+            .setContentTitle(currentStrings.screenShareOngoingTitle)
+            .setContentText(title?.takeIf { it.isNotBlank() } ?: currentStrings.personalCall)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
         packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->

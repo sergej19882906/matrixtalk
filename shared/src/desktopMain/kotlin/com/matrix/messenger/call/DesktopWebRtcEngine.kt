@@ -1,6 +1,8 @@
 package com.matrix.messenger.call
 
 import com.matrix.messenger.data.call.CallCandidate
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -92,7 +94,7 @@ private class DesktopWebRtcEngine : WebRtcEngine {
             }
             factory = PeerConnectionFactory(adm)
         } catch (t: Throwable) {
-            _events.tryEmit(WebRtcEvent.Error("Не удалось инициализировать аудио: ${t.message ?: t::class.simpleName}"))
+            _events.tryEmit(WebRtcEvent.Error(currentStrings.withDetail(currentStrings.failedToInitAudio, t.message ?: t::class.simpleName)))
         }
     }
 
@@ -263,7 +265,7 @@ private class DesktopWebRtcEngine : WebRtcEngine {
             if (screenShareSourceId != null) {
                 runCatching { addScreenShare(screenShareSourceId) }
                     .onFailure {
-                        _events.tryEmit(WebRtcEvent.Error("Не удалось начать демонстрацию экрана: ${it.message}"))
+                        _events.tryEmit(WebRtcEvent.Error(currentStrings.withDetail(currentStrings.failedToStartScreenShare, it.message)))
                     }
             } else {
                 runCatching { addLocalVideo() }

@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.components.TimelineItem
 import com.matrix.messenger.ui.components.buildTimeline
 import org.koin.compose.viewmodel.koinViewModel
@@ -67,6 +68,7 @@ fun ThreadScreen(
     val receipts by viewModel.receipts.collectAsState()
     val user by viewModel.currentUser.collectAsState(initial = null)
     val playback by viewModel.voicePlayback.collectAsState()
+    val strings = rememberAppStrings()
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<Message?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -117,10 +119,10 @@ fun ThreadScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Ветка") },
+                title = { Text(strings.threadTitle) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -136,7 +138,7 @@ fun ThreadScreen(
                     OutlinedTextField(
                         value = messageInput,
                         onValueChange = viewModel::setMessageInput,
-                        placeholder = { Text("Ответить в ветке...") },
+                        placeholder = { Text(strings.threadReplyPlaceholder) },
                         modifier = Modifier.weight(1f),
                         shape = MaterialTheme.shapes.extraLarge,
                         maxLines = 4
@@ -148,7 +150,7 @@ fun ThreadScreen(
                     ) {
                         Icon(
                             Icons.Default.Send,
-                            contentDescription = "Отправить",
+                            contentDescription = strings.send,
                             tint = if (messageInput.isNotBlank()) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -165,16 +167,16 @@ fun ThreadScreen(
             ) {
                 item(key = "thread_root") {
                     Column {
-                        Text("Исходное сообщение", style = MaterialTheme.typography.labelSmall)
+                        Text(strings.originalMessage, style = MaterialTheme.typography.labelSmall)
                         val rootMessage = root
                         if (rootMessage != null) {
                             renderMessage(TimelineItem.Msg(rootMessage, true, false, false))
                         } else {
-                            Text(if (rootLoading) "Загрузка исходного сообщения…" else "Исходное сообщение недоступно")
-                            if (!rootLoading) TextButton(onClick = viewModel::loadRoot) { Text("Повторить") }
+                            Text(if (rootLoading) strings.loadingOriginalMessage else strings.originalMessageUnavailable)
+                            if (!rootLoading) TextButton(onClick = viewModel::loadRoot) { Text(strings.retry) }
                         }
                         Text(
-                            "Загружено ответов: ${messages.size}. Более ранние ответы могут отсутствовать.",
+                            strings.threadLoadedReplies(messages.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -194,19 +196,19 @@ fun ThreadScreen(
     editing?.let { message ->
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("Редактировать сообщение") },
+            title = { Text(strings.edit) },
             text = { OutlinedTextField(value = editText, onValueChange = { editText = it }) },
-            confirmButton = { TextButton(onClick = { viewModel.edit(message, editText); editing = null }, enabled = editText.isNotBlank()) { Text("Сохранить") } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Отмена") } }
+            confirmButton = { TextButton(onClick = { viewModel.edit(message, editText); editing = null }, enabled = editText.isNotBlank()) { Text(strings.save) } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text(strings.cancel) } }
         )
     }
     deleting?.let { message ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Удалить сообщение?") },
-            text = { Text("Сообщение будет удалено для участников комнаты, если сервер разрешит.") },
-            confirmButton = { TextButton(onClick = { viewModel.delete(message); deleting = null }) { Text("Удалить") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Отмена") } }
+            title = { Text(strings.deleteMessageConfirm) },
+            text = { Text(strings.deleteMessageConfirm) },
+                        confirmButton = { TextButton(onClick = { viewModel.delete(message); deleting = null }) { Text(strings.delete) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(strings.cancel) } }
         )
     }
 }

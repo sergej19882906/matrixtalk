@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.SearchResultItem
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.components.TimeFormat
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -41,14 +42,15 @@ fun SearchScreen(
     viewModel: SearchViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val strings = rememberAppStrings()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Поиск сообщений") },
+                title = { Text(strings.searchMessages) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -59,14 +61,14 @@ fun SearchScreen(
                 value = uiState.query,
                 onValueChange = viewModel::onQueryChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Поиск по всем чатам…") },
+                placeholder = { Text(strings.searchAllChatsPlaceholder) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge
             )
             when {
                 uiState.isSearching -> Text(
-                    text = "Поиск…",
+                    text = strings.searching,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp)
@@ -78,7 +80,7 @@ fun SearchScreen(
                     modifier = Modifier.padding(16.dp)
                 )
                 uiState.searched && uiState.results.isEmpty() -> Text(
-                    text = "Ничего не найдено",
+                    text = strings.nothingFound,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp)

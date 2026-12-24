@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.theme.AvatarColors
 import kotlin.math.abs
 
@@ -42,6 +43,7 @@ fun MatrixAvatar(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(percent = 40)
 ) {
+    val strings = rememberAppStrings()
     val displayName = name?.takeIf { it.isNotBlank() } ?: "?"
     var loadFailed by remember(avatarUrl) { mutableStateOf(false) }
     Box(
@@ -55,7 +57,7 @@ fun MatrixAvatar(
             AsyncImage(
                 // mxc:// avatars load through the authenticated media fetcher
                 model = com.matrix.messenger.media.MatrixMedia(avatarUrl, null),
-                contentDescription = "Аватар $displayName",
+                contentDescription = strings.avatarDesc(displayName),
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 onState = { state ->

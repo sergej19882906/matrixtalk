@@ -6,6 +6,8 @@ import com.matrix.messenger.data.model.RoomMemberInfo
 import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.model.RoomSettingsInfo
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,35 +63,35 @@ class RoomSettingsViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     fun ignoreUser(userId: String) {
-        launchAction("Не удалось заблокировать пользователя") {
+        launchAction(currentStrings.failedToIgnoreUser) {
             matrixRepository.ignoreUser(userId)
-            _message.value = "Пользователь заблокирован"
+            _message.value = currentStrings.userIgnored
         }
     }
 
     fun unignoreUser(userId: String) {
-        launchAction("Не удалось разблокировать пользователя") {
+        launchAction(currentStrings.failedToUnignoreUser) {
             matrixRepository.unignoreUser(userId)
-            _message.value = "Разблокирован"
+            _message.value = currentStrings.userUnignored
         }
     }
 
     fun reportUser(userId: String, reason: String?) {
-        launchAction("Не удалось отправить жалобу") {
+        launchAction(currentStrings.failedToSendReport) {
             matrixRepository.reportUser(userId, reason?.trim()?.takeIf { it.isNotBlank() })
-            _message.value = "Жалоба отправлена"
+            _message.value = currentStrings.reportSent
         }
     }
 
     fun endPoll(pollEventId: String) {
-        launchAction("Не удалось завершить опрос") {
+        launchAction(currentStrings.failedToEndPoll) {
             matrixRepository.sendPollEnd(roomId, pollEventId)
-            _message.value = "Опрос завершён"
+            _message.value = currentStrings.pollEnded
         }
     }
 
     fun showCopied() {
-        _message.value = "Ссылка скопирована"
+        _message.value = currentStrings.linkCopied
     }
 
     fun consumeMessage() {
@@ -98,70 +100,70 @@ class RoomSettingsViewModel(
 
     fun saveName(name: String) {
         if (name.isBlank()) return
-        launchAction("Не удалось переименовать комнату") {
+        launchAction(currentStrings.failedToRenameRoom) {
             matrixRepository.setRoomName(roomId, name.trim())
-            _message.value = "Название сохранено"
+            _message.value = currentStrings.roomNameSaved
         }
     }
 
     fun saveTopic(topic: String) {
-        launchAction("Не удалось сохранить описание") {
+        launchAction(currentStrings.failedToSaveTopic) {
             matrixRepository.setRoomTopic(roomId, topic.trim())
-            _message.value = "Описание сохранено"
+            _message.value = currentStrings.topicSaved
         }
     }
 
     fun uploadAvatar(filePath: String, mimeType: String) {
-        launchAction("Не удалось загрузить аватар") {
+        launchAction(currentStrings.failedToUploadAvatar) {
             matrixRepository.setRoomAvatar(roomId, filePath)
-            _message.value = "Аватар обновлён"
+            _message.value = currentStrings.avatarUpdated
         }
     }
 
     fun setNotificationLevel(level: RoomNotificationLevel) {
         _notificationLevel.value = level
-        launchAction("Не удалось изменить уведомления") {
+        launchAction(currentStrings.failedToChangeNotifications) {
             matrixRepository.setRoomNotificationLevel(roomId, level)
         }
     }
 
     fun inviteUser(userId: String) {
-        launchAction("Не удалось пригласить пользователя") {
+        launchAction(currentStrings.failedToInviteUser) {
             matrixRepository.inviteUserToRoom(roomId, userId)
-            _message.value = "Приглашение отправлено"
+            _message.value = currentStrings.invitationSent
         }
     }
 
     fun kickUser(userId: String) {
-        launchAction("Не удалось исключить участника") {
+        launchAction(currentStrings.failedToKickMember) {
             matrixRepository.kickUser(roomId, userId)
-            _message.value = "Участник исключён"
+            _message.value = currentStrings.memberKicked
         }
     }
 
     fun banUser(userId: String) {
-        launchAction("Не удалось забанить участника") {
+        launchAction(currentStrings.failedToBanMember) {
             matrixRepository.banUser(roomId, userId)
-            _message.value = "Участник забанен"
+            _message.value = currentStrings.memberBanned
         }
     }
 
     fun unbanUser(userId: String) {
-        launchAction("Не удалось разбанить участника") {
+        launchAction(currentStrings.failedToUnbanMember) {
             matrixRepository.unbanUser(roomId, userId)
-            _message.value = "Участник разбанен"
+            _message.value = currentStrings.memberUnbanned
         }
     }
 
     fun setUserPowerLevel(userId: String, level: Long) {
-        launchAction("Не удалось изменить права") {
+        launchAction(currentStrings.failedToChangePermissions) {
             matrixRepository.setUserPowerLevel(roomId, userId, level)
-            _message.value = "Права обновлены"
+            _message.value = currentStrings.permissionsUpdated
         }
     }
 
     fun leaveRoom(onLeft: () -> Unit) {
-        launchAction("Не удалось выйти из комнаты") {
+        launchAction(currentStrings.failedToLeaveRoom) {
             matrixRepository.leaveRoom(roomId)
             onLeft()
         }
@@ -169,7 +171,7 @@ class RoomSettingsViewModel(
 
     /** Dumps the full available room history to a file via the platform save dialog. */
     fun exportHistory(html: Boolean) {
-        launchAction("Не удалось экспортировать переписку") {
+        launchAction(currentStrings.failedToExportChat) {
             val bytes = matrixRepository.exportRoomHistory(roomId, html)
             com.matrix.messenger.platform.exportFile(
                 fileName = "matrixtalk-export-" +
@@ -177,7 +179,7 @@ class RoomSettingsViewModel(
                     if (html) ".html" else ".json",
                 bytes = bytes
             )
-            _message.value = "Экспорт готов"
+            _message.value = currentStrings.exportReady
         }
     }
 
@@ -185,7 +187,7 @@ class RoomSettingsViewModel(
         if (_busy.value) return
         viewModelScope.launch {
             _busy.value = true
-            runCatching { block() }.onFailure { _message.value = "$errorText: ${it.message ?: "ошибка"}" }
+            runCatching { block() }.onFailure { _message.value = currentStrings.withDetail(errorText, it.message) }
             _busy.value = false
         }
     }

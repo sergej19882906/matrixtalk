@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.matrix.messenger.i18n.rememberAppStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -41,6 +42,7 @@ fun PinLockScreen(
     onUnlock: () -> Unit,
     appLock: AppLockController = AppLockManager
 ) {
+    val strings = rememberAppStrings()
     val lockState by appLock.state.collectAsState()
     val scope = rememberCoroutineScope()
     var entry by remember { mutableStateOf("") }
@@ -56,11 +58,11 @@ fun PinLockScreen(
     val enabled = lockState.initialized && !lockState.busy && !submitting && remainingMillis == 0L
     val error = lockState.error
     val message = when {
-        !lockState.initialized -> error ?: "Загрузка настроек блокировки…"
-        remainingMillis > 0 -> "Повторите через ${(remainingMillis + 999) / 1000} с"
+        !lockState.initialized -> error ?: strings.lockLoading
+        remainingMillis > 0 -> strings.lockRetryIn((remainingMillis + 999) / 1000)
         error != null -> error
-        lockState.busy || submitting -> "Проверка PIN…"
-        else -> "Введите PIN"
+        lockState.busy || submitting -> strings.lockCheckingPin
+        else -> strings.lockEnterPin
     }
 
     fun onDigit(d: Char) {
@@ -106,7 +108,7 @@ fun PinLockScreen(
         )
         if (!lockState.initialized && error != null && !lockState.busy) {
             TextButton(onClick = { scope.launch { appLock.initialize() } }) {
-                Text("Повторить")
+                Text(strings.retry)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -140,7 +142,7 @@ fun PinLockScreen(
             KeypadButton(
                 label = "",
                 enabled = enabled,
-                icon = { Icon(Icons.Default.Backspace, contentDescription = "Стереть") },
+                icon = { Icon(Icons.Default.Backspace, contentDescription = strings.backspaceDesc) },
                 onClick = { entry = entry.dropLast(1) }
             )
         }

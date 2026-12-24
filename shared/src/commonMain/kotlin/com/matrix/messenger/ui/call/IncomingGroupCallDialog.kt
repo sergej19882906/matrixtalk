@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.RtcNotificationInfo
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.platform.startIncomingCallRingtone
 
 /**
@@ -54,6 +55,7 @@ fun IncomingGroupCallCard(
     onAccept: () -> Unit,
     onDecline: () -> Unit,
 ) {
+    val strings = rememberAppStrings()
     // The ringtone runs while the card is on the screen.
     DisposableEffect(notification.eventId) {
         val stopRingtone = startIncomingCallRingtone()
@@ -98,7 +100,7 @@ fun IncomingGroupCallCard(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Входящий групповой звонок",
+                text = strings.incomingGroupCallTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -121,7 +123,7 @@ fun IncomingGroupCallCard(
                 ) {
                     Icon(Icons.Default.CallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text("Отклонить")
+                    Text(strings.decline)
                 }
                 Button(
                     onClick = onAccept,
@@ -130,7 +132,7 @@ fun IncomingGroupCallCard(
                 ) {
                     Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text("Принять")
+                    Text(strings.accept)
                 }
             }
         }

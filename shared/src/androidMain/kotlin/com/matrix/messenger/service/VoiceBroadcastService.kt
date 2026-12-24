@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,7 +47,7 @@ class VoiceBroadcastService : Service() {
         isRunning = true
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Голосовая трансляция", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, currentStrings.voiceBroadcastChannel, NotificationManager.IMPORTANCE_LOW)
                 .apply { setShowBadge(false) }
         )
         val stopIntent = PendingIntent.getService(
@@ -59,11 +60,11 @@ class VoiceBroadcastService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Голосовая трансляция идёт")
-            .setContentText("Ваша трансляция записывается и отправляется участникам")
+            .setContentTitle(currentStrings.voiceBroadcastOngoingTitle)
+            .setContentText(currentStrings.voiceBroadcastOngoingText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(Notification.Action.Builder(null, "Остановить", stopIntent).build())
+            .addAction(Notification.Action.Builder(null, currentStrings.stop, stopIntent).build())
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)

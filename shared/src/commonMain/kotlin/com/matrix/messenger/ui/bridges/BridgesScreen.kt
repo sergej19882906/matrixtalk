@@ -34,124 +34,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.rememberAppStrings
 import org.koin.compose.koinInject
 
 private data class BridgeInfo(
     val name: String,
     val protocol: String,
+    /** Bridge id (telegram, whatsapp, ...) used for localization. */
+    val id: String,
+    /** Category id: "messengers", "networks", "integrations". */
     val category: String,
-    val description: String,
-    val setup: String,
     /** Our GHCR image slug (matrixtalk-<image>), null when none is published. */
     val image: String? = null
 )
 
-private const val CATEGORY_MESSENGERS = "Мессенджеры"
-private const val CATEGORY_NETWORKS = "Сети и протоколы"
-private const val CATEGORY_INTEGRATIONS = "Интеграции и автоматизация"
-
 private val bridges = listOf(
-    // -- Мессенджеры --
-    BridgeInfo(
-        "Telegram",
-        "mautrix-telegram",
-        CATEGORY_MESSENGERS,
-        "Личные чаты, группы и каналы Telegram через Matrix.",
-        "Запустите mautrix-telegram на homeserver и откройте ссылку авторизации в его bridge-комнате.",
-        image = "mautrix-telegram"
-    ),
-    BridgeInfo(
-        "WhatsApp",
-        "mautrix-whatsapp",
-        CATEGORY_MESSENGERS,
-        "Синхронизация WhatsApp с комнатами Matrix.",
-        "Запустите mautrix-whatsapp, затем отсканируйте QR-код в bridge-комнате.",
-        image = "mautrix-whatsapp"
-    ),
-    BridgeInfo(
-        "Signal",
-        "mautrix-signal",
-        CATEGORY_MESSENGERS,
-        "Подключение Signal как linked-устройства.",
-        "Запустите mautrix-signal и завершите привязку устройства по инструкции bridge-сервиса.",
-        image = "mautrix-signal"
-    ),
-    BridgeInfo(
-        "Meta (Facebook, Instagram)",
-        "mautrix-meta",
-        CATEGORY_MESSENGERS,
-        "Facebook Messenger и Instagram Direct в Matrix.",
-        "Запустите mautrix-meta и авторизуйтесь в аккаунт Meta через bridge-комнату.",
-        image = "mautrix-meta"
-    ),
-    BridgeInfo(
-        "Google Messages",
-        "mautrix-gmessages",
-        CATEGORY_MESSENGERS,
-        "SMS/RCS с Android-устройства как второе устройство.",
-        "Запустите mautrix-gmessages и свяжите телефон по QR-коду из bridge-комнаты.",
-        image = "mautrix-gmessages"
-    ),
-    BridgeInfo(
-        "Discord",
-        "mautrix-discord",
-        CATEGORY_MESSENGERS,
-        "Каналы и серверы Discord: двусторонние сообщения.",
-        "Запустите mautrix-discord, добавьте бота на сервер Discord и привяжите каналы в комнатах.",
-        image = "mautrix-discord"
-    ),
-    BridgeInfo(
-        "Slack",
-        "mautrix-slack",
-        CATEGORY_MESSENGERS,
-        "Рабочие каналы и личные сообщения Slack.",
-        "Запустите mautrix-slack и пройдите OAuth-вход в bridge-комнате."
-    ),
-    // -- Сети и протоколы --
-    BridgeInfo(
-        "IRC",
-        "heisenbridge",
-        CATEGORY_NETWORKS,
-        "IRC-каналы и приваты: каждый канал становится комнатой.",
-        "Запустите heisenbridge, затем напишите его боту команду для подключения к IRC-сети.",
-        image = "heisenbridge"
-    ),
-    BridgeInfo(
-        "XMPP",
-        "biboumi / matrix-xmpp",
-        CATEGORY_NETWORKS,
-        "Jabber/XMPP-конференции и контакты.",
-        "Запустите biboumi (или matrix-xmpp-bridge) на homeserver и добавьте JID в bridge-комнату."
-    ),
-    BridgeInfo(
-        "Email",
-        "mautrix-email",
-        CATEGORY_NETWORKS,
-        "Переписка по email как чаты Matrix.",
-        "Запустите mautrix-email и укажите почтовый аккаунт в bridge-комнате."
-    ),
-    // -- Интеграции --
-    BridgeInfo(
-        "GitHub / GitLab / Jira",
-        "matrix-hookshot",
-        CATEGORY_INTEGRATIONS,
-        "Уведомления о коммитах, issues, PR и webhooks в комнатах.",
-        "Запустите matrix-hookshot, подключите репозитории через его команды в комнате (help — !hookshot).",
-        image = "hookshot"
-    ),
-    BridgeInfo(
-        "RSS / Atom",
-        "mautrix-rss",
-        CATEGORY_INTEGRATIONS,
-        "Новости из фидов приходят сообщениями в комнату.",
-        "Запустите mautrix-rss и добавьте URL фида командой боту в комнате."
-    )
+    BridgeInfo("Telegram", "mautrix-telegram", "telegram", "messengers", image = "mautrix-telegram"),
+    BridgeInfo("WhatsApp", "mautrix-whatsapp", "whatsapp", "messengers", image = "mautrix-whatsapp"),
+    BridgeInfo("Signal", "mautrix-signal", "signal", "messengers", image = "mautrix-signal"),
+    BridgeInfo("Meta (Facebook, Instagram)", "mautrix-meta", "meta", "messengers", image = "mautrix-meta"),
+    BridgeInfo("Google Messages", "mautrix-gmessages", "gmessages", "messengers", image = "mautrix-gmessages"),
+    BridgeInfo("Discord", "mautrix-discord", "discord", "messengers", image = "mautrix-discord"),
+    BridgeInfo("Slack", "mautrix-slack", "slack", "messengers"),
+    BridgeInfo("IRC", "heisenbridge", "irc", "networks", image = "heisenbridge"),
+    BridgeInfo("XMPP", "biboumi / matrix-xmpp", "xmpp", "networks"),
+    BridgeInfo("Email", "mautrix-email", "email", "networks"),
+    BridgeInfo("GitHub / GitLab / Jira", "matrix-hookshot", "hookshot", "integrations", image = "hookshot"),
+    BridgeInfo("RSS / Atom", "mautrix-rss", "rss", "integrations")
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BridgesScreen(onNavigateBack: () -> Unit) {
     var selectedBridge by remember { mutableStateOf<BridgeInfo?>(null) }
+    val strings = rememberAppStrings()
 
     val categories = bridges.groupBy { it.category }
 
@@ -169,10 +85,10 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Мосты") },
+                title = { Text(strings.bridgesTitle) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -188,12 +104,12 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
             item(key = "running_header") {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "Запущенные мосты",
+                    strings.bridgesRunningTitle,
                     style = MaterialTheme.typography.titleMedium
                 )
                 if (runningBridges.isEmpty()) {
                     Text(
-                        "Мостов в вашем аккаунте не найдено. Настройте их ниже — комнаты появятся здесь автоматически.",
+                        strings.bridgesNoneRunning,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -205,7 +121,7 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
                                 it.protocol.contains(network, ignoreCase = true)
                         }
                         Text(
-                            text = "• $network — $count комн.${if (known != null) "  ✓ настроен" else ""}",
+                            text = strings.bridgeRunningLine(network, count, known != null),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -215,11 +131,11 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    "Подключение внешних мессенджеров",
+                    strings.bridgesConnectTitle,
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    "Мосты запускаются на вашем Matrix homeserver. Приложение показывает инструкции и статус настройки.",
+                    strings.bridgesConnectDesc,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -228,7 +144,7 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
             categories.forEach { (category, list) ->
                 item(key = "category_$category") {
                     Text(
-                        category,
+                        strings.bridgeCategory(category),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 8.dp)
@@ -249,14 +165,14 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
     selectedBridge?.let { bridge ->
         AlertDialog(
             onDismissRequest = { selectedBridge = null },
-            title = { Text("Настройка ${bridge.name}") },
+            title = { Text(strings.bridgeSetupTitle(bridge.name)) },
             text = {
                 Column {
-                    Text(bridge.setup)
+                    Text(strings.bridgeSetup(bridge.id))
                     if (bridge.image != null) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Готовый образ: ghcr.io/sergej19882906/matrixtalk-${bridge.image}",
+                            text = strings.bridgeImageHint(bridge.image),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -265,7 +181,7 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = { selectedBridge = null }) {
-                    Text("Понятно")
+                    Text(strings.gotIt)
                 }
             }
         )
@@ -274,6 +190,7 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
 
 @Composable
 private fun BridgeCard(bridge: BridgeInfo, isRunning: Boolean, onSetup: () -> Unit) {
+    val strings = rememberAppStrings()
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = androidx.compose.material3.CardDefaults.cardColors(
@@ -296,10 +213,10 @@ private fun BridgeCard(bridge: BridgeInfo, isRunning: Boolean, onSetup: () -> Un
                 )
                 Text(bridge.protocol, style = MaterialTheme.typography.labelMedium)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(bridge.description, style = MaterialTheme.typography.bodyMedium)
+                Text(strings.bridgeSummary(bridge.id), style = MaterialTheme.typography.bodyMedium)
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(onClick = onSetup) {
-                    Text("Настроить")
+                    Text(strings.bridgesConfigureAction)
                 }
             }
         }

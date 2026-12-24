@@ -1,5 +1,6 @@
 package com.matrix.messenger.ui.components
 
+import com.matrix.messenger.i18n.Localization
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -12,15 +13,6 @@ import kotlinx.datetime.toLocalDateTime
  * the time-of-day of the epoch second, ignoring the date entirely).
  */
 object TimeFormat {
-
-    private val RU_MONTHS_GENITIVE = listOf(
-        "января", "февраля", "марта", "апреля", "мая", "июня",
-        "июля", "августа", "сентября", "октября", "ноября", "декабря"
-    )
-
-    private val RU_WEEKDAYS = listOf(
-        "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
-    )
 
     private fun toLocalDate(timestamp: Long): LocalDate =
         Instant.fromEpochMilliseconds(timestamp)
@@ -48,10 +40,11 @@ object TimeFormat {
     fun listLabel(timestamp: Long): String {
         val date = toLocalDate(timestamp)
         val today = todayDate()
+        val strings = Localization.strings.value
         return when (date.daysUntil(today)) {
             0 -> timeOnly(timestamp)
-            1 -> "Вчера"
-            in 2..6 -> RU_WEEKDAYS[date.dayOfWeek.isoDayNumber - 1]
+            1 -> strings.yesterday
+            in 2..6 -> strings.weekdayName(date.dayOfWeek.isoDayNumber)
             else -> "${two(date.dayOfMonth)}.${two(date.monthNumber)}.${two(date.year % 100)}"
         }
     }
@@ -62,11 +55,12 @@ object TimeFormat {
     fun separatorLabel(timestamp: Long): String {
         val date = toLocalDate(timestamp)
         val today = todayDate()
+        val strings = Localization.strings.value
         return when (date.daysUntil(today)) {
-            0 -> "Сегодня"
-            1 -> "Вчера"
+            0 -> strings.today
+            1 -> strings.yesterday
             else -> {
-                val base = "${date.dayOfMonth} ${RU_MONTHS_GENITIVE[date.monthNumber - 1]}"
+                val base = "${date.dayOfMonth} ${strings.monthName(date.monthNumber)}"
                 if (date.year == today.year) base else "$base ${date.year}"
             }
         }

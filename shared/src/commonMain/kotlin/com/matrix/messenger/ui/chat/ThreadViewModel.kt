@@ -2,6 +2,8 @@ package com.matrix.messenger.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.data.model.Message
 import com.matrix.messenger.data.model.ReadReceipt
 import com.matrix.messenger.data.model.UiEvent
@@ -43,7 +45,7 @@ class ThreadViewModel(
     val voicePlayback = VoicePlayback.state
 
     init {
-        action("Не удалось загрузить ответы") {
+        action(currentStrings.failedToLoadReplies) {
             matrixRepository.getMessagesFlow(roomId).flowOn(Dispatchers.Default).collect { all ->
                 _messages.value = all.filter { it.threadRootId == rootId && it.eventId != rootId && !it.isDeleted }
                     .sortedBy { it.timestamp }
@@ -51,17 +53,17 @@ class ThreadViewModel(
             }
         }
         loadRoot()
-        action("Не удалось загрузить закреплённые сообщения") {
+        action(currentStrings.failedToLoadPinnedMessages) {
             matrixRepository.getPinnedMessagesFlow(roomId).collect { _pinned.value = it }
         }
-        action("Не удалось загрузить отметки прочтения") {
+        action(currentStrings.failedToLoadReadReceipts) {
             matrixRepository.getReadReceiptsFlow(roomId).collect { _receipts.value = it }
         }
     }
 
     fun loadRoot() {
         _rootLoading.value = true
-        action("Не удалось загрузить исходное сообщение") {
+        action(currentStrings.failedToLoadOriginal) {
             try { matrixRepository.getMessage(roomId, rootId)?.let { _root.value = it } }
             finally { _rootLoading.value = false }
         }
@@ -71,7 +73,7 @@ class ThreadViewModel(
         viewModelScope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _events.send(UiEvent.ShowSnackbar("$error: ${e.message ?: "неизвестная ошибка"}")) }
+            catch (e: Exception) { _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(error, e.message))) }
         }
     }
 
@@ -81,7 +83,7 @@ class ThreadViewModel(
         val text = input.trim()
         if (text.isEmpty() || _isSending.value) return
         _isSending.value = true
-        action("Не удалось отправить ответ") {
+        action(currentStrings.failedToSendReply) {
             try {
                 matrixRepository.replyToMessage(roomId, rootId, text, threadRootId = rootId)
                 if (_messageInput.value == input) _messageInput.value = ""
@@ -89,33 +91,33 @@ class ThreadViewModel(
         }
     }
 
-    fun toggleReaction(message: Message, emoji: String) = action("Ошибка реакции") {
+    fun toggleReaction(message: Message, emoji: String) = action(currentStrings.reactionError) {
         if (emoji in message.myReactions) matrixRepository.unreact(roomId, message.eventId, emoji)
         else matrixRepository.sendReaction(message.eventId, emoji)
     }
-    fun togglePin(message: Message) = action("Не удалось изменить закреп") {
+    fun togglePin(message: Message) = action(currentStrings.failedToChangePin) {
         matrixRepository.setPinnedMessage(roomId, message.eventId, !_pinned.value.any { it.eventId == message.eventId })
     }
-    fun edit(message: Message, text: String) = action("Ошибка редактирования") {
+    fun edit(message: Message, text: String) = action(currentStrings.editError) {
         matrixRepository.editMessage(message.eventId, roomId, text)
     }
-    fun delete(message: Message) = action("Ошибка удаления") {
+    fun delete(message: Message) = action(currentStrings.deleteError) {
         matrixRepository.deleteMessage(message.eventId, roomId)
     }
-    fun vote(message: Message, answers: List<String>) = action("Ошибка голосования") {
+    fun vote(message: Message, answers: List<String>) = action(currentStrings.voteError) {
         matrixRepository.sendPollVote(roomId, message.eventId, answers)
     }
-    fun endPoll(message: Message) = action("Не удалось завершить опрос") {
+    fun endPoll(message: Message) = action(currentStrings.failedToEndPoll) {
         matrixRepository.sendPollEnd(roomId, message.eventId)
     }
-    fun openAttachment(message: Message) = action("Не удалось открыть вложение") {
+    fun openAttachment(message: Message) = action(currentStrings.failedToOpenAttachment) {
         val path = matrixRepository.resolveMediaFile(message.eventId, message.body, roomId)
-            ?: error("Файл недоступен")
+            ?: error(currentStrings.fileUnavailable)
         com.matrix.messenger.platform.openLocalFile(path)
     }
-    fun playAudio(message: Message) = action("Не удалось воспроизвести аудио") {
+    fun playAudio(message: Message) = action(currentStrings.failedToPlayAudio) {
         val path = matrixRepository.resolveMediaFile(message.eventId, message.body, roomId)
-            ?: error("Файл недоступен")
+            ?: error(currentStrings.fileUnavailable)
         VoicePlayback.toggle(message.eventId, path)
     }
     fun seekVoice(fraction: Float) { VoicePlayback.seekTo(fraction) }

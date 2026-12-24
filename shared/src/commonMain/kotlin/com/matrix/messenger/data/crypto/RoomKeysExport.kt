@@ -1,5 +1,6 @@
 package com.matrix.messenger.data.crypto
 
+import com.matrix.messenger.i18n.currentStrings
 import io.ktor.util.encodeBase64
 import io.ktor.util.decodeBase64Bytes
 import kotlinx.serialization.SerialName
@@ -101,7 +102,7 @@ suspend fun decodeRoomKeysExport(
     val ciphertext = envelope.encrypted.ciphertext.decodeBase64Bytes()
     val expectedMac = hmacSha256(hmacKey, ciphertext).copyOfRange(0, 8)
     if (!expectedMac.contentEquals(envelope.encrypted.mac.decodeBase64Bytes())) {
-        throw IllegalArgumentException("Неверная парольная фраза или повреждённый файл")
+        throw IllegalArgumentException(currentStrings.invalidPassphraseOrFile)
     }
     val iv = envelope.encrypted.iv.decodeBase64Bytes()
     val plaintext = ciphertext.toByteArrayFlow()

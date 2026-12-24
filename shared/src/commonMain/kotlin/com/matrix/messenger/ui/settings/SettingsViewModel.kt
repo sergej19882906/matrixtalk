@@ -10,6 +10,8 @@ import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.SessionStore
 import com.matrix.messenger.i18n.AppLanguage
 import com.matrix.messenger.i18n.Localization
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.platform.MediaDeviceInfo
 import com.matrix.messenger.platform.listAudioInputDevices
 import com.matrix.messenger.platform.listVideoInputDevices
@@ -88,7 +90,7 @@ sealed interface SettingsEvent {
     data object PinSaved : SettingsEvent
 }
 
-private const val PROXY_SAVED = "Прокси сохранён — применится после перезапуска приложения"
+private val proxySavedMessage: String get() = currentStrings.proxySavedRestart
 
 class SettingsViewModel(
     private val matrixRepository: MatrixRepository
@@ -121,13 +123,13 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
-            attempt("Не удалось загрузить настройки уведомлений") {
+            attempt(currentStrings.failedToLoadNotificationSettings) {
                 val level = matrixRepository.getDefaultNotificationLevel()
                 _uiState.update { it.copy(defaultNotificationLevel = level) }
             }
         }
         viewModelScope.launch {
-            attempt("Не удалось загрузить настройки прокси") {
+            attempt(currentStrings.failedToLoadProxySettings) {
                 val proxy = SessionStore.readProxySettings()
                 _uiState.update { it.copy(proxy = proxy) }
             }
@@ -161,13 +163,13 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
-            attempt("Не удалось загрузить настройки уведомлений") {
+            attempt(currentStrings.failedToLoadNotificationSettings) {
                 val enabled = SessionStore.readNotificationsEnabled() ?: true
                 _uiState.update { it.copy(notificationsEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            attempt("Не удалось загрузить настройку предпросмотра ссылок") {
+            attempt(currentStrings.failedToLoadLinkPreviewSetting) {
                 val enabled = SessionStore.readUrlPreviewsEnabled() ?: false
                 _uiState.update { it.copy(urlPreviewsEnabled = enabled) }
             }
@@ -190,7 +192,7 @@ class SettingsViewModel(
 
     fun selectAudioInputDevice(deviceId: String) {
         viewModelScope.launch {
-            attempt("Не удалось сохранить устройство ввода") {
+            attempt(currentStrings.failedToSaveAudioInput) {
                 SessionStore.saveAudioInputDevice(deviceId)
                 _uiState.update { it.copy(selectedAudioInput = deviceId) }
             }
@@ -199,7 +201,7 @@ class SettingsViewModel(
 
     fun selectVideoDevice(deviceId: String) {
         viewModelScope.launch {
-            attempt("Не удалось сохранить камеру") {
+            attempt(currentStrings.failedToSaveCamera) {
                 SessionStore.saveVideoDevice(deviceId)
                 _uiState.update { it.copy(selectedVideoDevice = deviceId) }
             }
@@ -208,25 +210,25 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
-            attempt("Не удалось сохранить тему") { ThemeManager.set(mode) }
+            attempt(currentStrings.failedToSaveTheme) { ThemeManager.set(mode) }
         }
     }
 
     fun setThemePalette(palette: ThemePalette) {
         viewModelScope.launch {
-            attempt("Не удалось сохранить палитру") { ThemeManager.set(palette) }
+            attempt(currentStrings.failedToSavePalette) { ThemeManager.set(palette) }
         }
     }
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
-            attempt("Не удалось сохранить язык") { Localization.setLanguage(language) }
+            attempt(currentStrings.failedToSaveLanguage) { Localization.setLanguage(language) }
         }
     }
 
     fun setFeatureFlag(flag: FeatureFlag, enabled: Boolean) {
         viewModelScope.launch {
-            attempt("Не удалось сохранить флаг") { FeatureFlags.set(flag, enabled) }
+            attempt(currentStrings.failedToSaveFlag) { FeatureFlags.set(flag, enabled) }
         }
     }
 
@@ -240,10 +242,10 @@ class SettingsViewModel(
         _uiState.update { it.copy(isSavingProxy = true, proxyMessage = null, errorMessage = null) }
         viewModelScope.launch {
             try {
-                attempt("Не удалось сохранить прокси") {
+                attempt(currentStrings.failedToSaveProxy) {
                     SessionStore.saveProxySettings(current)
                     _uiState.update {
-                        it.copy(proxyDirty = it.proxy != current, proxyMessage = PROXY_SAVED)
+                        it.copy(proxyDirty = it.proxy != current, proxyMessage = proxySavedMessage)
                     }
                 }
             } finally {
@@ -253,7 +255,7 @@ class SettingsViewModel(
     }
 
     private suspend fun loadPushRules() {
-        attempt("Не удалось загрузить правила уведомлений") {
+        attempt(currentStrings.failedToLoadPushRules) {
             val mode = matrixRepository.getAccountNotificationMode()
             val keywords = matrixRepository.getKeywords()
             val rules = matrixRepository.getPushRulesDebug()
@@ -269,7 +271,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(isSavingNotificationRules = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                attempt("Не удалось изменить настройки уведомлений") { block() }
+                attempt(currentStrings.failedToChangeNotificationSettings) { block() }
             } finally {
                 _uiState.update { it.copy(isSavingNotificationRules = false) }
             }
@@ -328,8 +330,8 @@ class SettingsViewModel(
             try {
                 when (val result = block()) {
                     PinOperationResult.Success -> eventChannel.send(SettingsEvent.PinSaved)
-                    PinOperationResult.WrongPin -> reportError("Неверный PIN")
-                    is PinOperationResult.Throttled -> reportError("Слишком много попыток. Подождите перед повтором")
+                    PinOperationResult.WrongPin -> reportError(currentStrings.wrongPin)
+                    is PinOperationResult.Throttled -> reportError(currentStrings.tooManyAttempts)
                     is PinOperationResult.Error -> reportError(result.message)
                 }
             } finally {
@@ -343,7 +345,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(isLoggingOut = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                attempt("Не удалось выйти из аккаунта. Повторите попытку") {
+                attempt(currentStrings.failedToLogoutTryAgain) {
                     matrixRepository.logout()
                     eventChannel.send(SettingsEvent.LoggedOut)
                 }
@@ -363,7 +365,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(isDeactivating = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                attempt("Не удалось деактивировать аккаунт. Повторите попытку") {
+                attempt(currentStrings.failedToDeactivateTryAgain) {
                     matrixRepository.deactivateAccount(eraseData) { password }
                     eventChannel.send(SettingsEvent.LoggedOut)
                 }
@@ -383,7 +385,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(isChangingPassword = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                attempt("Не удалось изменить пароль. Повторите попытку") {
+                attempt(currentStrings.failedToChangePasswordTryAgain) {
                     matrixRepository.changePassword(
                         newPassword = newPassword,
                         currentPasswordProvider = { currentPassword },
@@ -392,7 +394,7 @@ class SettingsViewModel(
                     if (logoutDevices) {
                         eventChannel.send(SettingsEvent.LoggedOut)
                     } else {
-                        _uiState.update { it.copy(accountMessage = "Пароль изменён") }
+                        _uiState.update { it.copy(accountMessage = currentStrings.passwordChanged) }
                     }
                 }
             } finally {
@@ -404,7 +406,7 @@ class SettingsViewModel(
     /** Loads the account's third-party identifiers (for the Email и телефон dialog). */
     fun loadThirdPartyIdentifiers() {
         viewModelScope.launch {
-            attempt("Не удалось загрузить привязанные адреса") {
+            attempt(currentStrings.failedToLoadLinkedAddresses) {
                 val ids = matrixRepository.getThirdPartyIdentifiers()
                 _uiState.update { it.copy(thirdPartyIds = ids) }
             }
@@ -416,10 +418,10 @@ class SettingsViewModel(
         _uiState.update { it.copy(isRemovingIdentifier = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                attempt("Не удалось отвязать адрес") {
+                attempt(currentStrings.failedToUnlinkAddress) {
                     matrixRepository.removeThirdPartyIdentifier(address)
                     val ids = matrixRepository.getThirdPartyIdentifiers()
-                    _uiState.update { it.copy(thirdPartyIds = ids, accountMessage = "Удалено") }
+                    _uiState.update { it.copy(thirdPartyIds = ids, accountMessage = currentStrings.redactionReason) }
                 }
             } finally {
                 _uiState.update { it.copy(isRemovingIdentifier = false) }
@@ -444,7 +446,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(isSavingNotifications = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                attempt("Не удалось сохранить настройки уведомлений") {
+                attempt(currentStrings.failedToSaveNotificationSettings) {
                     matrixRepository.setNotificationsEnabled(enabled)
                     _uiState.update { it.copy(notificationsEnabled = enabled) }
                 }
@@ -460,7 +462,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(isSavingUrlPreviews = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                attempt("Не удалось сохранить настройку предпросмотра ссылок") {
+                attempt(currentStrings.failedToSaveLinkPreviewSetting) {
                     SessionStore.saveUrlPreviewsEnabled(enabled)
                     _uiState.update { it.copy(urlPreviewsEnabled = enabled) }
                 }
@@ -494,7 +496,7 @@ class SettingsViewModel(
         _uiState.value = _uiState.value.copy(isSavingName = true)
         viewModelScope.launch {
             try {
-                attempt("Не удалось сохранить имя") { matrixRepository.setDisplayName(name) }
+                attempt(currentStrings.failedToSaveName) { matrixRepository.setDisplayName(name) }
             } finally {
                 _uiState.update { it.copy(isSavingName = false) }
             }
@@ -508,10 +510,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 runCatching { matrixRepository.setOwnStatus(text.ifBlank { null }) }
-                    .onSuccess { _uiState.update { it.copy(statusMessage = "Статус обновлён") } }
+                    .onSuccess { _uiState.update { it.copy(statusMessage = currentStrings.statusUpdated) } }
                     .onFailure { e ->
                         _uiState.update {
-                            it.copy(statusMessage = "Не удалось сохранить статус: ${e.message ?: "ошибка"}")
+                            it.copy(statusMessage = currentStrings.withDetail(currentStrings.failedToSaveStatusPrefix, e.message))
                         }
                     }
             } finally {
@@ -528,7 +530,7 @@ class SettingsViewModel(
 
     fun uploadAvatar(filePath: String, mimeType: String) {
         viewModelScope.launch {
-            attempt("Не удалось загрузить аватар") { matrixRepository.uploadAvatar(filePath, mimeType) }
+            attempt(currentStrings.failedToUploadAvatar) { matrixRepository.uploadAvatar(filePath, mimeType) }
         }
     }
 }

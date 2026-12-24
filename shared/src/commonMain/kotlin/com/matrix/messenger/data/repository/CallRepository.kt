@@ -6,6 +6,7 @@ import com.matrix.messenger.call.createWebRtcEngine
 import com.matrix.messenger.data.call.CallSignalingCommand
 import com.matrix.messenger.data.call.CallSignalingEvent
 import com.matrix.messenger.data.model.CallSession
+import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.data.model.CallState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +104,7 @@ class CallRepository(
                             }
                             engine.hangup(call.callId)
                             reset()
-                            _callState.value = CallState.Ended("Соединение не удалось")
+                            _callState.value = CallState.Ended(currentStrings.callConnectionFailed)
                         }
                         is WebRtcEvent.Error -> {
                             engine.hangup(call.callId)

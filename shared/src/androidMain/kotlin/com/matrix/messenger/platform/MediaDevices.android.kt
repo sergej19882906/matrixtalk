@@ -1,6 +1,7 @@
 package com.matrix.messenger.platform
 
 import android.content.Context
+import com.matrix.messenger.i18n.currentStrings
 import org.webrtc.Camera2Enumerator
 
 private fun appContext(): Context =
@@ -13,8 +14,8 @@ actual suspend fun listVideoInputDevices(): List<MediaDeviceInfo> {
     val enumerator = Camera2Enumerator(appContext())
     return enumerator.deviceNames.map { name ->
         val facing = when {
-            enumerator.isFrontFacing(name) -> " (фронтальная)"
-            enumerator.isBackFacing(name) -> " (основная)"
+            enumerator.isFrontFacing(name) -> currentStrings.cameraFrontSuffix
+            enumerator.isBackFacing(name) -> currentStrings.cameraBackSuffix
             else -> ""
         }
         MediaDeviceInfo(id = name, name = name + facing)

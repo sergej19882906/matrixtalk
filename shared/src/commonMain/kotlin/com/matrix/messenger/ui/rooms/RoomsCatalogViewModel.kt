@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,7 +60,7 @@ class RoomsCatalogViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     searched = true,
-                    error = e.message ?: "Не удалось загрузить каталог"
+                    error = e.message ?: currentStrings.failedToLoadCatalog
                 )
             }
         }
@@ -71,7 +73,7 @@ class RoomsCatalogViewModel(
                 _uiState.value = _uiState.value.copy(joinedRoomId = joinedId)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
-                    error = "Не удалось вступить: ${e.message}"
+                    error = currentStrings.withDetail(currentStrings.failedToJoin, e.message)
                 )
             }
         }

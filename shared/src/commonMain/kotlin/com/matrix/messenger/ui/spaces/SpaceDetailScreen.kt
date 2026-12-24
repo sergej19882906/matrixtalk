@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.matrix.messenger.data.model.PublicRoomItem
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.components.MatrixAvatar
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -104,6 +105,7 @@ fun SpaceDetailScreen(
     var dragSpacesOrder by remember(spaceId) { mutableStateOf<List<PublicRoomItem>?>(null) }
     var dragRoomsOrder by remember(spaceId) { mutableStateOf<List<PublicRoomItem>?>(null) }
     val rowBounds = remember(spaceId) { mutableStateMapOf<String, Rect>() }
+    val strings = rememberAppStrings()
 
     val displaySpaces = dragSpacesOrder ?: uiState.childSpaces
     val displayRooms = dragRoomsOrder ?: uiState.rooms
@@ -184,14 +186,14 @@ fun SpaceDetailScreen(
             TopAppBar(
                 title = {
                     Text(
-                        uiState.name ?: "Пространство",
+                        uiState.name ?: strings.spaceFallback,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 },
                 actions = {
@@ -199,12 +201,12 @@ fun SpaceDetailScreen(
                         IconButton(onClick = {
                             clipboard.setText(androidx.compose.ui.text.AnnotatedString(shareLink!!))
                         }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Скопировать ссылку")
+                            Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLinkDesc)
                         }
                     }
                     // Tree editor toggle (always available for joined spaces).
                     TextButton(onClick = { manageMode = !manageMode }) {
-                        Text(if (manageMode) "Готово" else "Управление")
+                        Text(if (manageMode) strings.done else strings.manageAction)
                     }
                 }
             )
@@ -225,7 +227,7 @@ fun SpaceDetailScreen(
             if (uiState.error != null) {
                 item(key = "load_error") {
                     Text(uiState.error!!, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = viewModel::reload) { Text("Повторить загрузку") }
+                    TextButton(onClick = viewModel::reload) { Text(strings.retryLoad) }
                 }
             }
             item(key = "header") {
@@ -255,7 +257,7 @@ fun SpaceDetailScreen(
                         )
                     }
                     Text(
-                        text = "${uiState.membersCount} участн. · загружено комнат: ${uiState.rooms.size}",
+                        text = strings.spaceSummary(uiState.membersCount, uiState.rooms.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -266,7 +268,7 @@ fun SpaceDetailScreen(
             if (displaySpaces.isNotEmpty()) {
                 item(key = "child_spaces_header") {
                     Text(
-                        text = "Подпространства (${displaySpaces.size})",
+                        text = strings.subspacesCount(displaySpaces.size),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -300,7 +302,7 @@ fun SpaceDetailScreen(
 
             item(key = "rooms_header") {
                 Text(
-                    text = "Комнаты (${displayRooms.size})",
+                    text = strings.roomsCount(displayRooms.size),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -332,7 +334,7 @@ fun SpaceDetailScreen(
             if (displayRooms.isEmpty()) {
                 item(key = "rooms_empty") {
                     Text(
-                        text = "В этом пространстве пока нет комнат",
+                        text = strings.noRoomsInSpace,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 8.dp)
@@ -347,7 +349,7 @@ fun SpaceDetailScreen(
                     }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Добавить комнату")
+                        Text(strings.addRoomAction)
                     }
                 }
             }
@@ -360,11 +362,11 @@ fun SpaceDetailScreen(
                 ) {
                     Icon(Icons.Default.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Выйти из пространства")
+                    Text(strings.leaveSpaceAction)
                 }
                 if (shareLink == null) {
                     Text(
-                        text = "Ссылка недоступна: у пространства нет публичного адреса.",
+                        text = strings.spaceLinkUnavailable,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
@@ -386,7 +388,7 @@ fun SpaceDetailScreen(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "Ссылка скопирована в буфер при нажатии иконки выше",
+                            text = strings.spaceLinkCopiedHint,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -402,9 +404,9 @@ fun SpaceDetailScreen(
             title = { Text(child.name ?: child.roomId) },
             text = {
                 Column {
-                    Text(child.topic ?: "Описание отсутствует")
-                    Text("${child.joinedMembers} участн. · ${child.joinRule}")
-                    if (!child.roomTypeKnown) Text("Тип комнаты не определён сервером.")
+                    Text(child.topic ?: strings.noTopic)
+                    Text(strings.roomMembersRule(child.joinedMembers.toInt(), child.joinRule))
+                    if (!child.roomTypeKnown) Text(strings.roomTypeUnknown)
                     uiState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
@@ -414,25 +416,25 @@ fun SpaceDetailScreen(
                         preview = null
                         if (child.isSpace) onOpenNestedSpace(joinedId, child.name) else onOpenRoom(joinedId)
                     }
-                }) { Text(if (uiState.isWorking) "Присоединение…" else "Присоединиться") }
+                }) { Text(if (uiState.isWorking) strings.joiningAction else strings.join) }
             },
-            dismissButton = { TextButton(enabled = !uiState.isWorking, onClick = { preview = null }) { Text("Отмена") } }
+            dismissButton = { TextButton(enabled = !uiState.isWorking, onClick = { preview = null }) { Text(strings.cancel) } }
         )
     }
 
     if (leaving) {
         AlertDialog(
             onDismissRequest = { leaving = false },
-            title = { Text("Выйти из пространства") },
-            text = { Text("Покинуть «${uiState.name ?: spaceId}»?") },
+            title = { Text(strings.leaveSpaceAction) },
+            text = { Text(strings.leaveSpaceConfirm(uiState.name ?: spaceId)) },
             confirmButton = {
                 TextButton(onClick = {
                     leaving = false
                     viewModel.leaveSpace(onLeft = onNavigateBack)
-                }) { Text("Выйти", color = MaterialTheme.colorScheme.error) }
+                }) { Text(strings.leaveAction, color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { leaving = false }) { Text("Отмена") }
+                TextButton(onClick = { leaving = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -441,11 +443,11 @@ fun SpaceDetailScreen(
     if (showAddChildDialog) {
         AlertDialog(
             onDismissRequest = { showAddChildDialog = false },
-            title = { Text("Добавить комнату") },
+            title = { Text(strings.addRoomAction) },
             text = {
                 if (addCandidates.isEmpty()) {
                     Text(
-                        text = "Нет подходящих комнат — все уже добавлены",
+                        text = strings.noSuitableRooms,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -487,7 +489,7 @@ fun SpaceDetailScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAddChildDialog = false }) { Text("Отмена") }
+                TextButton(onClick = { showAddChildDialog = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -515,6 +517,7 @@ private fun SpaceChildRow(
     onDragCancel: () -> Unit = {},
     onPositioned: ((Rect) -> Unit)? = null
 ) {
+    val strings = rememberAppStrings()
     Row(
         modifier = Modifier
             .zIndex(if (isDragging) 1f else 0f)
@@ -575,8 +578,8 @@ private fun SpaceChildRow(
                 )
             }
             Text(
-                text = "${child.joinedMembers} участн. · ${child.joinRule}" +
-                    if (manageMode && suggested) " · рекомендуется" else "",
+                text = strings.roomMembersRule(child.joinedMembers.toInt(), child.joinRule) +
+                    if (manageMode && suggested) " · ${strings.recommendedLabel}" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -585,7 +588,7 @@ private fun SpaceChildRow(
             IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(32.dp)) {
                 Icon(
                     Icons.Default.KeyboardArrowUp,
-                    contentDescription = "Выше",
+                    contentDescription = strings.moveUpDesc,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -593,7 +596,7 @@ private fun SpaceChildRow(
             IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(32.dp)) {
                 Icon(
                     Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Ниже",
+                    contentDescription = strings.moveDownDesc,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -601,7 +604,7 @@ private fun SpaceChildRow(
             IconButton(onClick = onToggleSuggested, modifier = Modifier.size(32.dp)) {
                 Icon(
                     Icons.Default.School,
-                    contentDescription = if (suggested) "Убрать рекомендацию" else "Рекомендовать",
+                    contentDescription = if (suggested) strings.removeRecommendationDesc else strings.recommendDesc,
                     tint = if (suggested) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -609,7 +612,7 @@ private fun SpaceChildRow(
             IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = "Удалить связь",
+                    contentDescription = strings.removeLinkDesc,
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(18.dp)
                 )

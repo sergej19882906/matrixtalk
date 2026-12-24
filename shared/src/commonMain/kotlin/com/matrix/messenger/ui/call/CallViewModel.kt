@@ -3,6 +3,8 @@ package com.matrix.messenger.ui.call
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.matrix.messenger.data.model.CallSession
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.data.model.CallState
 import com.matrix.messenger.data.repository.CallRepository
 import kotlinx.coroutines.Job
@@ -65,7 +67,7 @@ class CallViewModel(
             try {
                 callRepository.startCall(roomId, peerUserId, peerName, isVideo)
             } catch (e: Exception) {
-                _callState.value = CallState.Ended("Ошибка: ${e.message}")
+                _callState.value = CallState.Ended(currentStrings.withDetail(currentStrings.callErrorPrefix, e.message))
             }
         }
     }
@@ -75,7 +77,7 @@ class CallViewModel(
             try {
                 callRepository.acceptCall(callId)
             } catch (e: Exception) {
-                _callState.value = CallState.Ended("Ошибка: ${e.message}")
+                _callState.value = CallState.Ended(currentStrings.withDetail(currentStrings.callErrorPrefix, e.message))
             }
         }
     }

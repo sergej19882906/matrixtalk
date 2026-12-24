@@ -73,6 +73,8 @@ import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
 import io.ktor.http.Url
 import io.ktor.http.contentType
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -905,7 +907,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             logError("MatrixRepository", "Session restore failed", e)
             // Keep the session: next app start will retry (e.g. when back online).
             _connectionState.value = ConnectionState.Disconnected(
-                "Не удалось восстановить сессию: ${e.message ?: "unknown error"}"
+                currentStrings.withDetail(currentStrings.failedToRestoreSessionPrefix, e.message)
             )
         }
     }
@@ -913,7 +915,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun login(homeServer: String, username: String, password: String): LoginResult =
         lifecycleMutex.withLock {
             val url = normalizeHomeServer(homeServer)
-            signInLocked(url, "Ошибка входа", "Password login") { accountId ->
+            signInLocked(url, currentStrings.loginErrorTitle, "Password login") { accountId ->
                 withClientScope { scope ->
                     MatrixClient.loginWithPassword(
                         baseUrl = Url(url),
@@ -933,7 +935,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun loginWithToken(homeServer: String, userId: String, accessToken: String): LoginResult =
         lifecycleMutex.withLock {
             val url = normalizeHomeServer(homeServer)
-            signInLocked(url, "Ошибка входа по токену", "Token login") { accountId ->
+            signInLocked(url, currentStrings.loginTokenErrorTitle, "Token login") { accountId ->
                 withClientScope { scope ->
                     MatrixClient.loginWith(
                         baseUrl = Url(url),
@@ -960,7 +962,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun loginWithSso(homeServer: String, loginToken: String): LoginResult =
         lifecycleMutex.withLock {
             val url = normalizeHomeServer(homeServer)
-            signInLocked(url, "Ошибка входа через SSO", "SSO login") { accountId ->
+            signInLocked(url, currentStrings.loginSsoErrorTitle, "SSO login") { accountId ->
                 withClientScope { scope ->
                     MatrixClient.loginWithToken(
                         baseUrl = Url(url),
@@ -1028,9 +1030,9 @@ class MatrixRepositoryImpl : MatrixRepository {
     private fun connectionStateOf(state: SyncState): ConnectionState = when (state) {
         SyncState.INITIAL_SYNC, SyncState.STARTED -> ConnectionState.Connecting
         SyncState.RUNNING -> ConnectionState.Connected
-        SyncState.ERROR -> ConnectionState.Disconnected("Ошибка синхронизации")
+        SyncState.ERROR -> ConnectionState.Disconnected(currentStrings.syncError)
         SyncState.TIMEOUT -> ConnectionState.Connected
-        SyncState.STOPPED -> ConnectionState.Disconnected("Синхронизация остановлена")
+        SyncState.STOPPED -> ConnectionState.Disconnected(currentStrings.syncStopped)
     }
 
     /** The signed-in client becomes the active account; a stale session of the same user is replaced. */
@@ -1063,8 +1065,8 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun switchAccount(accountId: String) {
         lifecycleMutex.withLock {
             if (accountId == activeAccount?.id) return@withLock
-            val target = AccountRegistry.read().account(accountId) ?: error("Аккаунт не найден")
-            check(!target.needsAuth) { "Сессия аккаунта истекла — войдите в него заново" }
+            val target = AccountRegistry.read().account(accountId) ?: error(currentStrings.accountNotFound)
+            check(!target.needsAuth) { currentStrings.accountSessionExpiredLong }
             activeAccount?.let { rememberUnread(it, client) }
             detachClient()
             // If the choice cannot be persisted, keep the previous account running.
@@ -1099,8 +1101,8 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     override suspend fun removeAccount(accountId: String) {
         lifecycleMutex.withLock {
-            val account = AccountRegistry.read().account(accountId) ?: error("Аккаунт не найден")
-            check(accountId != activeAccount?.id) { "Этот аккаунт активен — используйте «Выйти»" }
+            val account = AccountRegistry.read().account(accountId) ?: error(currentStrings.accountNotFound)
+            check(accountId != activeAccount?.id) { currentStrings.accountActiveUseLogout }
             // The pusher needs a valid token: forget it before the session is revoked.
             forgetPushAccount(account)
             if (!account.needsAuth) revokeSession(account)
@@ -1131,7 +1133,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             http.post("$base/_matrix/client/v3/logout")
         }
         if (!response.status.isSuccess() && response.status != HttpStatusCode.Unauthorized) {
-            error("Сервер не завершил сессию (${response.status.value})")
+            error(currentStrings.serverDidNotEndSession(response.status.value))
         }
     }
 
@@ -1165,9 +1167,9 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     private suspend fun pusherRequestFor(accountId: String, request: SetPushers.Request): Result<Unit> {
         val account = AccountRegistry.read().account(accountId)
-            ?: return Result.failure(IllegalStateException("Аккаунт не найден"))
+            ?: return Result.failure(IllegalStateException(currentStrings.accountNotFound))
         if (account.needsAuth || account.accessToken.isBlank()) {
-            return Result.failure(IllegalStateException("Сессия аккаунта истекла"))
+            return Result.failure(IllegalStateException(currentStrings.accountSessionExpired))
         }
         return try {
             // "kind" absent means deletion on every server; an explicit null is not equally safe.
@@ -1202,7 +1204,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             if (snapshot.activeAccount != null) {
                 activateLocked(snapshot)
                 _accountNotices.tryEmit(
-                    "Сессия аккаунта ${account?.userId} истекла. Войдите в него заново через «Добавить аккаунт»."
+                    currentStrings.sessionExpiredForUser(account?.userId ?: "")
                 )
             } else {
                 _connectionState.value = ConnectionState.Disconnected(reason)
@@ -1681,7 +1683,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val mxc = uploadBytes(c, bytes, contentType)
         fileInfo = fileInfo?.copy(url = mxc)
         val audio = RoomMessageEventContent.FileBased.Audio(
-            body = "Голосовое сообщение",
+            body = currentStrings.voiceMessage,
             info = AudioInfo(mimeType = mime, size = bytes.size.toLong(), duration = durationMs),
             url = if (fileInfo == null) mxc else null,
             file = fileInfo,
@@ -1952,7 +1954,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val c = requireClient()
         val rId = RoomId(roomId)
         var bytes = readFileBytes(filePath)
-        require(bytes.isNotEmpty()) { "Выбранный файл пуст" }
+        require(bytes.isNotEmpty()) { currentStrings.selectedFileEmpty }
         val contentType = runCatching { ContentType.parse(mimeType) }
             .getOrElse { ContentType.Application.OctetStream }
         val isEncryptedRoom = requireJoinedRoom(c, rId).encrypted
@@ -1992,11 +1994,11 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun sendStickerUrl(roomId: String, mxcUrl: String, body: String, mimeType: String?, width: Int?, height: Int?) {
         val c = requireClient()
         val rId = RoomId(roomId)
-        require(mxcUrl.startsWith("mxc://")) { "Некорректный URL стикера" }
+        require(mxcUrl.startsWith("mxc://")) { currentStrings.invalidStickerUrl }
         val content = if (requireJoinedRoom(c, rId).encrypted) {
             // The pack media is unencrypted: re-encrypt and re-upload for this room's key.
             val sourceBytes = c.media.getMedia(mxcUrl).getOrThrow().toByteArray()
-            require(sourceBytes.isNotEmpty()) { "Не удалось загрузить стикер" }
+            require(sourceBytes.isNotEmpty()) { currentStrings.failedToLoadSticker }
             val (fileInfo, encryptedBytes) = encryptMediaBytes(sourceBytes)
             val newMxc = uploadBytes(
                 c, encryptedBytes,
@@ -2040,7 +2042,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             c.api.user.getAccountData<UserEmotesEventContent>(userId = c.userId).getOrNull()
         }.getOrNull()
         if (userEmotes != null) {
-            packFromEntries("user", userEmotes.pack?.displayName ?: "Мои стикеры", userEmotes.pack?.avatarUrl, userEmotes.entries)
+            packFromEntries("user", userEmotes.pack?.displayName ?: currentStrings.myStickers, userEmotes.pack?.avatarUrl, userEmotes.entries)
                 ?.let(packs::add)
         }
         val subscribedRooms = runCatching {
@@ -2053,7 +2055,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 states.forEach { (stateKey, flow) ->
                     val content = flow.filterNotNull().firstOrNull()?.content ?: return@forEach
                     val name = content.pack?.displayName?.takeIf { it.isNotBlank() }
-                        ?: (if (stateKey.isBlank()) "Пак комнаты" else "Пак $stateKey")
+                        ?: (if (stateKey.isBlank()) currentStrings.roomPack else currentStrings.packName(stateKey))
                     packFromEntries("$rid#$stateKey", name, content.pack?.avatarUrl, content.entries)?.let(packs::add)
                 }
             }
@@ -2105,7 +2107,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             .removePrefix("https://matrix.to/#/")
             .removePrefix("http://matrix.to/#/")
             .substringBefore('?')
-        require(trimmed.isNotEmpty()) { "Укажите ссылку matrix.to, #алиас:сервер или !roomId:сервер" }
+        require(trimmed.isNotEmpty()) { currentStrings.invalidRoomReference }
         // Percent-decode matrix.to fragments (%23 -> '#', %3A -> ':', %2F -> '/').
         val rawId = trimmed
             .replace("%23", "#")
@@ -2119,7 +2121,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 c.api.room.getRoomAlias(alias).getOrThrow().roomId
             }
             rawId.startsWith("!") -> RoomId(rawId)
-            else -> throw IllegalArgumentException("Не похоже на ссылку комнаты: ожидается #алиас:сервер или !roomId:сервер")
+            else -> throw IllegalArgumentException(currentStrings.notRoomLink)
         }
         val joined = runCatching { requireJoinedRoom(c, roomId) }.isSuccess
         if (!joined) {
@@ -2130,7 +2132,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             c.room.getAllState(roomId, RoomEmotesEventContent::class)
                 .first().values.any { it.firstOrNull()?.content != null }
         }.getOrDefault(false)
-        require(hasPack) { "В этой комнате нет стикер-паков (im.ponies.room_emotes)" }
+        require(hasPack) { currentStrings.noStickerPacksInRoom }
         addStickerPackRoom(roomId.full)
         return roomId.full
     }
@@ -2157,9 +2159,9 @@ class MatrixRepositoryImpl : MatrixRepository {
         val c = requireClient()
         val rId = RoomId(roomId)
         val lastEventId = runCatching { c.room.getById(rId).firstOrNull()?.lastRelevantEventId }.getOrNull()
-            ?: error("Не удалось определить начало истории")
+            ?: error(currentStrings.failedToDetermineHistoryStart)
         var from = runCatching { c.api.room.getEventContext(rId, lastEventId, limit = 1L).getOrThrow().start }
-            .getOrElse { error("Сервер не отдал токен истории") }
+            .getOrElse { error(currentStrings.serverNoHistoryToken) }
         data class Entry(val sender: String, val ts: Long, val text: String)
         val entries = mutableListOf<Entry>()
         var pages = 0
@@ -2171,13 +2173,13 @@ class MatrixRepositoryImpl : MatrixRepository {
                 val content = event.content
                 val text = when (content) {
                     is RoomMessageEventContent.TextBased -> content.body
-                    is RoomMessageEventContent.FileBased -> "[вложение: ${content.body}]"
-                    is RoomMessageEventContent.Location -> "[геолокация: ${content.body}]"
-                    is StickerEventContent -> "[стикер: ${content.body}]"
-                    is com.matrix.messenger.data.voice.VoiceAudioContent -> "[голосовое сообщение]"
+                    is RoomMessageEventContent.FileBased -> currentStrings.attachmentPrefix(content.body)
+                    is RoomMessageEventContent.Location -> currentStrings.locationPrefix(content.body)
+                    is StickerEventContent -> currentStrings.stickerPrefix(content.body)
+                    is com.matrix.messenger.data.voice.VoiceAudioContent -> currentStrings.voiceMessagePrefix
                     is UnknownEventContent -> when (content.eventType) {
-                        "m.poll.start", "org.matrix.msc3381.poll.start" -> "[опрос]"
-                        "m.beacon" -> "[live-геолокация]"
+                        "m.poll.start", "org.matrix.msc3381.poll.start" -> currentStrings.pollPrefix
+                        "m.beacon" -> currentStrings.liveLocationPrefix
                         else -> null
                     }
                     else -> null
@@ -2195,9 +2197,9 @@ class MatrixRepositoryImpl : MatrixRepository {
                 val safeText = e.text.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br/>")
                 "<p><b>$safeSender</b> <span style=\"color:#888\">$time</span><br/>$safeText</p>"
             }
-            ("<html><head><meta charset=\"utf-8\"><title>MatrixTalk — экспорт $roomId</title></head>" +
-                "<body style=\"font-family:sans-serif;max-width:720px;margin:24px auto\"><h2>MatrixTalk — экспорт переписки</h2>" +
-                "<p>Комната: $roomId</p><hr/>$rows</body></html>").encodeToByteArray()
+            ("<html><head><meta charset=\"utf-8\"><title>${currentStrings.exportHtmlTitle(roomId)}</title></head>" +
+                "<body style=\"font-family:sans-serif;max-width:720px;margin:24px auto\"><h2>${currentStrings.exportHtmlHeading}</h2>" +
+                "<p>${currentStrings.exportHtmlRoomLine(roomId)}</p><hr/>$rows</body></html>").encodeToByteArray()
         } else {
             val list = entries.joinToString(",\n") { e ->
                 val safeBody = e.text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\n")
@@ -2211,7 +2213,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val c = requireClient()
         val rId = RoomId(roomId)
         requireJoinedRoom(c, rId)
-        if (broadcastJob?.isActive == true) error("Трансляция уже идёт в другой комнате")
+        if (broadcastJob?.isActive == true) error(currentStrings.broadcastAlreadyRunning)
         val deviceId = runCatching { c.api.devices.getDevice(c.deviceId).getOrNull()?.deviceId }
             .getOrNull() ?: c.deviceId
         val infoId = c.api.room.sendStateEvent(
@@ -2372,7 +2374,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                     is RoomMessageEventContent.FileBased -> content.body
                     is com.matrix.messenger.data.voice.VoiceAudioContent -> content.stockAudio.body
                     is StickerEventContent -> content.body
-                    else -> "Вложение"
+                    else -> currentStrings.attachmentFallback
                 },
                 timestamp = event.originTimestamp,
                 url = url,
@@ -2595,7 +2597,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun setRoomAvatar(roomId: String, filePath: String) {
         val c = requireClient()
         val bytes = readFileBytes(filePath)
-        require(bytes.isNotEmpty()) { "Выбранный файл пуст" }
+        require(bytes.isNotEmpty()) { currentStrings.selectedFileEmpty }
         val contentType = runCatching { ContentType.parse(mimeTypeForFile(filePath)) }
             .getOrElse { ContentType.Application.OctetStream }
         val mxc = uploadBytes(c, bytes, contentType)
@@ -2788,7 +2790,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val service = requireClient().di.get<VerificationService>()
         val methods = service.getSelfVerificationMethods().first()
         if (methods !is VerificationService.SelfVerificationMethods.CrossSigningEnabled) {
-            return Result.failure(IllegalStateException("Кросс-подпись не настроена"))
+            return Result.failure(IllegalStateException(currentStrings.crossSigningNotConfigured))
         }
         val recoveryKeyMethod = methods.methods
             .filterIsInstance<SelfVerificationMethod.AesHmacSha2RecoveryKey>().firstOrNull()
@@ -2796,14 +2798,14 @@ class MatrixRepositoryImpl : MatrixRepository {
             .filterIsInstance<SelfVerificationMethod.AesHmacSha2RecoveryKeyWithPbkdf2Passphrase>().firstOrNull()
         val result = recoveryKeyMethod?.verify(secret)
             ?: passphraseMethod?.verify(secret)
-            ?: return Result.failure(IllegalStateException("Метод верификации недоступен"))
+            ?: return Result.failure(IllegalStateException(currentStrings.verificationMethodUnavailable))
         return result
     }
 
     override suspend fun exportRoomKeys(passphrase: String): ByteArray {
         val c = requireClient()
         val pickleKey = checkNotNull(c.di.get<AccountStore>().getAccount()?.olmPickleKey) {
-            "Ключи шифрования недоступны в этой сессии"
+            currentStrings.encryptionKeysUnavailable
         }
         val olmCryptoStore = c.di.get<OlmCryptoStore>()
         val backupService = c.di.get<KeyBackupService>(named<KeyBackupService>())
@@ -2848,7 +2850,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun importRoomKeys(bytes: ByteArray, passphrase: String): Int {
         val c = requireClient()
         val pickleKey = checkNotNull(c.di.get<AccountStore>().getAccount()?.olmPickleKey) {
-            "Ключи шифрования недоступны в этой сессии"
+            currentStrings.encryptionKeysUnavailable
         }
         val olmCryptoStore = c.di.get<OlmCryptoStore>()
         val sessions = decodeRoomKeysExport(bytes, passphrase)
@@ -2942,7 +2944,7 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     override suspend fun sendReaction(eventId: String, reaction: String) {
         val c = requireClient()
-        val roomId = eventRoomMap[eventId] ?: error("Комната для события не найдена")
+        val roomId = eventRoomMap[eventId] ?: error(currentStrings.roomForEventNotFound)
         c.room.sendMessage(RoomId(roomId)) { react(EventId(eventId), reaction) }
     }
 
@@ -2954,14 +2956,14 @@ class MatrixRepositoryImpl : MatrixRepository {
     }
 
     override suspend fun deleteMessage(eventId: String, roomId: String) {
-        requireClient().api.room.redactEvent(RoomId(roomId), EventId(eventId), reason = "Удалено").getOrThrow()
+        requireClient().api.room.redactEvent(RoomId(roomId), EventId(eventId), reason = currentStrings.redactionReason).getOrThrow()
     }
 
     override suspend fun uploadAvatar(filePath: String, mimeType: String) {
         val c = requireClient()
         val bytes = readFileBytes(filePath)
-        require(bytes.isNotEmpty()) { "Выбранный файл пуст" }
-        require(mimeType.startsWith("image/")) { "Выберите файл изображения" }
+        require(bytes.isNotEmpty()) { currentStrings.selectedFileEmpty }
+        require(mimeType.startsWith("image/")) { currentStrings.chooseImageFile }
         val contentType = ContentType.parse(mimeType)
         val mxc = uploadBytes(c, bytes, contentType)
         c.setAvatarUrl(mxc).getOrThrow()
@@ -3031,7 +3033,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         passwordProvider: suspend () -> String?,
         attempt: Int
     ): UIA<T> {
-        if (attempt > 3) throw IllegalStateException("Слишком много попыток подтверждения")
+        if (attempt > 3) throw IllegalStateException(currentStrings.tooManyConfirmAttempts)
         val state = when (uia) {
             is UIA.Step -> uia.state
             is UIA.Error -> uia.state
@@ -3039,10 +3041,10 @@ class MatrixRepositoryImpl : MatrixRepository {
         }
         val passwordOnlyFlow = state.flows.any { flow -> flow.stages.all { it == AuthenticationType.Password } }
         if (!passwordOnlyFlow) {
-            throw IllegalStateException("Сервер требует неподдерживаемый тип подтверждения")
+            throw IllegalStateException(currentStrings.unsupportedAuthType)
         }
         val password = passwordProvider() ?: throw kotlinx.coroutines.CancellationException("uia cancelled")
-        val userId = client?.userId ?: throw IllegalStateException("Не выполнен вход")
+        val userId = client?.userId ?: throw IllegalStateException(currentStrings.notSignedIn)
         val localpart = userId.full.removePrefix("@").substringBefore(":")
         val request = AuthenticationRequest.Password(IdentifierType.User(localpart), password)
         val next = when (uia) {
@@ -3050,7 +3052,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             is UIA.Error -> uia.authenticate(request)
             else -> error("unreachable")
         }
-        return next.getOrElse { throw IllegalStateException("Неверный пароль или отказ сервера") }
+        return next.getOrElse { throw IllegalStateException(currentStrings.wrongPasswordOrServerRefusal) }
     }
 
     // --- Interactive device verification (emoji SAS) ---
@@ -3196,7 +3198,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         }
     }
 
-    private fun requireClient(): MatrixClient = client ?: error("Не выполнен вход")
+    private fun requireClient(): MatrixClient = client ?: error(currentStrings.notSignedIn)
 
     private fun mimeTypeForFile(filePath: String): String =
         when (filePath.substringAfterLast('.').lowercase()) {
@@ -3283,7 +3285,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 // detachClient() inside forceLogout cancels this very job: the handover
                 // must still be completed, so it runs uncancellable.
                 if (invalid) withContext(NonCancellable) {
-                    forceLogout("Сессия истекла — сервер отклонил токен (M_UNKNOWN_TOKEN). Войдите заново.")
+                    forceLogout(currentStrings.sessionExpiredTokenRejected)
                 }
             }
         }
@@ -3433,7 +3435,7 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     /** Notification preferences of the attached account. */
     private fun accountPrefs(): AccountPreferencesStore =
-        accountPrefsField ?: error("Не выполнен вход")
+        accountPrefsField ?: error(currentStrings.notSignedIn)
 
     private suspend fun uploadBytes(c: MatrixClient, bytes: ByteArray, contentType: ContentType): String {
         val cacheUri = c.media.prepareUploadMedia(bytes.toByteArrayFlow(), contentType)
@@ -3483,7 +3485,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     }
 
     override suspend fun sendPoll(roomId: String, question: String, answers: List<String>, disclosed: Boolean, maxSelections: Int) {
-        if (answers.size < 2) error("Нужно минимум 2 варианта ответа")
+        if (answers.size < 2) error(currentStrings.pollTooFewOptions)
         // m.poll.* is UnknownEventContent -> same outbox limitation as call signaling.
         sendRoomEvent(
             requireClient(), RoomId(roomId),
@@ -3584,8 +3586,8 @@ class MatrixRepositoryImpl : MatrixRepository {
     private suspend fun TimelineEvent.toLastMessage(c: MatrixClient): LastMessage? {
         val eventContent = content?.getOrNull() ?: return null
         val body = when (eventContent) {
-            is RedactedEventContent -> "Сообщение удалено"
-            is RoomMessageEventContent.VerificationRequest -> "Запрос верификации ключа"
+            is RedactedEventContent -> currentStrings.messageDeleted
+            is RoomMessageEventContent.VerificationRequest -> currentStrings.keyVerificationRequest
             is RoomMessageEventContent -> eventContent.body
             else -> return null
         }
@@ -3623,10 +3625,10 @@ class MatrixRepositoryImpl : MatrixRepository {
                 senderName = c.resolveSenderName(roomId, sender),
                 senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
                 body = when {
-                    isMine && isVideo -> "Исходящий видеозвонок"
-                    isMine -> "Исходящий голосовой звонок"
-                    isVideo -> "Входящий видеозвонок"
-                    else -> "Входящий голосовой звонок"
+                    isMine && isVideo -> currentStrings.outgoingVideoCall
+                    isMine -> currentStrings.outgoingVoiceCall
+                    isVideo -> currentStrings.callIncomingVideo
+                    else -> currentStrings.incomingVoiceCall
                 },
                 timestamp = originTimestamp,
                 messageType = MessageType.CALL,
@@ -3655,7 +3657,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 senderId = sender.full,
                 senderName = c.resolveSenderName(roomId, sender),
                 senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
-                body = info?.description ?: "Live-геолокация",
+                body = info?.description ?: currentStrings.liveLocation,
                 timestamp = originTimestamp,
                 messageType = MessageType.LOCATION,
                 isMine = sender == c.userId,
@@ -3682,7 +3684,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 senderId = sender.full,
                 senderName = c.resolveSenderName(roomId, sender),
                 senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
-                body = if (eventContent.live) "Начал голосовую трансляцию" else "Завершил голосовую трансляцию",
+                body = if (eventContent.live) currentStrings.voiceBroadcastStarted else currentStrings.voiceBroadcastEnded,
                 timestamp = originTimestamp,
                 messageType = MessageType.VOICE_BROADCAST,
                 isMine = sender == c.userId,
@@ -3703,7 +3705,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 senderId = sender.full,
                 senderName = c.resolveSenderName(roomId, sender),
                 senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
-                body = eventContent.body.ifBlank { "Стикер" },
+                body = eventContent.body.ifBlank { currentStrings.sticker },
                 timestamp = originTimestamp,
                 messageType = MessageType.STICKER,
                 isMine = sender == c.userId,
@@ -3748,7 +3750,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                         senderId = sender.full,
                         senderName = c.resolveSenderName(roomId, sender),
                         senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
-                        body = str("body") ?: "Голосовое сообщение",
+                        body = str("body") ?: currentStrings.voiceMessage,
                         timestamp = originTimestamp,
                         messageType = MessageType.AUDIO,
                         isMine = sender == c.userId,
@@ -3776,7 +3778,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                         senderId = sender.full,
                         senderName = c.resolveSenderName(roomId, sender),
                         senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
-                        body = (eventContent.raw["body"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "Стикер",
+                        body = (eventContent.raw["body"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: currentStrings.sticker,
                         timestamp = originTimestamp,
                         messageType = MessageType.STICKER,
                         isMine = sender == c.userId,
@@ -3802,10 +3804,10 @@ class MatrixRepositoryImpl : MatrixRepository {
                     senderName = c.resolveSenderName(roomId, sender),
                     senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
                     body = when {
-                        isMine && isVideo -> "Исходящий видеозвонок"
-                        isMine -> "Исходящий голосовой звонок"
-                        isVideo -> "Входящий видеозвонок"
-                        else -> "Входящий голосовой звонок"
+                        isMine && isVideo -> currentStrings.outgoingVideoCall
+                        isMine -> currentStrings.outgoingVoiceCall
+                        isVideo -> currentStrings.callIncomingVideo
+                        else -> currentStrings.incomingVoiceCall
                     },
                     timestamp = originTimestamp,
                     messageType = MessageType.CALL,
@@ -3827,7 +3829,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 senderId = sender.full,
                 senderName = c.resolveSenderName(roomId, sender),
                 senderAvatarUrl = null,
-                body = "Комната обновлена — открыта новая версия чата",
+                body = currentStrings.roomUpdatedNewVersion,
                 timestamp = originTimestamp,
                 messageType = MessageType.SYSTEM,
                 isMine = false,
@@ -3857,7 +3859,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 c.resolveSenderName(roomId, sender) ?: sender.full,
                 eventContent.name
             )
-            is EncryptionEventContent -> "Шифрование включено в этой комнате"
+            is EncryptionEventContent -> currentStrings.encryptionEnabledInRoom
             else -> null
         }
         if (systemText != null && !isDeleted) {
@@ -3882,7 +3884,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 senderId = sender.full,
                 senderName = c.resolveSenderName(roomId, sender),
                 senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
-                body = "Запрос верификации ключа",
+                body = currentStrings.keyVerificationRequest,
                 timestamp = originTimestamp,
                 messageType = MessageType.VERIFICATION_REQUEST,
                 isMine = sender == c.userId,
@@ -3962,7 +3964,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 messageType = originalContent.toMessageType()
             )
         } else {
-            ReplyInfo(replyToEventId.full, originalName, "Сообщение", MessageType.TEXT)
+            ReplyInfo(replyToEventId.full, originalName, currentStrings.replyFallbackMessage, MessageType.TEXT)
         }
     }
 
@@ -4127,9 +4129,8 @@ class MatrixRepositoryImpl : MatrixRepository {
         const val ROOM_TAGS_CACHE_MS = 120_000L
         const val FAVORITE_TAG = "m.favourite"
         /** The migration did not finish: local data is kept, but no account can be used yet. */
-        const val ACCOUNT_DATA_UNREADABLE =
-            "Не удалось прочитать локальные данные аккаунта. Они сохранены — поделитесь журналами " +
-                "(«О приложении») и перезапустите приложение."
+        val ACCOUNT_DATA_UNREADABLE: String
+            get() = currentStrings.localAccountReadFailed
         /** Background pass: fixed budget plus this amount for every additional account. */
         const val BACKGROUND_PASS_TIMEOUT_MS = 45_000L
         const val BACKGROUND_ACCOUNT_TIMEOUT_MS = 30_000L

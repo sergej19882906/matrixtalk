@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.call.VideoTrackView
 import com.matrix.messenger.data.model.CallState
 import com.matrix.messenger.platform.startIncomingCallRingtone
@@ -66,6 +67,7 @@ fun CallScreen(
     val callDuration by viewModel.callDuration.collectAsState()
     val remoteTrack by viewModel.remoteVideoTrack.collectAsState(initial = null)
     val localTrack by viewModel.localVideoTrack.collectAsState(initial = null)
+    val strings = rememberAppStrings()
 
     val isVideo = session?.isVideo == true
     val isScreenShare = session?.hasScreenShare == true
@@ -73,7 +75,7 @@ fun CallScreen(
         is CallState.Incoming -> state.callerName
         is CallState.Outgoing -> state.calleeName
         is CallState.Connected -> state.peerName
-        else -> session?.peerDisplayName ?: "Собеседник"
+        else -> session?.peerDisplayName ?: strings.peerFallback
     }
 
     // Close only after the call was actually active — a fresh screen starts in Idle
@@ -142,11 +144,11 @@ fun CallScreen(
             Text(
                 text = when (val state = callState) {
                     is CallState.Connected ->
-                        if (isScreenShare) "Демонстрация экрана · ${viewModel.formatDuration(callDuration)}"
+                        if (isScreenShare) strings.screenShareWithDuration(viewModel.formatDuration(callDuration))
                         else viewModel.formatDuration(callDuration)
                     is CallState.Incoming ->
-                        if (isVideo) "Входящий видеозвонок" else "Входящий аудиозвонок"
-                    is CallState.Outgoing -> "Вызов..."
+                        if (isVideo) strings.callIncomingVideo else strings.callIncomingAudio
+                    is CallState.Outgoing -> strings.callOutgoing
                     is CallState.Ended -> state.reason
                     CallState.Idle -> ""
                 },
@@ -163,14 +165,14 @@ fun CallScreen(
                 ) {
                     CallButton(
                         icon = Icons.Default.CallEnd,
-                        description = "Отклонить",
+                        description = strings.decline,
                         background = Color(0xFFEF4444),
                         size = 72,
                         onClick = { viewModel.rejectCall() }
                     )
                     CallButton(
                         icon = Icons.Default.Call,
-                        description = "Принять",
+                        description = strings.accept,
                         background = Color(0xFF22C55E),
                         size = 72,
                         onClick = { viewModel.acceptCall() }
@@ -183,7 +185,7 @@ fun CallScreen(
                 ) {
                     CallButton(
                         icon = if (isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                        description = "Микрофон",
+                        description = strings.micLabel,
                         background = if (isMuted) Color(0xFFEF4444) else Color.White.copy(alpha = 0.1f),
                         onClick = { viewModel.toggleMute() }
                     )
@@ -191,26 +193,26 @@ fun CallScreen(
                     if (isVideo && !isScreenShare) {
                         CallButton(
                             icon = if (isVideoEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                            description = "Камера",
+                            description = strings.cameraLabel,
                             background = if (isVideoEnabled) Color.White.copy(alpha = 0.1f) else Color(0xFFEF4444),
                             onClick = { viewModel.toggleVideo() }
                         )
                         CallButton(
                             icon = Icons.Default.Cameraswitch,
-                            description = "Сменить камеру",
+                            description = strings.callSwitchCamera,
                             background = Color.White.copy(alpha = 0.1f),
                             onClick = { viewModel.switchCamera() }
                         )
                     }
                     CallButton(
                         icon = if (isSpeakerOn) Icons.Default.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        description = "Динамик",
+                        description = strings.callSpeaker,
                         background = Color.White.copy(alpha = 0.1f),
                         onClick = { viewModel.toggleSpeaker() }
                     )
                     CallButton(
                         icon = Icons.Default.CallEnd,
-                        description = "Завершить",
+                        description = strings.callEnd,
                         background = Color(0xFFEF4444),
                         size = 64,
                         iconSize = 32,

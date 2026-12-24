@@ -129,10 +129,10 @@ fun GroupCallScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when (status) {
-                            GroupCallStatus.CONNECTING -> "Подключение..."
-                            GroupCallStatus.RECONNECTING -> "Переподключение..."
-                            GroupCallStatus.FAILED -> "Звонок прерван"
-                            else -> "Групповой звонок"
+                            GroupCallStatus.CONNECTING -> strings.groupCallConnecting
+                            GroupCallStatus.RECONNECTING -> strings.groupCallReconnecting
+                            GroupCallStatus.FAILED -> strings.groupCallInterrupted
+                            else -> strings.groupCallTitle
                         },
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
@@ -156,7 +156,7 @@ fun GroupCallScreen(
                 IconButton(onClick = { viewModel.end() }) {
                     Icon(
                         Icons.Default.CallEnd,
-                        contentDescription = "Завершить звонок",
+                        contentDescription = strings.callEndDesc,
                         tint = Color.White,
                     )
                 }
@@ -165,7 +165,7 @@ fun GroupCallScreen(
             if (participants.isEmpty()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "В звонке пока никого нет",
+                        text = strings.groupCallEmpty,
                         color = Color.White.copy(alpha = 0.6f),
                         style = MaterialTheme.typography.bodyLarge,
                     )
@@ -197,13 +197,13 @@ fun GroupCallScreen(
             ) {
                 CallButton(
                     icon = if (isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                    description = "Микрофон",
+                    description = strings.micLabel,
                     background = if (isMuted) Color(0xFFEF4444) else Color.White.copy(alpha = 0.12f),
                     onClick = { viewModel.toggleMute() },
                 )
                 CallButton(
                     icon = if (isCameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                    description = "Камера",
+                    description = strings.cameraLabel,
                     background = if (isCameraEnabled) Color.White.copy(alpha = 0.12f) else Color(0xFFEF4444),
                     onClick = { viewModel.toggleCamera() },
                 )
@@ -221,19 +221,19 @@ fun GroupCallScreen(
                 )
                 CallButton(
                     icon = if (isSpeakerOn) Icons.Default.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    description = "Динамик",
+                    description = strings.callSpeaker,
                     background = Color.White.copy(alpha = 0.12f),
                     onClick = { viewModel.toggleSpeaker() },
                 )
                 CallButton(
                     icon = Icons.Default.Cameraswitch,
-                    description = "Сменить камеру",
+                    description = strings.callSwitchCamera,
                     background = Color.White.copy(alpha = 0.12f),
                     onClick = { viewModel.switchCamera() },
                 )
                 CallButton(
                     icon = Icons.Default.CallEnd,
-                    description = "Завершить",
+                    description = strings.callEnd,
                     background = Color(0xFFEF4444),
                     size = 64,
                     iconSize = 32,

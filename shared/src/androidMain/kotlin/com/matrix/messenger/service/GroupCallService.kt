@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import com.matrix.messenger.data.repository.GroupCallRepository
+import com.matrix.messenger.i18n.currentStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,10 +43,10 @@ class GroupCallService : Service() {
             return START_NOT_STICKY
         }
         isRunning = true
-        val title = intent?.getStringExtra("title") ?: "Групповой звонок"
+        val title = intent?.getStringExtra("title") ?: currentStrings.groupCallTitle
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Групповые звонки", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, currentStrings.groupCallsChannel, NotificationManager.IMPORTANCE_LOW)
                 .apply { setShowBadge(false) }
         )
         val stopIntent = PendingIntent.getService(
@@ -57,11 +58,11 @@ class GroupCallService : Service() {
         )
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_call)
-            .setContentTitle("Идёт групповой звонок")
+            .setContentTitle(currentStrings.groupCallOngoingTitle)
             .setContentText(title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(Notification.Action.Builder(null, "Завершить", stopIntent).build())
+            .addAction(Notification.Action.Builder(null, currentStrings.callEnd, stopIntent).build())
         // Tapping the notification returns to the app while the call keeps running behind it.
         packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
             launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -148,7 +149,7 @@ class GroupCallService : Service() {
 
         fun start(context: Context, title: String?) {
             val intent = Intent(context, GroupCallService::class.java)
-                .putExtra("title", title ?: "Групповой звонок")
+                .putExtra("title", title ?: currentStrings.groupCallTitle)
             context.startForegroundService(intent)
         }
 

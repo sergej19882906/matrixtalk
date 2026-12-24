@@ -47,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.DeviceInfo
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.data.model.VerificationUiState
 import com.matrix.messenger.platform.readFileBytes
 import com.matrix.messenger.platform.rememberFilePicker
@@ -62,6 +64,7 @@ fun DevicesScreen(
     onNavigateBack: () -> Unit,
     viewModel: DevicesViewModel = koinViewModel()
 ) {
+    val strings = rememberAppStrings()
     val uiState by viewModel.uiState.collectAsState()
     val verificationState by viewModel.verificationState.collectAsState()
     val showPasswordPrompt by viewModel.showPasswordPrompt.collectAsState()
@@ -95,15 +98,15 @@ fun DevicesScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Устройства") },
+                title = { Text(strings.devicesTitle) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 },
                 actions = {
                     IconButton(onClick = { viewModel.refresh() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                        Icon(Icons.Default.Refresh, contentDescription = strings.refresh)
                     }
                 }
             )
@@ -179,23 +182,23 @@ fun DevicesScreen(
     renameTarget?.let { device ->
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("Переименовать устройство") },
+            title = { Text(strings.renameDeviceTitle) },
             text = {
                 OutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
                     singleLine = true,
-                    label = { Text("Имя устройства") }
+                    label = { Text(strings.deviceNameLabel) }
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.rename(device.deviceId, renameText.trim())
                     renameTarget = null
-                }) { Text("Сохранить") }
+                }) { Text(strings.save) }
             },
             dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("Отмена") }
+                TextButton(onClick = { renameTarget = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -203,16 +206,16 @@ fun DevicesScreen(
     deleteTarget?.let { device ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Удалить устройство?") },
-            text = { Text("Сессия «${device.displayName ?: device.deviceId}» будет завершена и её ключи шифрования недоступны.") },
+            title = { Text(strings.deleteDeviceTitle) },
+            text = { Text(strings.deleteDeviceBody(device.displayName ?: device.deviceId)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.delete(device.deviceId)
                     deleteTarget = null
-                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                }) { Text(strings.delete, color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Отмена") }
+                TextButton(onClick = { deleteTarget = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -221,12 +224,12 @@ fun DevicesScreen(
     if (showPasswordPrompt) {
         AlertDialog(
             onDismissRequest = { viewModel.submitPassword(null) },
-            title = { Text("Подтверждение") },
+            title = { Text(strings.confirmationTitle) },
             text = {
                 OutlinedTextField(
                     value = passwordInput,
                     onValueChange = { passwordInput = it },
-                    label = { Text("Пароль аккаунта") },
+                    label = { Text(strings.accountPasswordLabel) },
                     singleLine = true,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
                 )
@@ -237,13 +240,13 @@ fun DevicesScreen(
                         viewModel.submitPassword(passwordInput.takeIf { it.isNotBlank() })
                         passwordInput = ""
                     }
-                ) { Text("Подтвердить") }
+                ) { Text(strings.confirm) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     viewModel.submitPassword(null)
                     passwordInput = ""
-                }) { Text("Отмена") }
+                }) { Text(strings.cancel) }
             }
         )
     }
@@ -252,11 +255,11 @@ fun DevicesScreen(
     uiState.recoveryKey?.let { key ->
         AlertDialog(
             onDismissRequest = viewModel::dismissRecoveryKey,
-            title = { Text("Резервное копирование включено") },
+            title = { Text(strings.backupEnabledTitle) },
             text = {
                 Column {
                     Text(
-                        "Сохраните ключ восстановления — без него нельзя восстановить историю зашифрованных чатов на новом устройстве. Ключ больше не будет показан."
+                        strings.backupRecoveryKeyWarning
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
@@ -272,7 +275,7 @@ fun DevicesScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = viewModel::dismissRecoveryKey) { Text("Сохранил") }
+                TextButton(onClick = viewModel::dismissRecoveryKey) { Text(strings.savedAction) }
             }
         )
     }
@@ -283,12 +286,12 @@ fun DevicesScreen(
             AlertDialog(
                 // Outside clicks must NOT cancel the ongoing SAS flow.
                 onDismissRequest = {},
-                title = { Text("Верификация устройства") },
+                title = { Text(strings.verifyDeviceTitle) },
                 text = {
                     when (vs) {
                         is VerificationUiState.Compare -> {
                             Column {
-                                Text("Сравните эмодзи с другим устройством. Они должны совпадать:")
+                                Text(strings.verifyCompareEmoji)
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
                                     text = vs.emojis.joinToString("  ") { it.second },
@@ -296,19 +299,19 @@ fun DevicesScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Код: " + vs.decimal.joinToString(" "),
+                                    text = strings.verifyCode(vs.decimal.joinToString(" ")),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        else -> Text("Ожидание другого устройства… Оно должно подтвердить запрос на верификацию.")
+                        else -> Text(strings.verifyWaiting)
                     }
                 },
                 confirmButton = {
                     if (vs is VerificationUiState.Compare) {
                         TextButton(onClick = { viewModel.confirmVerification(matches = true) }) {
-                            Text("Совпадают")
+                            Text(strings.verifyMatch)
                         }
                     }
                 },
@@ -316,10 +319,10 @@ fun DevicesScreen(
                     Row {
                         if (vs is VerificationUiState.Compare) {
                             TextButton(onClick = { viewModel.confirmVerification(matches = false) }) {
-                                Text("Не совпадают", color = MaterialTheme.colorScheme.error)
+                                Text(strings.verifyNoMatch, color = MaterialTheme.colorScheme.error)
                             }
                         }
-                        TextButton(onClick = viewModel::cancelVerification) { Text("Отмена") }
+                        TextButton(onClick = viewModel::cancelVerification) { Text(strings.cancel) }
                     }
                 }
             )
@@ -327,20 +330,20 @@ fun DevicesScreen(
         VerificationUiState.Done -> {
             AlertDialog(
                 onDismissRequest = {},
-                title = { Text("Устройство верифицировано") },
-                text = { Text("Сессии подтверждены. Ключи зашифрованных чатов будут доступны обоим устройствам.") },
+                title = { Text(strings.verifiedTitle) },
+                text = { Text(strings.verifiedDesc) },
                 confirmButton = {
-                    TextButton(onClick = viewModel::cancelVerification) { Text("Готово") }
+                    TextButton(onClick = viewModel::cancelVerification) { Text(strings.done) }
                 }
             )
         }
         is VerificationUiState.Cancelled -> {
             AlertDialog(
                 onDismissRequest = viewModel::cancelVerification,
-                title = { Text("Верификация отменена") },
-                text = { Text(vs.reason ?: "Верификация не была завершена") },
+                title = { Text(strings.verificationCancelledTitle) },
+                text = { Text(vs.reason ?: strings.verificationCancelledFallback) },
                 confirmButton = {
-                    TextButton(onClick = viewModel::cancelVerification) { Text("Закрыть") }
+                    TextButton(onClick = viewModel::cancelVerification) { Text(strings.close) }
                 }
             )
         }
@@ -358,6 +361,7 @@ private fun SessionTrustRow(
     isVerifyingSelf: Boolean,
     onVerifySelf: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -375,14 +379,14 @@ private fun SessionTrustRow(
         Spacer(modifier = Modifier.width(10.dp))
         Column {
             Text(
-                text = "Эта сессия",
+                text = strings.thisSession,
                 style = MaterialTheme.typography.bodyLarge
             )
             Text(
                 text = when (verified) {
-                    true -> "Верифицирована (кросс-подписана)"
-                    false -> "Не верифицирована — подтвердите её ключом восстановления"
-                    null -> "Статус доверия неизвестен"
+                    true -> strings.trustVerifiedCrossSigned
+                    false -> strings.trustUnverifiedRecovery
+                    null -> strings.trustUnknown
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -397,7 +401,7 @@ private fun SessionTrustRow(
             OutlinedTextField(
                 value = selfVerifySecret,
                 onValueChange = onSelfVerifySecretChange,
-                label = { Text("Ключ восстановления") },
+                label = { Text(strings.recoveryKeyLabel) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -406,7 +410,7 @@ private fun SessionTrustRow(
                 onClick = onVerifySelf,
                 enabled = selfVerifySecret.isNotBlank() && !isVerifyingSelf
             ) {
-                Text("Подтвердить")
+                Text(strings.confirm)
             }
         }
     }
@@ -423,13 +427,14 @@ private fun KeyExportSection(
     onExport: () -> Unit,
     onImport: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(
-            text = "Экспорт и импорт ключей",
+            text = strings.keysExportImportTitle,
             style = MaterialTheme.typography.bodyLarge
         )
         Text(
-            text = "Файл с ключами расшифровки истории (формат Element). Храните в надёжном месте.",
+            text = strings.keysExportImportDesc,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -437,7 +442,7 @@ private fun KeyExportSection(
         OutlinedTextField(
             value = passphrase,
             onValueChange = onPassphraseChange,
-            label = { Text("Парольная фраза") },
+            label = { Text(strings.passphraseLabel) },
             singleLine = true,
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
@@ -448,7 +453,7 @@ private fun KeyExportSection(
                 if (isExporting) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Экспортировать")
+                    Text(strings.exportAction)
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -456,7 +461,7 @@ private fun KeyExportSection(
                 if (isImporting) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Импортировать")
+                    Text(strings.importAction)
                 }
             }
         }
@@ -470,15 +475,16 @@ private fun KeyBackupSection(
     isBootstrapping: Boolean,
     onBootstrap: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Резервное копирование ключей", style = MaterialTheme.typography.bodyLarge)
+            Text(strings.keyBackupSectionTitle, style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = version?.let { "Активно (версия $it)" }
-                    ?: "Не настроено — история чатов недоступна на новых устройствах",
+                text = version?.let { strings.keyBackupActive(it) }
+                    ?: strings.keyBackupNotConfigured,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (version != null) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -486,7 +492,7 @@ private fun KeyBackupSection(
         }
         if (version == null) {
             TextButton(onClick = onBootstrap, enabled = !isBootstrapping) {
-                Text(if (isBootstrapping) "Настройка…" else "Включить")
+                Text(if (isBootstrapping) strings.settingUp else strings.enableAction)
             }
         }
     }
@@ -501,6 +507,7 @@ private fun DeviceRow(
     onDelete: () -> Unit,
     onVerify: () -> Unit
 ) {
+    val strings = rememberAppStrings()
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -519,7 +526,7 @@ private fun DeviceRow(
                             shape = MaterialTheme.shapes.small
                         ) {
                             Text(
-                                text = "это устройство",
+                                text = strings.thisDeviceLower,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -542,13 +549,13 @@ private fun DeviceRow(
                 }
             }
             IconButton(onClick = onRename) {
-                Icon(Icons.Default.Edit, contentDescription = "Переименовать", modifier = Modifier.width(20.dp))
+                Icon(Icons.Default.Edit, contentDescription = strings.renameAction, modifier = Modifier.width(20.dp))
             }
             if (!isCurrent) {
                 IconButton(onClick = onVerify) {
                     Icon(
                         Icons.Default.CheckCircle,
-                        contentDescription = "Верифицировать",
+                        contentDescription = strings.verifyAction,
                         modifier = Modifier.width(20.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -556,7 +563,7 @@ private fun DeviceRow(
                 IconButton(onClick = onDelete) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = "Удалить",
+                        contentDescription = strings.delete,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.width(20.dp)
                     )
@@ -567,15 +574,18 @@ private fun DeviceRow(
 }
 
 private fun formatSeen(ts: Long): String {
+    val strings = currentStrings
     val seen = Instant.fromEpochMilliseconds(ts)
     val now = Clock.System.now()
     val days = (now - seen).inWholeDays
     return when {
-        days > 30 -> "неактивно более месяца"
-        days > 0 -> "активно $days дн. назад"
+        days > 30 -> strings.inactiveMoreMonth
+        days > 0 -> strings.activeDaysAgo(days.toInt())
         else -> {
             val local = seen.toLocalDateTime(TimeZone.currentSystemDefault())
-            "активно сегодня, ${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}"
+            strings.activeToday(
+                "${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}"
+            )
         }
     }
 }

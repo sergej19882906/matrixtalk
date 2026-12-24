@@ -1,5 +1,6 @@
 package com.matrix.messenger.data.poll
 
+import com.matrix.messenger.i18n.currentStrings
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -145,7 +146,7 @@ fun buildPollResponseContent(pollEventId: String, answerIds: List<String>): Unkn
                 put("event_id", pollEventId)
             }
             put("msgtype", "m.text")
-            put("body", "[FALLBACK] Проголосовал в опросе")
+            put("body", currentStrings.pollFallbackVoted)
         }
     )
 
@@ -158,9 +159,9 @@ fun buildPollEndContent(pollEventId: String, unstable: Boolean = false): Unknown
             put("rel_type", "m.reference")
             put("event_id", pollEventId)
         }
-        put("m.text", "Опрос завершён")
-        put("org.matrix.msc1767.text", "Опрос завершён")
-        put("body", "[FALLBACK] Опрос завершён")
+        put("m.text", currentStrings.pollEndedMessage)
+        put("org.matrix.msc1767.text", currentStrings.pollEndedMessage)
+        put("body", currentStrings.pollFallbackEnded)
     }
     return UnknownEventContent(raw, type)
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.Message
+import com.matrix.messenger.i18n.rememberAppStrings
 
 /** Renders an MSC3381 poll bubble: question, options with results, vote on tap. */
 @Composable
@@ -35,6 +36,7 @@ fun PollContent(
     /** Own polls render inside the primary bubble and switch to onPrimary for contrast. */
     isMine: Boolean = false
 ) {
+    val strings = rememberAppStrings()
     val pollEnded = ended || message.pollEnded
     val poll = message.poll ?: return
     val total = message.pollTotalVoters.coerceAtLeast(1)
@@ -56,7 +58,7 @@ fun PollContent(
             )
             if (pollEnded) {
                 Text(
-                    text = "завершён",
+                    text = strings.pollEndedShort,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -107,8 +109,8 @@ fun PollContent(
             }
         }
         Text(
-            text = "Голосов: ${message.pollTotalVoters}" +
-                if (poll.disclosed) "" else " · результаты скрыты до завершения",
+            text = strings.pollVotes(message.pollTotalVoters) +
+                if (poll.disclosed) "" else strings.pollResultsHidden,
             style = MaterialTheme.typography.labelSmall,
             color = if (isMine) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
             else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -9,6 +9,8 @@ import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.model.UiState
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.StoredAccount
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -78,7 +80,7 @@ class HomeViewModel(
         viewModelScope.launch {
             matrixRepository.connectionState.collect { state ->
                 if (state is ConnectionState.Disconnected &&
-                    state.reason.contains("Сессия истекла")
+                    state.reason.contains(currentStrings.accountSessionExpiredLong)
                 ) {
                     _events.send(UiEvent.NavigateToLogin)
                 }
@@ -123,7 +125,7 @@ class HomeViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось переключить аккаунт: ${e.message ?: "ошибка"}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToSwitchAccount, e.message)))
             } finally {
                 _uiState.value = _uiState.value.copy(isSwitchingAccount = false)
             }
@@ -148,7 +150,7 @@ class HomeViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось удалить аккаунт: ${e.message ?: "ошибка"}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToDeleteAccount, e.message)))
             }
         }
     }
@@ -158,7 +160,7 @@ class HomeViewModel(
             try {
                 matrixRepository.joinRoom(roomId)
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось принять приглашение: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToAcceptInvite, e.message)))
             }
         }
     }
@@ -168,7 +170,7 @@ class HomeViewModel(
             try {
                 matrixRepository.leaveRoom(roomId)
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось отклонить приглашение: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToDeclineInvite, e.message)))
             }
         }
     }
@@ -243,7 +245,7 @@ class HomeViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSearchingContacts = false,
-                    contactSearchError = e.message ?: "Не удалось выполнить поиск контактов"
+                    contactSearchError = e.message ?: currentStrings.contactSearchFailed
                 )
             }
         }
@@ -272,7 +274,7 @@ class HomeViewModel(
                 )
                 _events.send(UiEvent.NavigateToChat(roomId))
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка создания чата: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.createChatError, e.message)))
             }
         }
     }
@@ -294,7 +296,7 @@ class HomeViewModel(
                 )
                 _events.send(UiEvent.NavigateToChat(roomId))
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка создания чата: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.createChatError, e.message)))
             }
         }
     }
@@ -305,7 +307,7 @@ class HomeViewModel(
                 val roomId = matrixRepository.joinRoom(aliasOrId)
                 _events.send(UiEvent.NavigateToChat(roomId))
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка входа в комнату: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.joinRoomError, e.message)))
             }
         }
     }
@@ -321,9 +323,9 @@ class HomeViewModel(
         viewModelScope.launch {
             try {
                 matrixRepository.setDisplayName(name)
-                _events.send(UiEvent.ShowSnackbar("Имя профиля обновлено"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.profileNameUpdated))
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка изменения имени: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.profileNameUpdateError, e.message)))
             }
         }
     }
@@ -332,9 +334,9 @@ class HomeViewModel(
         viewModelScope.launch {
             try {
                 matrixRepository.uploadAvatar(filePath, mimeType)
-                _events.send(UiEvent.ShowSnackbar("Аватар обновлён"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.avatarUpdated))
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка загрузки аватара: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.avatarUploadError, e.message)))
             }
         }
     }
@@ -343,9 +345,9 @@ class HomeViewModel(
         viewModelScope.launch {
             try {
                 matrixRepository.leaveRoom(roomId)
-                _events.send(UiEvent.ShowSnackbar("Чат удалён из списка"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.chatRemoved))
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка удаления чата: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.chatDeleteError, e.message)))
             }
         }
     }
@@ -415,7 +417,7 @@ class HomeViewModel(
             try {
                 matrixRepository.toggleFavorite(roomId)
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось изменить избранное: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToChangeFavorite, e.message)))
             }
         }
     }

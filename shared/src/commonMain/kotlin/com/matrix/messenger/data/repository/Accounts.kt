@@ -1,5 +1,6 @@
 package com.matrix.messenger.data.repository
 
+import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.platform.pathExists
 import com.matrix.messenger.platform.randomBytes
 import com.matrix.messenger.platform.readFileBytesIfExists
@@ -141,8 +142,8 @@ open class AccountRegistryStore(
     /** Only a signed-in account may be active. */
     suspend fun setActive(accountId: String): AccountsSnapshot = mutex.withLock {
         val file = load()
-        requireNotNull(file.account(accountId)) { "Аккаунт не найден" }.also {
-            require(!it.needsAuth) { "Сессия аккаунта истекла" }
+        requireNotNull(file.account(accountId)) { currentStrings.accountNotFound }.also {
+            require(!it.needsAuth) { currentStrings.accountSessionExpiredLong }
         }
         val next = file.copy(activeAccountId = accountId)
         save(next)
@@ -169,7 +170,7 @@ open class AccountRegistryStore(
     suspend fun update(accountId: String, transform: (StoredAccount) -> StoredAccount): AccountsSnapshot =
         mutex.withLock {
             val file = load()
-            requireNotNull(file.account(accountId)) { "Аккаунт не найден" }
+            requireNotNull(file.account(accountId)) { currentStrings.accountNotFound }
             val next = file.copy(accounts = file.accounts.map { if (it.id == accountId) transform(it) else it })
             save(next)
             next.snapshot()
@@ -178,7 +179,7 @@ open class AccountRegistryStore(
     /** Marks the session dead; the next signed-in account becomes active when this one was. */
     suspend fun markNeedsAuth(accountId: String): AccountsSnapshot = mutex.withLock {
         val file = load()
-        require(file.account(accountId) != null) { "Аккаунт не найден" }
+        require(file.account(accountId) != null) { currentStrings.accountNotFound }
         val next = AccountsFile(
             activeAccountId = file.activeAccountId,
             accounts = file.accounts.map { if (it.id == accountId) it.copy(needsAuth = true) else it },
@@ -436,7 +437,7 @@ class AccountsMigration(
             // good. The store is left untouched and the next start tries again, until the
             // failure proves permanent: then the store is kept aside, never deleted.
             if (!layout.setAsideUnreadableStore()) {
-                error("Локальное хранилище аккаунта не читается; миграция будет повторена при следующем запуске")
+                error(currentStrings.localStoreUnreadable)
             }
             layout.backupLegacySettings()
             lookup = StoreLookup.Read(null)
@@ -448,7 +449,7 @@ class AccountsMigration(
             layout.backupLegacySettings()
             val accountId = legacyAccountId(userId, deviceId)
             // A failed move keeps everything in place, so the next start simply retries.
-            check(layout.moveLegacyStore(accountId)) { "Не удалось перенести локальные данные аккаунта" }
+            check(layout.moveLegacyStore(accountId)) { currentStrings.failedToMoveLocalAccount }
             val prefs = preferences(accountId)
             settings.readLegacyMutedRooms().takeIf { it.isNotEmpty() }?.let { prefs.saveMutedRooms(it) }
             settings.readLegacyRoomNotificationLevels().takeIf { it.isNotEmpty() }

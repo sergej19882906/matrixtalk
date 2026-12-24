@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.ChatRoom
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.components.MatrixAvatar
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -50,6 +51,7 @@ fun SpacesScreen(
     onOpenSpace: (String, String?) -> Unit,
     viewModel: SpacesViewModel = koinViewModel()
 ) {
+    val strings = rememberAppStrings()
     val spaces by viewModel.spaces.collectAsState()
     val childrenCounts by viewModel.childrenCounts.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -62,10 +64,10 @@ fun SpacesScreen(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Пространства") },
+                title = { Text(strings.spaces) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -83,7 +85,7 @@ fun SpacesScreen(
             } else if (error != null && spaces.isEmpty()) {
                 Column(Modifier.align(Alignment.Center).padding(24.dp)) {
                     Text(error!!)
-                    TextButton(onClick = viewModel::reload) { Text("Повторить") }
+                    TextButton(onClick = viewModel::reload) { Text(strings.retry) }
                 }
             } else if (spaces.isEmpty()) {
                 Column(
@@ -91,10 +93,10 @@ fun SpacesScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                 ) {
-                    Text("Пространств нет", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.spacesEmpty, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Пространства создаются в Element и появляются здесь автоматически.",
+                        strings.spacesEmptyHint,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -127,14 +129,14 @@ fun SpacesScreen(
                                 Text(
                                     text = when (count) {
                                         null -> "…"
-                                        else -> "Загружено: $count"
+                                        else -> strings.spacesLoaded(count)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             TextButton(onClick = { leaving = space }) {
-                                Text("Выйти")
+                                Text(strings.leaveAction)
                             }
                             Icon(
                                 Icons.Default.ChevronRight,
@@ -151,17 +153,17 @@ fun SpacesScreen(
     leaving?.let { space ->
         AlertDialog(
             onDismissRequest = { leaving = null },
-            title = { Text("Выйти из пространства") },
-            text = { Text("Покинуть «${space.name ?: space.roomId}»? Комнаты пространства останутся в списке чатов.") },
+            title = { Text(strings.leaveSpaceAction) },
+            text = { Text(strings.leaveSpaceBody(space.name ?: space.roomId)) },
             confirmButton = {
                 TextButton(onClick = {
                     val id = space.roomId
                     leaving = null
                     viewModel.leaveSpace(id, onLeft = onNavigateBack)
-                }) { Text("Выйти", color = MaterialTheme.colorScheme.error) }
+                }) { Text(strings.leaveAction, color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { leaving = null }) { Text("Отмена") }
+                TextButton(onClick = { leaving = null }) { Text(strings.cancel) }
             }
         )
     }

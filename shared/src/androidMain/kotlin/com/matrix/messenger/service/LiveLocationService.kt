@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -83,7 +84,7 @@ class LiveLocationService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "Трансляция геолокации",
+                currentStrings.liveLocationChannel,
                 NotificationManager.IMPORTANCE_LOW,
             ).apply { setShowBadge(false) }
         )
@@ -97,7 +98,7 @@ class LiveLocationService : Service() {
 
     private fun buildNotification(description: String?): Notification {
         val contentText = description?.takeIf { it.isNotBlank() }
-            ?: "Ваша геолокация передаётся участникам комнаты"
+            ?: currentStrings.liveLocationOngoingText
         val stopIntent = PendingIntent.getService(
             this,
             0,
@@ -108,14 +109,14 @@ class LiveLocationService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("Live-геолокация активна")
+            .setContentTitle(currentStrings.liveLocationActiveTitle)
             .setContentText(contentText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(
                 Notification.Action.Builder(
                     null,
-                    "Остановить",
+                    currentStrings.stop,
                     stopIntent,
                 ).build()
             )

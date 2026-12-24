@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import coil3.compose.AsyncImage
 import com.matrix.messenger.data.model.StickerItem
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.media.MatrixMedia
 
 /** Emoji palette offered by the reaction picker, grouped like Element X. */
@@ -114,6 +115,7 @@ fun ReactionPicker(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit
 ) {
+    val strings = rememberAppStrings()
     if (!expanded) return
     var search by remember { mutableStateOf("") }
 
@@ -149,7 +151,7 @@ fun ReactionPicker(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text("Поиск реакции") },
+                    placeholder = { Text(strings.reactionSearchPlaceholder) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     singleLine = true,
@@ -158,7 +160,7 @@ fun ReactionPicker(
                 )
                 if (recent.isNotEmpty() && query.isEmpty()) {
                     Text(
-                        text = "Часто используемые",
+                        text = strings.reactionFrequent,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
@@ -192,7 +194,7 @@ fun ReactionPicker(
                 // Room custom emoji (MSC2545 packs, usage "emoticon") — sent as ":shortcode:".
                 if (emotes.isNotEmpty()) {
                     Text(
-                        text = "Кастомные эмодзи",
+                        text = strings.reactionCustomEmoji,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
@@ -225,7 +227,7 @@ fun ReactionPicker(
                 }
                 if (filtered.isEmpty() && emotes.isEmpty()) {
                     Text(
-                        text = "Ничего не найдено",
+                        text = strings.nothingFound,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp)

@@ -5,6 +5,8 @@ import android.content.Intent
 import android.media.AudioManager
 import android.media.projection.MediaProjection
 import com.matrix.messenger.data.call.CallCandidate
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.platform.ScreenCapturePermission
 import com.matrix.messenger.platform.appContext
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +98,7 @@ override val eglContext: Any?
                 initialize()
                 // Android hands out one MediaProjection per consent; take it before connecting.
                 val screenShareConsent = if (screenShareSourceId != null) {
-                    ScreenCapturePermission.consume() ?: error("Нет разрешения на захват экрана")
+                    ScreenCapturePermission.consume() ?: error(currentStrings.screenCaptureNoPermission)
                 } else {
                     null
                 }
@@ -286,7 +288,7 @@ override val eglContext: Any?
             }
             if (capturer == null) {
                 if (screenShare) {
-                    _events.tryEmit(WebRtcEvent.Error("Не удалось начать демонстрацию экрана", currentCallId))
+                    _events.tryEmit(WebRtcEvent.Error(currentStrings.failedToStartScreenShare, currentCallId))
                 }
                 return
             }
@@ -308,7 +310,7 @@ override val eglContext: Any?
                 if (screenShare) {
                     _events.tryEmit(
                         WebRtcEvent.Error(
-                            "Не удалось начать демонстрацию экрана: ${started.exceptionOrNull()?.message}",
+                            currentStrings.withDetail(currentStrings.failedToStartScreenShare, started.exceptionOrNull()?.message),
                             currentCallId
                         )
                     )

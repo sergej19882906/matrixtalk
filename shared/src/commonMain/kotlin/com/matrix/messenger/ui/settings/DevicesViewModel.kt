@@ -6,6 +6,8 @@ import com.matrix.messenger.data.model.DeviceInfo
 import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.model.VerificationUiState
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,11 +90,11 @@ class DevicesViewModel(
             matrixRepository.verifySelfWithSecret(secret)
                 .onSuccess {
                     _uiState.value = _uiState.value.copy(isVerifyingSelf = false)
-                    _events.send(UiEvent.ShowSnackbar("Сессия верифицирована"))
+                    _events.send(UiEvent.ShowSnackbar(currentStrings.sessionVerified))
                 }
                 .onFailure { e ->
                     _uiState.value = _uiState.value.copy(isVerifyingSelf = false)
-                    _events.send(UiEvent.ShowSnackbar("Ошибка верификации: ${e.message}"))
+                    _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.verificationErrorPrefix, e.message)))
                 }
         }
     }
@@ -120,9 +122,9 @@ class DevicesViewModel(
                     isLoading = false
                 )
             } catch (e: Exception) {
-                val raw = e.message ?: "Не удалось загрузить устройства"
+                val raw = e.message ?: currentStrings.failedToLoadDevices
                 val friendly = if (raw.contains("401") || raw.contains("M_UNKNOWN_TOKEN")) {
-                    "Сессия недействительна (токен отозван сервером). Выйдите из приложения и войдите заново."
+                    currentStrings.tokenInvalid
                 } else raw
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -146,7 +148,7 @@ class DevicesViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isBootstrapping = false,
-                    error = e.message ?: "Не удалось настроить резервное копирование"
+                    error = e.message ?: currentStrings.failedToSetupBackup
                 )
             }
         }
@@ -164,11 +166,11 @@ class DevicesViewModel(
                 val bytes = matrixRepository.exportRoomKeys(passphrase)
                 val stamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
                 com.matrix.messenger.platform.exportFile("matrixtalk-keys-$stamp.txt", bytes)
-                _events.send(UiEvent.ShowSnackbar("Ключи экспортированы. Храните файл в надёжном месте."))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.keysExported))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка экспорта: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.exportErrorPrefix, e.message)))
             } finally {
                 _uiState.value = _uiState.value.copy(isExportingKeys = false)
             }
@@ -181,11 +183,11 @@ class DevicesViewModel(
         viewModelScope.launch {
             try {
                 val count = matrixRepository.importRoomKeys(bytes, passphrase)
-                _events.send(UiEvent.ShowSnackbar("Импортировано сессий: $count"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.importedSessions(count)))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка импорта: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.importErrorPrefix, e.message)))
             } finally {
                 _uiState.value = _uiState.value.copy(isImportingKeys = false)
             }
@@ -195,7 +197,7 @@ class DevicesViewModel(
     fun onImportFailed(error: Throwable) {
         com.matrix.messenger.platform.logError("Devices", "Key import failed", error)
         viewModelScope.launch {
-            _events.send(UiEvent.ShowSnackbar("Не удалось прочитать файл: ${error.message}"))
+            _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToReadFile, error.message)))
         }
     }
 
@@ -205,7 +207,7 @@ class DevicesViewModel(
                 matrixRepository.startDeviceVerification(deviceId)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
-                    error = "Не удалось начать верификацию: ${e.message}"
+                    error = currentStrings.withDetail(currentStrings.failedToStartVerification, e.message)
                 )
             }
         }
@@ -229,7 +231,7 @@ class DevicesViewModel(
                     }
                 )
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = "Ошибка переименования: ${e.message}")
+                _uiState.value = _uiState.value.copy(error = currentStrings.withDetail(currentStrings.renameErrorPrefix, e.message))
             }
         }
     }
@@ -243,8 +245,8 @@ class DevicesViewModel(
                 // user cancelled the password prompt
             } catch (e: Throwable) {
                 com.matrix.messenger.platform.logError("Devices", "Device deletion failed", e)
-                _uiState.value = _uiState.value.copy(error = e.message ?: "Не удалось удалить устройство")
-                _events.send(UiEvent.ShowSnackbar(e.message ?: "Не удалось удалить устройство"))
+                _uiState.value = _uiState.value.copy(error = e.message ?: currentStrings.failedToDeleteDevice)
+                _events.send(UiEvent.ShowSnackbar(e.message ?: currentStrings.failedToDeleteDevice))
             }
         }
     }

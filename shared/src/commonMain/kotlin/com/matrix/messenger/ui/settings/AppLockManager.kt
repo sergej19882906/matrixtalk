@@ -1,6 +1,8 @@
 package com.matrix.messenger.ui.settings
 
 import com.matrix.messenger.data.repository.SessionPreferencesStore
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.data.repository.SessionStore
 import com.matrix.messenger.data.repository.StoredPinState
 import kotlinx.coroutines.CancellationException
@@ -104,11 +106,11 @@ open class AppLockController(
 
     /** Initial setup needs no old PIN. Replacing any existing credential always does. */
     suspend fun setPin(pin: String, oldPin: String? = null): PinOperationResult = operation {
-        if (!validPin(pin)) return@operation failure("PIN должен содержать 4 цифры")
+        if (!validPin(pin)) return@operation failure(currentStrings.pinMust4Digits)
         val generation = lifecycleGeneration.value
         val stored = store.readPinState().also(::publish)
         if (stored.credential != null) {
-            if (oldPin == null) return@operation failure("Введите текущий PIN")
+            if (oldPin == null) return@operation failure(currentStrings.enterCurrentPin)
             val result = authenticate(oldPin, stored)
             if (result != PinOperationResult.Success) return@operation result
         }
@@ -135,7 +137,7 @@ open class AppLockController(
 
     private suspend fun authenticate(pin: String, stored: StoredPinState): PinOperationResult {
         if (stored.retryAtEpochMillis > nowMillis()) {
-            _state.update { it.copy(error = "Слишком много попыток. Подождите перед повтором") }
+            _state.update { it.copy(error = currentStrings.tooManyAttempts) }
             return PinOperationResult.Throttled(stored.retryAtEpochMillis)
         }
         val matches = validPin(pin) && withContext(cryptoDispatcher) {
@@ -149,7 +151,7 @@ open class AppLockController(
             retryAtEpochMillis = if (delayMillis == 0L) 0 else nowMillis() + delayMillis)
         store.savePinState(updated)
         publish(updated)
-        _state.update { it.copy(error = "Неверный PIN") }
+        _state.update { it.copy(error = currentStrings.wrongPin) }
         return if (delayMillis == 0L) PinOperationResult.WrongPin
         else PinOperationResult.Throttled(updated.retryAtEpochMillis)
     }
@@ -182,7 +184,7 @@ open class AppLockController(
             throw cancelled
         } catch (_: Exception) {
             // Never include a PIN, credential or storage contents in a user-facing error.
-            failure("Не удалось прочитать или сохранить настройки блокировки. Повторите попытку")
+            failure(currentStrings.lockSettingsSaveFailed)
         } finally {
             _state.update { it.copy(busy = false) }
         }

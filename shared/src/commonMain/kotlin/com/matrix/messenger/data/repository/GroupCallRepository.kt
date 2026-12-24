@@ -1,5 +1,6 @@
 package com.matrix.messenger.data.repository
 
+import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.call.livekit.LiveKitRoom
 import com.matrix.messenger.call.rtc.MatrixRtcSession
 import com.matrix.messenger.call.livekit.OkHttpSignalSocketFactory
@@ -282,14 +283,14 @@ class GroupCallRepository(
                         com.matrix.messenger.call.livekit.LiveKitConnectionState.RECONNECTING ->
                             _status.value = GroupCallStatus.RECONNECTING
                         com.matrix.messenger.call.livekit.LiveKitConnectionState.DISCONNECTED ->
-                            scheduleFailure(liveRoom, "Соединение с сервером звонков потеряно")
+                            scheduleFailure(liveRoom, currentStrings.groupCallConnectionLost)
                     }
                 }
             }
             launch {
                 liveRoom.disconnected.collect { reason ->
                     if (reason != null) {
-                        scheduleFailure(liveRoom, "Соединение с сервером звонков потеряно")
+                        scheduleFailure(liveRoom, currentStrings.groupCallConnectionLost)
                     }
                 }
             }
@@ -331,7 +332,7 @@ class GroupCallRepository(
             val member = known[localIdentity]
             GroupCallParticipant(
                 userId = member?.userId,
-                displayName = "Вы",
+                displayName = currentStrings.callYou,
                 identity = localIdentity,
                 isSpeaking = false,
                 hasVideo = _isCameraEnabled.value,

@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.components.MatrixAvatar
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -47,6 +49,7 @@ fun SpaceChildrenScreen(
     onOpenRoom: (String) -> Unit,
     repository: MatrixRepository = koinInject()
 ) {
+    val strings = rememberAppStrings()
     var children by remember { mutableStateOf<List<PublicRoomItem>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
@@ -56,7 +59,7 @@ fun SpaceChildrenScreen(
         try {
             children = repository.getSpaceChildren(spaceId)
         } catch (e: Exception) {
-            error = e.message ?: "Не удалось загрузить спейс"
+            error = e.message ?: currentStrings.failedToLoadSpace
         }
         loaded = true
     }
@@ -64,10 +67,10 @@ fun SpaceChildrenScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(spaceName.ifBlank { "Спейс" }) },
+                title = { Text(spaceName.ifBlank { strings.spaceChildrenTitle }) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -75,7 +78,7 @@ fun SpaceChildrenScreen(
     ) { paddingValues ->
         when {
             !loaded -> Text(
-                text = "Загрузка…",
+                text = strings.loadingShort,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(paddingValues).padding(16.dp)
@@ -87,7 +90,7 @@ fun SpaceChildrenScreen(
                 modifier = Modifier.padding(paddingValues).padding(16.dp)
             )
             children.isEmpty() -> Text(
-                text = "В спейсе пока нет комнат",
+                text = strings.spaceNoRooms,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(paddingValues).padding(16.dp)
@@ -106,6 +109,7 @@ fun SpaceChildrenScreen(
 
 @Composable
 private fun SpaceChildRow(child: PublicRoomItem, onOpen: () -> Unit) {
+    val strings = rememberAppStrings()
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
             modifier = Modifier
@@ -137,13 +141,13 @@ private fun SpaceChildRow(child: PublicRoomItem, onOpen: () -> Unit) {
                     )
                 }
                 Text(
-                    text = "${child.joinedMembers} участников",
+                    text = strings.membersCount(child.joinedMembers.toInt()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TextButton(onClick = onOpen) {
-                Text("Открыть", style = MaterialTheme.typography.labelLarge)
+                Text(strings.open, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

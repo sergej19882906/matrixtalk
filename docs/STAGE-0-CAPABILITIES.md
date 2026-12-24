@@ -95,27 +95,33 @@ composable `rememberAppStrings()`). Язык по умолчанию `ru`, по�
   аккаунта, смены пароля, email/телефон, PIN, прокси, push rules, key backup,
   экспорт логов; для приватных композиторов (`MediaDeviceSelector`,
   `PinSetupDialog`, `PushRulesSection`) добавлен `rememberAppStrings()`.
+- Остальные экраны: `DevicesScreen`, `RoomSettingsScreen`, `RoomsCatalogScreen`,
+  `SpaceChildrenScreen`, `SpacesScreen`, `SpaceDetailScreen`, `ThreadScreen`,
+  `RoomMediaScreen`, `SearchScreen`, `CallScreen`, `GroupCallScreen`,
+  `IncomingGroupCallDialog`, `PinLockScreen`, `ReactionPicker`, `BridgesScreen`,
+  `ElementCallScreen` — все видимые строки, подписи и тексты диалогов.
+- Сообщения ViewModel: `ChatViewModel`, `HomeViewModel`, `LoginViewModel`,
+  `SettingsViewModel`, `CallViewModel`, `GroupCallViewModel`,
+  `RoomSettingsViewModel`, `DevicesViewModel`, `ThreadViewModel`,
+  `SpacesViewModel` — через `currentStrings` и `withDetail(prefix, detail)`.
+- Промежуточные/внутренние строки: `MatrixRepositoryImpl` (ошибки входа,
+  сессий, верификации, HTML-экспорт), `EventDescriptions`, `PollProtocol`,
+  `Accounts`, `RoomKeysExport`, `GroupCallRepository`, `CallRepository`,
+  `TimeFormat` (даты/дни недели), `PollContent`, `Platform` (Android/Desktop).
 - Уведомления Android: названия/описания каналов (`NotificationChannels`),
   подписи действий inline reply / mark as read.
 - Deep links: подтверждения и тексты (`AppNavigation`).
 - Рабочий стол: подписи трей-меню, уведомления, ответы.
 
-Остаточные (намеренно не переведены в рамках этапа 1):
+Остаточные (намеренно не переведены):
 
-- `DevicesScreen`, `RoomSettingsScreen`, `SpacesScreen`, `SpaceDetailScreen`,
-  `ThreadScreen`, `RoomMediaScreen`, `SearchScreen`, `CallScreen`,
-  `GroupCallScreen`, `IncomingGroupCallDialog`, `PinLockScreen`, `ReactionPicker`
-  (подсказки эмодзи/категории) — строки остаются в коде как русские.
-- Сообщения ViewModel: `ChatViewModel`, `HomeViewModel`, `LoginViewModel`,
-  `SettingsViewModel`, `CallViewModel`, `GroupCallViewModel`, `RoomSettingsViewModel`,
-  `DevicesViewModel`, `ThreadViewModel`, `SpacesViewModel`.
-- Промежуточные/внутренние строки: `MatrixRepositoryImpl`,
-  `EventDescriptions`, `PollProtocol`, `Accounts`, `RoomKeysExport`,
-  `GroupCallRepository`, `CallRepository`, `TimeFormat` (даты/дни недели),
-  `ReactionPicker` (алиасы эмодзи), `PollContent`.
+- Ключевые слова поиска эмодзи в `ReactionPicker` — двуязычные внутренние
+  данные (поиск работает по обоим языкам); UI-подписи пикера переведены.
 - Комментарии в коде не локализуются.
 
-Для перевода следующего слоя нужно добавить свойства в интерфейс `AppStrings`
+Полнота проверена инвентаризацией: в `shared/src/**` (commonMain/androidMain/
+desktopMain) вне `i18n/Localization.kt` не осталось кириллических строковых
+литералов. Для новых строк нужно добавить свойства в интерфейс `AppStrings`
 и реализации `RuStrings`/`EnStrings` — компилятор проверит отсутствие/дубликаты.
 
 ## Этап 2 — Аккаунт и безопасность

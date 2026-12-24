@@ -61,6 +61,9 @@ import com.matrix.messenger.data.model.MessageType
 import com.matrix.messenger.data.model.RoomMediaItem
 import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.rememberAppStrings
+import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.media.MatrixMedia
 import com.matrix.messenger.ui.components.ImageViewer
 import com.matrix.messenger.ui.components.TimeFormat
@@ -112,11 +115,11 @@ class RoomMediaViewModel(
                     item.body.ifBlank { "file" },
                     roomId
                 )
-                checkNotNull(path) { "файл недоступен" }
+                checkNotNull(path) { currentStrings.fileUnavailable }
                 com.matrix.messenger.platform.openLocalFile(path)
             }.onFailure { e ->
                 if (e is CancellationException) throw e
-                _events.send(UiEvent.ShowSnackbar("Не удалось открыть: ${e.message ?: "неизвестная ошибка"}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToOpenAttachment, e.message)))
             }
         }
     }
@@ -138,7 +141,7 @@ class RoomMediaViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = "Не удалось загрузить вложения: ${e.message ?: "неизвестная ошибка"}"
+                    error = currentStrings.withDetail(currentStrings.failedToLoadAttachments, e.message)
                 )
             }
         }
@@ -164,7 +167,7 @@ class RoomMediaViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoadingMore = false,
-                    error = "Не удалось загрузить ещё вложения: ${e.message ?: "неизвестная ошибка"}"
+                    error = currentStrings.withDetail(currentStrings.failedToLoadMoreAttachments, e.message)
                 )
             }
         }
@@ -185,6 +188,7 @@ fun RoomMediaScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val strings = rememberAppStrings()
 
     var currentTab by remember { mutableStateOf(0) } // 0 = Медиа, 1 = Файлы
     var viewerStartId by remember { mutableStateOf<String?>(null) }
@@ -230,7 +234,7 @@ fun RoomMediaScreen(
                 onDismiss = { viewerStartId = null },
                 onDownload = { _ ->
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Скачивание файлов в панели — скоро")
+                        snackbarHostState.showSnackbar(strings.fileDownloadComingSoon)
                     }
                 }
             )
@@ -240,10 +244,10 @@ fun RoomMediaScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Файлы и медиа") },
+                title = { Text(strings.filesAndMedia) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -262,12 +266,12 @@ fun RoomMediaScreen(
                 FilterChip(
                     selected = currentTab == 0,
                     onClick = { currentTab = 0 },
-                    label = { Text("Медиа") }
+                    label = { Text(strings.mediaTab) }
                 )
                 FilterChip(
                     selected = currentTab == 1,
                     onClick = { currentTab = 1 },
-                    label = { Text("Файлы") }
+                    label = { Text(strings.filesTab) }
                 )
             }
 
@@ -281,7 +285,7 @@ fun RoomMediaScreen(
             uiState.error?.let { error ->
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     Text(error, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = viewModel::loadFirstPage) { Text("Повторить") }
+                    TextButton(onClick = viewModel::loadFirstPage) { Text(strings.retry) }
                 }
             }
 
@@ -377,7 +381,7 @@ fun RoomMediaScreen(
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = item.body.ifBlank { "Файл" },
+                                            text = item.body.ifBlank { strings.file },
                                             style = MaterialTheme.typography.bodyMedium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -413,9 +417,10 @@ fun RoomMediaScreen(
 
 @Composable
 private fun EmptyMediaHint() {
+    val strings = rememberAppStrings()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(
-            text = "Пока нет вложений",
+            text = strings.noAttachmentsYet,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

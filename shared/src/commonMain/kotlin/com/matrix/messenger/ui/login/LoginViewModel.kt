@@ -93,9 +93,9 @@ class LoginViewModel(
             if (state.username.isBlank() || state.password.isBlank()) {
                 _uiState.value = _uiState.value.copy(
                     error = if (state.useAccessToken) {
-                        "Введите user ID и access token"
+                        strings.authEnterToken
                     } else {
-                        "Введите логин и пароль"
+                        strings.loginFieldsRequired
                     }
                 )
                 return@launch
@@ -129,14 +129,14 @@ class LoginViewModel(
                     is LoginResult.Error -> showLoginError(result.message)
                 }
             } catch (e: TimeoutCancellationException) {
-                showLoginError("Сервер не ответил за 60 секунд. Проверьте адрес сервера и подключение к сети.")
+                showLoginError(strings.authTimeout)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: LinkageError) {
                 logError("Login", "Matrix client dependency failed to load", e)
-                showLoginError("Не удалось загрузить компонент Matrix-клиента. Переустановите приложение.")
+                showLoginError(strings.authClientComponentFailed)
             } catch (e: Exception) {
-                showLoginError(e.message ?: "Не удалось выполнить вход")
+                showLoginError(e.message ?: strings.authLoginFailed)
             } finally {
                 _uiState.value = _uiState.value.copy(isLoading = false)
             }

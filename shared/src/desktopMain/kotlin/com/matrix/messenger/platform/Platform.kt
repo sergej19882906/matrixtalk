@@ -1,5 +1,6 @@
 package com.matrix.messenger.platform
 
+import com.matrix.messenger.i18n.currentStrings
 import java.awt.Desktop
 import com.matrix.messenger.data.call.CallSignalingCommand
 import java.awt.FileDialog
@@ -14,7 +15,7 @@ actual class PlatformContext
 
 private fun pickFile(allowedTypes: List<String>): FileResult? {
     val chooser = JFileChooser().apply {
-        dialogTitle = "Выбрать файл"
+        dialogTitle = currentStrings.filePickerTitle
         isMultiSelectionEnabled = false
         val extensions = allowedTypes.flatMap { type ->
             when (type) {
@@ -25,7 +26,7 @@ private fun pickFile(allowedTypes: List<String>): FileResult? {
             }
         }.distinct()
         if (extensions.isNotEmpty()) {
-            fileFilter = FileNameExtensionFilter("Допустимые файлы", *extensions.toTypedArray())
+            fileFilter = FileNameExtensionFilter(currentStrings.fileFilterName, *extensions.toTypedArray())
         }
     }
 
@@ -105,7 +106,7 @@ actual fun openLocalFile(path: String) {
 
 actual fun exportFile(fileName: String, bytes: ByteArray) {
     val chooser = JFileChooser().apply {
-        dialogTitle = "Сохранить файл"
+        dialogTitle = currentStrings.saveFileTitle
         selectedFile = File(fileName)
     }
     if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {

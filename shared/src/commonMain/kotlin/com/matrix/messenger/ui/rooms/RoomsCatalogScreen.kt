@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.PublicRoomItem
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.components.MatrixAvatar
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -42,6 +43,7 @@ fun RoomsCatalogScreen(
     viewModel: RoomsCatalogViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val strings = rememberAppStrings()
 
     LaunchedEffect(uiState.joinedRoomId) {
         val joined = uiState.joinedRoomId
@@ -54,10 +56,10 @@ fun RoomsCatalogScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Каталог комнат") },
+                title = { Text(strings.roomCatalog) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -68,14 +70,14 @@ fun RoomsCatalogScreen(
                 value = uiState.query,
                 onValueChange = viewModel::onQueryChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Поиск по каталогу сервера…") },
+                placeholder = { Text(strings.roomCatalogSearchPlaceholder) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge
             )
             when {
                 uiState.isLoading -> Text(
-                    text = "Загрузка…",
+                    text = strings.loadingShort,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp)
@@ -87,7 +89,7 @@ fun RoomsCatalogScreen(
                     modifier = Modifier.padding(16.dp)
                 )
                 uiState.searched && uiState.rooms.isEmpty() -> Text(
-                    text = "Комнаты не найдены",
+                    text = strings.roomsNotFound,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp)
@@ -107,6 +109,7 @@ fun RoomsCatalogScreen(
 
 @Composable
 private fun PublicRoomRow(room: PublicRoomItem, onJoin: () -> Unit) {
+    val strings = rememberAppStrings()
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -135,13 +138,13 @@ private fun PublicRoomRow(room: PublicRoomItem, onJoin: () -> Unit) {
                     )
                 }
                 Text(
-                    text = "${room.joinedMembers} участников",
+                    text = strings.membersCount(room.joinedMembers.toInt()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TextButton(onClick = onJoin) {
-                Text("Вступить", style = MaterialTheme.typography.labelLarge)
+                Text(strings.joinAction, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

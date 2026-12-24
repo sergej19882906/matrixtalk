@@ -34,6 +34,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.matrix.messenger.data.model.Message
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.media.MatrixMedia
 
 /**
@@ -47,6 +48,7 @@ fun ImageViewer(
     onDismiss: () -> Unit,
     onDownload: (Message) -> Unit
 ) {
+    val strings = rememberAppStrings()
     if (images.isEmpty()) return
     val startIndex = images.indexOfFirst { it.eventId == startMessageId }.coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = startIndex) { images.size }
@@ -132,14 +134,14 @@ fun ImageViewer(
                 IconButton(onClick = { onDownload(images[pagerState.currentPage]) }) {
                     Icon(
                         Icons.Default.Download,
-                        contentDescription = "Скачать",
+                        contentDescription = strings.downloadDesc,
                         tint = Color.White
                     )
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(
                         Icons.Default.Close,
-                        contentDescription = "Закрыть",
+                        contentDescription = strings.close,
                         tint = Color.White
                     )
                 }

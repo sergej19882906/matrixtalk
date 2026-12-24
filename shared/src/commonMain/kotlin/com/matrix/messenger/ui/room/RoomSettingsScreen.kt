@@ -73,6 +73,9 @@ import com.matrix.messenger.data.model.RoomMemberInfo
 import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.model.RoomSettingsInfo
 import com.matrix.messenger.platform.rememberFilePicker
+import com.matrix.messenger.i18n.AppStrings
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.ui.components.MatrixAvatar
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -97,6 +100,7 @@ fun RoomSettingsScreen(
     val busy by viewModel.busy.collectAsState()
     val message by viewModel.message.collectAsState()
     val ignoredUsers by viewModel.ignoredUsers.collectAsState()
+    val strings = rememberAppStrings()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val pickAvatar = rememberFilePicker(listOf("image/*")) { file ->
@@ -124,10 +128,10 @@ fun RoomSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Настройки комнаты") },
+                title = { Text(strings.roomSettingsTitle) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -173,7 +177,7 @@ fun RoomSettingsScreen(
                         ) {
                             Icon(
                                 Icons.Default.PhotoCamera,
-                                contentDescription = "Изменить аватар",
+                                contentDescription = strings.editFieldDesc(strings.avatarUpdated),
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -198,8 +202,8 @@ fun RoomSettingsScreen(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = buildString {
-                            append(if (info.isEncrypted) "Шифрование включено" else "Без шифрования")
-                            append(" · ${info.memberCount} участн.")
+                            append(if (info.isEncrypted) strings.encryptionEnabledInRoom else strings.encryptionOff)
+                            append(" · ${strings.membersCount(info.memberCount)}")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -211,7 +215,7 @@ fun RoomSettingsScreen(
 
             // Name
             SettingFieldRow(
-                label = "Название",
+                label = strings.roomNameLabel,
                 value = info.name,
                 onEdit = { editingName = true },
                 editable = info.canEdit
@@ -220,9 +224,9 @@ fun RoomSettingsScreen(
 
             // Topic
             SettingFieldRow(
-                label = "Описание",
+                label = strings.roomTopicLabel,
                 value = info.topic,
-                emptyHint = "Добавить описание",
+                emptyHint = strings.addTopicHint,
                 onEdit = { editingTopic = true },
                 editable = info.canEdit
             )
@@ -246,7 +250,7 @@ fun RoomSettingsScreen(
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.width(12.dp))
-                Text("Уведомления", style = MaterialTheme.typography.bodyLarge)
+                Text(strings.sectionNotifications, style = MaterialTheme.typography.bodyLarge)
             }
             RoomNotificationLevel.entries.forEach { level ->
                 Row(
@@ -262,9 +266,9 @@ fun RoomSettingsScreen(
                     )
                     Text(
                         text = when (level) {
-                            RoomNotificationLevel.ALL_MESSAGES -> "Все сообщения"
-                            RoomNotificationLevel.MENTIONS_ONLY -> "Только упоминания"
-                            RoomNotificationLevel.MUTE -> "Без звука"
+                            RoomNotificationLevel.ALL_MESSAGES -> strings.notificationAllMessages
+                            RoomNotificationLevel.MENTIONS_ONLY -> strings.notificationMentionsOnly
+                            RoomNotificationLevel.MUTE -> strings.notificationMute
                         },
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -294,9 +298,9 @@ fun RoomSettingsScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Ссылка на комнату", style = MaterialTheme.typography.bodyLarge)
+                        Text(strings.roomLinkLabel, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            text = "Скопировать matrix.to",
+                            text = strings.copyMatrixTo,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -327,9 +331,9 @@ fun RoomSettingsScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Файлы и медиа", style = MaterialTheme.typography.bodyLarge)
+                    Text(strings.filesAndMedia, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Медиа и файлы этой комнаты",
+                        text = strings.filesAndMediaDesc,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -359,9 +363,9 @@ fun RoomSettingsScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Экспорт переписки", style = MaterialTheme.typography.bodyLarge)
+                    Text(strings.exportChatLabel, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Сохранить историю комнаты в файл",
+                        text = strings.exportChatDesc,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -378,7 +382,7 @@ fun RoomSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Участники (${members.size})",
+                    text = strings.participantsWithCount(members.size),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -387,7 +391,7 @@ fun RoomSettingsScreen(
                     TextButton(onClick = { inviting = true }) {
                         Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Пригласить")
+                        Text(strings.invite)
                     }
                 }
             }
@@ -396,7 +400,7 @@ fun RoomSettingsScreen(
             OutlinedTextField(
                 value = memberSearch,
                 onValueChange = { memberSearch = it },
-                placeholder = { Text("Поиск участников") },
+                placeholder = { Text(strings.searchMembersPlaceholder) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -419,7 +423,7 @@ fun RoomSettingsScreen(
             }
             if (visibleMembers.isEmpty() && query.isNotEmpty()) {
                 Text(
-                    text = "Никого не найдено",
+                    text = strings.noMembersFound,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 12.dp)
@@ -437,7 +441,7 @@ fun RoomSettingsScreen(
             ) {
                 Icon(Icons.Default.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Выйти из комнаты")
+                Text(strings.leaveRoomAction)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -446,7 +450,7 @@ fun RoomSettingsScreen(
     // Edit name dialog
     if (editingName) {
         EditValueDialog(
-            title = "Название комнаты",
+            title = strings.roomNameDialog,
             initial = settings?.name.orEmpty(),
             onDismiss = { editingName = false },
             onConfirm = { value ->
@@ -459,7 +463,7 @@ fun RoomSettingsScreen(
     // Edit topic dialog
     if (editingTopic) {
         EditValueDialog(
-            title = "Описание",
+            title = strings.roomTopicLabel,
             initial = settings?.topic.orEmpty(),
             multiline = true,
             onDismiss = { editingTopic = false },
@@ -475,7 +479,7 @@ fun RoomSettingsScreen(
         var inviteUserId by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { inviting = false },
-            title = { Text("Пригласить пользователя") },
+            title = { Text(strings.inviteUser) },
             text = {
                 OutlinedTextField(
                     value = inviteUserId,
@@ -492,10 +496,10 @@ fun RoomSettingsScreen(
                         viewModel.inviteUser(inviteUserId.trim())
                     },
                     enabled = inviteUserId.trim().startsWith("@") && inviteUserId.trim().contains(":")
-                ) { Text("Пригласить") }
+                ) { Text(strings.invite) }
             },
             dismissButton = {
-                TextButton(onClick = { inviting = false }) { Text("Отмена") }
+                TextButton(onClick = { inviting = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -545,12 +549,12 @@ fun RoomSettingsScreen(
     reportingMember?.let { member ->
         AlertDialog(
             onDismissRequest = { reportingMember = null },
-            title = { Text("Пожаловаться на пользователя") },
+            title = { Text(strings.reportUserTitle) },
             text = {
                 OutlinedTextField(
                     value = reportUserReason,
                     onValueChange = { reportUserReason = it },
-                    label = { Text("Причина (необязательно)") },
+                    label = { Text(strings.reportReasonHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -560,10 +564,10 @@ fun RoomSettingsScreen(
                     viewModel.reportUser(member.userId, reportUserReason)
                     reportingMember = null
                     reportUserReason = ""
-                }) { Text("Отправить") }
+                }) { Text(strings.send) }
             },
             dismissButton = {
-                TextButton(onClick = { reportingMember = null }) { Text("Отмена") }
+                TextButton(onClick = { reportingMember = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -572,8 +576,8 @@ fun RoomSettingsScreen(
     if (showExportDialog) {
         AlertDialog(
             onDismissRequest = { showExportDialog = false },
-            title = { Text("Экспорт переписки") },
-            text = { Text("Экспортируется вся доступная история комнаты") },
+            title = { Text(strings.exportChatLabel) },
+            text = { Text(strings.exportHistoryHint) },
             confirmButton = {
                 Row {
                     TextButton(
@@ -600,18 +604,18 @@ fun RoomSettingsScreen(
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
-            title = { Text("Выйти из комнаты") },
-            text = { Text("Вы покинете комнату и удалите её из списка чатов.") },
+            title = { Text(strings.leaveRoomAction) },
+            text = { Text(strings.leaveRoomConfirmText) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLeave = false
                     viewModel.leaveRoom(onLeft = onLeftRoom)
                 }) {
-                    Text("Выйти", color = MaterialTheme.colorScheme.error)
+                    Text(strings.leaveAction, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLeave = false }) { Text("Отмена") }
+                TextButton(onClick = { confirmLeave = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -623,7 +627,8 @@ private fun SettingFieldRow(
     value: String?,
     emptyHint: String? = null,
     editable: Boolean,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    strings: AppStrings = currentStrings
 ) {
     Row(
         modifier = Modifier
@@ -652,7 +657,7 @@ private fun SettingFieldRow(
         if (editable) {
             Icon(
                 Icons.Default.Edit,
-                contentDescription = "Изменить $label",
+                contentDescription = strings.editFieldDesc(label),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
@@ -661,7 +666,12 @@ private fun SettingFieldRow(
 }
 
 @Composable
-private fun MemberRow(member: RoomMemberInfo, canModerate: Boolean, onClick: () -> Unit) {
+private fun MemberRow(
+    member: RoomMemberInfo,
+    canModerate: Boolean,
+    onClick: () -> Unit,
+    strings: AppStrings = currentStrings
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -685,7 +695,7 @@ private fun MemberRow(member: RoomMemberInfo, canModerate: Boolean, onClick: () 
                 }
             }
             Text(
-                text = if (member.isSelf) "Вы · ${member.userId}" else member.userId,
+                text = if (member.isSelf) strings.youWithId(member.userId) else member.userId,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -693,8 +703,8 @@ private fun MemberRow(member: RoomMemberInfo, canModerate: Boolean, onClick: () 
             )
         }
         val badge = when {
-            member.powerLevel >= 100 -> "Админ"
-            member.powerLevel >= 50 -> "Модератор"
+            member.powerLevel >= 100 -> strings.roleAdmin
+            member.powerLevel >= 50 -> strings.roleModerator
             else -> null
         }
         if (badge != null) {
@@ -735,7 +745,8 @@ private fun MemberCardSheet(
     onUnban: () -> Unit,
     onPowerLevel: (Long) -> Unit,
     onToggleIgnore: () -> Unit,
-    onReport: () -> Unit
+    onReport: () -> Unit,
+    strings: AppStrings = currentStrings
 ) {
     val canModerateTarget = !member.isSelf && member.powerLevel < info.myPowerLevel
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -758,7 +769,7 @@ private fun MemberCardSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "Уровень прав: ${member.powerLevel}",
+                text = strings.powerLevelLabel(member.powerLevel.toInt()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -767,7 +778,7 @@ private fun MemberCardSheet(
             if (member.membership == "ban") {
                 if (info.canBan) {
                     SheetAction(
-                        text = "Разбанить",
+                        text = strings.unbanAction,
                         icon = Icons.Default.VerticalAlignTop,
                         enabled = !busy,
                         onClick = onUnban
@@ -775,7 +786,7 @@ private fun MemberCardSheet(
                 }
             } else if (info.canBan && canModerateTarget) {
                 SheetAction(
-                    text = "Забанить",
+                    text = strings.banAction,
                     icon = Icons.Default.Block,
                     enabled = !busy,
                     onClick = onBan,
@@ -784,7 +795,7 @@ private fun MemberCardSheet(
             }
             if (info.canKick && canModerateTarget) {
                 SheetAction(
-                    text = "Исключить из комнаты",
+                    text = strings.kickAction,
                     icon = Icons.Default.PersonRemove,
                     enabled = !busy,
                     onClick = onKick,
@@ -793,14 +804,14 @@ private fun MemberCardSheet(
             }
             if (!member.isSelf) {
                 SheetAction(
-                    text = if (isIgnored) "Разблокировать" else "Заблокировать",
+                    text = if (isIgnored) strings.unignoreAction else strings.ignoreAction,
                     icon = Icons.Default.Block,
                     enabled = !busy,
                     onClick = onToggleIgnore,
                     destructive = !isIgnored
                 )
                 SheetAction(
-                    text = "Пожаловаться на пользователя",
+                    text = strings.reportUserTitle,
                     icon = Icons.Default.Flag,
                     enabled = !busy,
                     onClick = onReport
@@ -809,7 +820,7 @@ private fun MemberCardSheet(
             if (info.canChangePowerLevels && !member.isSelf) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Изменить уровень прав",
+                    text = strings.changePowerLevel,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth()
@@ -818,7 +829,7 @@ private fun MemberCardSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    listOf(0L to "Участник", 50L to "Модератор", 100L to "Админ").forEach { (level, label) ->
+                    listOf(0L to strings.roleMember, 50L to strings.roleModerator, 100L to strings.roleAdmin).forEach { (level, label) ->
                         TextButton(
                             onClick = { onPowerLevel(level) },
                             enabled = !busy && level < info.myPowerLevel
@@ -864,7 +875,8 @@ private fun EditValueDialog(
     initial: String,
     multiline: Boolean = false,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String) -> Unit,
+    strings: AppStrings = currentStrings
 ) {
     var value by remember { mutableStateOf(initial) }
     AlertDialog(
@@ -886,11 +898,11 @@ private fun EditValueDialog(
             ) {
                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Сохранить")
+                Text(strings.save)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
         }
     )
 }

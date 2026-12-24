@@ -325,6 +325,8 @@ interface AppStrings {
     val noAttachmentsInHistory: String
     fun roomCallOngoing(participants: Int): String
     val join: String
+    val joinAction: String
+    val unknownReason: String
     fun pinnedCount(count: Int): String
     fun selectedCount(count: Int): String
     val chatListLoading: String
@@ -451,6 +453,471 @@ interface AppStrings {
     val urlPreviewsSetting: String
     val urlPreviewsSettingDesc: String
     fun authUnknownStage(stage: String): String
+
+    // Full localization: common labels and formatting
+    val errorUnknown: String
+    val refresh: String
+    val gotIt: String
+    val copy: String
+    val copied: String
+    val loadingShort: String
+    val settingUp: String
+    val confirm: String
+    val enableAction: String
+    val today: String
+    val yesterday: String
+    fun monthName(monthNumber: Int): String
+    fun weekdayName(isoDayNumber: Int): String
+
+    // Emoji picker
+    val reactionSearchPlaceholder: String
+    val reactionFrequent: String
+    val reactionCustomEmoji: String
+    val nothingFound: String
+
+    // Devices, verification, keys
+    val devicesTitle: String
+    val renameDeviceTitle: String
+    val deviceNameLabel: String
+    val deleteDeviceTitle: String
+    fun deleteDeviceBody(deviceName: String): String
+    val confirmationTitle: String
+    val accountPasswordLabel: String
+    val backupEnabledTitle: String
+    val backupRecoveryKeyWarning: String
+    val savedAction: String
+    val verificationCancelledTitle: String
+    val verificationCancelledFallback: String
+    val thisSession: String
+    val trustVerifiedCrossSigned: String
+    val trustUnverifiedRecovery: String
+    val trustUnknown: String
+    val recoveryKeyLabel: String
+    val keysExportImportTitle: String
+    val keysExportImportDesc: String
+    val passphraseLabel: String
+    val exportAction: String
+    val importAction: String
+    val keyBackupSectionTitle: String
+    fun keyBackupActive(version: String): String
+    val keyBackupNotConfigured: String
+    val thisDeviceLower: String
+    val renameAction: String
+    val verifyAction: String
+    val inactiveMoreMonth: String
+    fun activeDaysAgo(days: Int): String
+    fun activeToday(time: String): String
+    val sessionVerified: String
+    val verificationErrorPrefix: String
+    val failedToLoadDevices: String
+    val tokenInvalid: String
+    val failedToSetupBackup: String
+    val keysExported: String
+    val exportErrorPrefix: String
+    fun importedSessions(count: Int): String
+    val importErrorPrefix: String
+    val failedToReadFile: String
+    val failedToStartVerification: String
+    val renameErrorPrefix: String
+    val failedToDeleteDevice: String
+
+    // Room settings
+    val roomSettingsTitle: String
+    val reportReasonHint: String
+    val encryptionOff: String
+    val membersShort: String
+    val roomNameLabel: String
+    val roomTopicLabel: String
+    val addTopicHint: String
+    val notificationAllMessages: String
+    val notificationMentionsOnly: String
+    val notificationMute: String
+    val roomLinkLabel: String
+    val copyMatrixTo: String
+    val filesAndMedia: String
+    val filesAndMediaDesc: String
+    val mediaTab: String
+    val filesTab: String
+    val noAttachmentsYet: String
+    val fileDownloadComingSoon: String
+    val failedToLoadAttachments: String
+    val failedToLoadMoreAttachments: String
+    val proxySavedRestart: String
+    val failedToLoadNotificationSettings: String
+    val failedToLoadProxySettings: String
+    val failedToLoadLinkPreviewSetting: String
+    val failedToSaveAudioInput: String
+    val failedToSaveCamera: String
+    val failedToSaveTheme: String
+    val failedToSavePalette: String
+    val failedToSaveLanguage: String
+    val failedToSaveFlag: String
+    val failedToSaveProxy: String
+    val failedToLoadPushRules: String
+    val failedToChangeNotificationSettings: String
+    val failedToLogoutTryAgain: String
+    val failedToDeactivateTryAgain: String
+    val failedToChangePasswordTryAgain: String
+    val passwordChanged: String
+    val failedToLoadLinkedAddresses: String
+    val failedToUnlinkAddress: String
+    val failedToSaveNotificationSettings: String
+    val failedToSaveLinkPreviewSetting: String
+    val failedToSaveName: String
+    val statusUpdated: String
+    val failedToSaveStatusPrefix: String
+    val exportChatLabel: String
+    val exportChatDesc: String
+    fun participantsWithCount(count: Int): String
+    val searchMembersPlaceholder: String
+    val noMembersFound: String
+    val leaveRoomAction: String
+    val roomNameDialog: String
+    val reportUserTitle: String
+    val exportHistoryHint: String
+    val leaveRoomConfirmText: String
+    val leaveAction: String
+    fun editFieldDesc(label: String): String
+    fun youWithId(id: String): String
+    val roleAdmin: String
+    val roleModerator: String
+    val roleMember: String
+    fun powerLevelLabel(level: Int): String
+    val unbanAction: String
+    val banAction: String
+    val kickAction: String
+    val unignoreAction: String
+    val ignoreAction: String
+    val changePowerLevel: String
+    val failedToIgnoreUser: String
+    val userIgnored: String
+    val failedToUnignoreUser: String
+    val userUnignored: String
+    val failedToSendReport: String
+    val reportSent: String
+    val failedToEndPoll: String
+    val pollEnded: String
+    val linkCopied: String
+    val failedToRenameRoom: String
+    val roomNameSaved: String
+    val failedToSaveTopic: String
+    val topicSaved: String
+    val failedToUploadAvatar: String
+    val avatarUpdated: String
+    val failedToChangeNotifications: String
+    val failedToInviteUser: String
+    val invitationSent: String
+    val failedToKickMember: String
+    val memberKicked: String
+    val failedToBanMember: String
+    val memberBanned: String
+    val failedToUnbanMember: String
+    val memberUnbanned: String
+    val failedToChangePermissions: String
+    val permissionsUpdated: String
+    val failedToLeaveRoom: String
+    val failedToExportChat: String
+    val exportReady: String
+
+    // Bridges
+    val bridgesTitle: String
+    val bridgesRunningTitle: String
+    val bridgesNoneRunning: String
+    fun bridgeRunningLine(network: String, count: Int, configured: Boolean): String
+    val bridgesConnectTitle: String
+    val bridgesConnectDesc: String
+    fun bridgeSetupTitle(name: String): String
+    fun bridgeImageHint(image: String): String
+    val bridgesConfigureAction: String
+    fun bridgeCategory(id: String): String
+    fun bridgeSummary(id: String): String
+    fun bridgeSetup(id: String): String
+
+    // Spaces and room directory
+    val spaceFallback: String
+    val copyLinkDesc: String
+    val manageAction: String
+    val retryLoad: String
+    fun spaceSummary(members: Int, loadedRooms: Int): String
+    fun subspacesCount(count: Int): String
+    fun roomsCount(count: Int): String
+    val noRoomsInSpace: String
+    val addRoomAction: String
+    val leaveSpaceAction: String
+    val spaceLinkUnavailable: String
+    val spaceLinkCopiedHint: String
+    val noTopic: String
+    fun roomMembersRule(members: Int, rule: String): String
+    val roomTypeUnknown: String
+    val joiningAction: String
+    fun leaveSpaceConfirm(name: String): String
+    fun leaveSpaceBody(name: String): String
+    val noSuitableRooms: String
+    val recommendedLabel: String
+    val moveUpDesc: String
+    val moveDownDesc: String
+    val removeRecommendationDesc: String
+    val recommendDesc: String
+    val removeLinkDesc: String
+    val spaceChildrenTitle: String
+    val spaceNoRooms: String
+    fun membersCount(count: Int): String
+    val roomCatalogSearchPlaceholder: String
+    val roomsNotFound: String
+    val spacesEmpty: String
+    val spacesEmptyHint: String
+    fun spacesLoaded(count: Int): String
+    val failedToLoadRooms: String
+    val failedToLoadSpaces: String
+    val failedToLeave: String
+    val failedToLoadSpace: String
+    val failedToJoin: String
+    val failedToChangeOrder: String
+    val failedToChangeStatus: String
+    val failedToRemoveLink: String
+    val failedToAddRoom: String
+    val failedToLoadCatalog: String
+
+    // Threads
+    val threadTitle: String
+    val threadReplyPlaceholder: String
+    val originalMessage: String
+    val loadingOriginalMessage: String
+    val originalMessageUnavailable: String
+    fun threadLoadedReplies(count: Int): String
+    val deleteMessageConfirm: String
+    val failedToLoadReplies: String
+    val failedToLoadPinnedMessages: String
+    val failedToLoadReadReceipts: String
+    val failedToLoadOriginal: String
+    val failedToSendReply: String
+    val reactionError: String
+    val failedToChangePin: String
+    val editError: String
+    val deleteError: String
+    val voteError: String
+    val failedToOpenAttachment: String
+    val fileUnavailable: String
+    val failedToPlayAudio: String
+
+    // Calls
+    val callIncomingVideo: String
+    val callIncomingAudio: String
+    val callOutgoing: String
+    fun screenShareWithDuration(duration: String): String
+    val callSwitchCamera: String
+    val callSpeaker: String
+    val callEnd: String
+    val callEndDesc: String
+    val groupCallConnecting: String
+    val groupCallReconnecting: String
+    val groupCallInterrupted: String
+    val groupCallTitle: String
+    val groupCallEmpty: String
+    val incomingGroupCallTitle: String
+    val outgoingVideoCall: String
+    val outgoingVoiceCall: String
+    val incomingVoiceCall: String
+    val callErrorPrefix: String
+    val callConnectionFailed: String
+    val groupCallConnectionLost: String
+    val callYou: String
+    val screenCaptureNoPermission: String
+    val failedToStartScreenShare: String
+    val failedToInitAudio: String
+    val elementCallWebClient: String
+    val cameraFrontSuffix: String
+    val cameraBackSuffix: String
+
+    // Push, notifications and platform dialogs
+    val pushStatusActive: String
+    val pushStatusPending: String
+    fun pushStatusFailed(reason: String): String
+    val pushStatusDisabled: String
+    val pushStatusUnavailable: String
+    val keyExportChooser: String
+    val voiceBroadcastChannel: String
+    val voiceBroadcastOngoingTitle: String
+    val voiceBroadcastOngoingText: String
+    val liveLocationChannel: String
+    val liveLocationOngoingText: String
+    val liveLocationActiveTitle: String
+    val groupCallsChannel: String
+    val groupCallOngoingTitle: String
+    val screenShareChannel: String
+    val screenShareOngoingTitle: String
+    val personalCall: String
+    val filePickerTitle: String
+    val fileFilterName: String
+    val saveFileTitle: String
+
+    // Polls
+    val pollEndedShort: String
+    fun pollVotes(voters: Int): String
+    val pollResultsHidden: String
+    val pollFallbackVoted: String
+    val pollEndedMessage: String
+    val pollFallbackEnded: String
+
+    // Lock, search, avatars
+    val lockLoading: String
+    fun lockRetryIn(seconds: Long): String
+    val lockCheckingPin: String
+    val lockEnterPin: String
+    val backspaceDesc: String
+    val pinMust4Digits: String
+    val enterCurrentPin: String
+    val tooManyAttempts: String
+    val wrongPin: String
+    val lockSettingsSaveFailed: String
+    val searchAllChatsPlaceholder: String
+    val searching: String
+    val searchFailed: String
+    val downloadDesc: String
+    fun avatarDesc(name: String): String
+
+    // Event descriptions
+    fun eventDisplayNameChanged(subject: String, newDisplayName: String?): String
+    fun eventProfileUpdated(subject: String): String
+    fun eventMemberInfoUpdated(sender: String, subject: String): String
+    fun eventJoined(sender: String): String
+    fun eventAdded(sender: String, subject: String): String
+    fun eventInvited(sender: String, subject: String): String
+    fun eventBanned(sender: String, subject: String): String
+    fun eventLeft(sender: String): String
+    fun eventKicked(sender: String, subject: String): String
+    fun eventKnocking(subject: String): String
+    fun eventMembershipChanged(sender: String, subject: String, membership: String): String
+    fun eventTopicChanged(sender: String, topic: String?): String
+    fun eventNameChanged(sender: String, name: String?): String
+    fun eventAvatarChanged(sender: String): String
+
+    // Chat and home operations
+    val verificationError: String
+    val cancelVerificationError: String
+    val failedToLoadMessages: String
+    val failedToLoadRoomInfo: String
+    val failedToLoadRoomTrust: String
+    val failedToLoadTyping: String
+    val failedToLoadTypingStatus: String
+    val failedToSendTyping: String
+    val specifyUserId: String
+    val specifyAliasOrRoomId: String
+    fun joinedTarget(target: String): String
+    val leftRoom: String
+    val helpCommands: String
+    fun unknownCommand(command: String): String
+    val fileSendError: String
+    val videoSendError: String
+    val stickerSendError: String
+    val failedToLoadStickerPacks: String
+    val failedToLoadPacks: String
+    val failedToAddPack: String
+    val packAdded: String
+    val failedToRemovePack: String
+    val packRemoved: String
+    fun deletedCount(count: Int): String
+    val forwardError: String
+    fun forwardedCount(count: Int): String
+    val forwarded: String
+    val failedToLoadChatList: String
+    val failedToStartLiveLocation: String
+    val liveLocationStarted: String
+    val failedToStopLiveLocation: String
+    val locationSendError: String
+    val voiceRecordingStartFailed: String
+    val recordingNotSaved: String
+    val voiceSendError: String
+    val failedToOpenAudio: String
+    val playbackError: String
+    val failedToLoadBroadcastChunk: String
+    val failedToStartBroadcast: String
+    val failedToStopBroadcast: String
+    val failedToOpenFile: String
+    val fileOpenError: String
+    val leaveRoomError: String
+    val inviteUserIdPrompt: String
+    val failedToInvite: String
+    val failedToCreatePoll: String
+    val failedToVote: String
+    val failedToSwitchAccount: String
+    val failedToDeleteAccount: String
+    val failedToAcceptInvite: String
+    val failedToDeclineInvite: String
+    val createChatError: String
+    val joinRoomError: String
+    val profileNameUpdated: String
+    val profileNameUpdateError: String
+    val avatarUploadError: String
+    val chatRemoved: String
+    val chatDeleteError: String
+    val failedToChangeFavorite: String
+    val authEnterToken: String
+    val authTimeout: String
+    val authClientComponentFailed: String
+    val authLoginFailed: String
+
+    // Repository messages
+    val actionErrorPrefix: String
+    fun restoreSessionFailed(detail: String): String
+    val failedToRestoreSessionPrefix: String
+    val sendErrorPrefix: String
+    val reactionSendError: String
+    val loadErrorPrefix: String
+    val loginErrorTitle: String
+    val loginTokenErrorTitle: String
+    val loginSsoErrorTitle: String
+    val syncError: String
+    val syncStopped: String
+    val accountNotFound: String
+    val accountSessionExpiredLong: String
+    val accountActiveUseLogout: String
+    fun serverDidNotEndSession(code: Int): String
+    fun sessionExpiredForUser(userId: String): String
+    val selectedFileEmpty: String
+    val invalidStickerUrl: String
+    val failedToLoadSticker: String
+    val myStickers: String
+    val roomPack: String
+    fun packName(stateKey: String): String
+    val invalidRoomReference: String
+    val notRoomLink: String
+    val noStickerPacksInRoom: String
+    val failedToDetermineHistoryStart: String
+    val serverNoHistoryToken: String
+    fun attachmentPrefix(body: String): String
+    fun locationPrefix(body: String): String
+    fun stickerPrefix(body: String): String
+    val voiceMessagePrefix: String
+    val pollPrefix: String
+    val liveLocationPrefix: String
+    fun exportHtmlTitle(roomId: String): String
+    val exportHtmlHeading: String
+    fun exportHtmlRoomLine(roomId: String): String
+    val broadcastAlreadyRunning: String
+    val attachmentFallback: String
+    val crossSigningNotConfigured: String
+    val verificationMethodUnavailable: String
+    val encryptionKeysUnavailable: String
+    val roomForEventNotFound: String
+    val redactionReason: String
+    val chooseImageFile: String
+    val tooManyConfirmAttempts: String
+    val unsupportedAuthType: String
+    val notSignedIn: String
+    val wrongPasswordOrServerRefusal: String
+    val sessionExpiredTokenRejected: String
+    val pollTooFewOptions: String
+    val voiceBroadcastStarted: String
+    val voiceBroadcastEnded: String
+    val roomUpdatedNewVersion: String
+    val encryptionEnabledInRoom: String
+    val replyFallbackMessage: String
+    val localAccountReadFailed: String
+    val localStoreUnreadable: String
+    val failedToMoveLocalAccount: String
+    val invalidPassphraseOrFile: String
+    val sessionExpiredFragment: String
 }
 
 object RuStrings : AppStrings {
@@ -646,6 +1113,7 @@ object RuStrings : AppStrings {
     override val ruleNoNotifySuffix = " (без уведомления)"
     override val defaultDeviceLabel = "По умолчанию"
     override val deviceLabel = "Устройство"
+    override fun deviceLabel(id: String) = "Устройство $id"
     override val logsPrepared = "Журналы подготовлены"
     override val shareLogs = "Поделиться журналами (для баг-репорта)"
     override val clientDesc = "Клиент Matrix на Kotlin Multiplatform"
@@ -735,7 +1203,6 @@ object RuStrings : AppStrings {
     override val pollUnavailable = "Голосование недоступно"
     override val keyVerificationRequest = "Запрос верификации ключа"
     override val deviceUnknown = "неизвестно"
-    override fun deviceLabel(id: String) = "Устройство $id"
     override val elementVerificationHint = "Element отменяет запросы верификации из чата — верифицируйте эту сессию через Настройки → Сессии в Element"
     override val playVideo = "Воспроизвести видео"
     override fun audioUnavailable(body: String) = "Аудио: $body · воспроизведение недоступно"
@@ -755,6 +1222,8 @@ object RuStrings : AppStrings {
     override val noAttachmentsInHistory = "В загруженной истории нет вложений"
     override fun roomCallOngoing(participants: Int) = "В комнате идёт звонок ($participants)"
     override val join = "Присоединиться"
+    override val joinAction = "Вступить"
+    override val unknownReason = "неизвестная причина"
     override fun pinnedCount(count: Int) = "Закреплённые: $count"
     override fun selectedCount(count: Int) = "Выбрано: $count"
     override val chatListLoading = "Список чатов загружается…"
@@ -883,6 +1352,511 @@ object RuStrings : AppStrings {
     override val urlPreviewsSetting = "Предпросмотр ссылок"
     override val urlPreviewsSettingDesc = "Ссылки из сообщений отправляются на ваш homeserver, чтобы получить заголовок и картинку. Выключено — ссылки не покидают устройство."
     override fun authUnknownStage(stage: String) = "Сервер требует неподдерживаемый шаг: $stage"
+
+    override val errorUnknown = "неизвестная ошибка"
+    override val refresh = "Обновить"
+    override val gotIt = "Понятно"
+    override val copy = "Копировать"
+    override val copied = "Скопировано"
+    override val loadingShort = "Загрузка…"
+    override val settingUp = "Настройка…"
+    override val confirm = "Подтвердить"
+    override val enableAction = "Включить"
+    override val today = "Сегодня"
+    override val yesterday = "Вчера"
+    override fun monthName(monthNumber: Int) = listOf(
+        "января", "февраля", "марта", "апреля", "мая", "июня",
+        "июля", "августа", "сентября", "октября", "ноября", "декабря"
+    ).getOrElse(monthNumber - 1) { "" }
+    override fun weekdayName(isoDayNumber: Int) = listOf(
+        "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
+    ).getOrElse(isoDayNumber - 1) { "" }
+
+    override val reactionSearchPlaceholder = "Поиск реакции"
+    override val reactionFrequent = "Часто используемые"
+    override val reactionCustomEmoji = "Кастомные эмодзи"
+    override val nothingFound = "Ничего не найдено"
+
+    override val devicesTitle = "Устройства"
+    override val renameDeviceTitle = "Переименовать устройство"
+    override val deviceNameLabel = "Имя устройства"
+    override val deleteDeviceTitle = "Удалить устройство?"
+    override fun deleteDeviceBody(deviceName: String) =
+        "Сессия «$deviceName» будет завершена и её ключи шифрования недоступны."
+    override val confirmationTitle = "Подтверждение"
+    override val accountPasswordLabel = "Пароль аккаунта"
+    override val backupEnabledTitle = "Резервное копирование включено"
+    override val backupRecoveryKeyWarning =
+        "Сохраните ключ восстановления — без него нельзя восстановить историю зашифрованных чатов на новом устройстве. Ключ больше не будет показан."
+    override val savedAction = "Сохранил"
+    override val verificationCancelledTitle = "Верификация отменена"
+    override val verificationCancelledFallback = "Верификация не была завершена"
+    override val thisSession = "Эта сессия"
+    override val trustVerifiedCrossSigned = "Верифицирована (кросс-подписана)"
+    override val trustUnverifiedRecovery = "Не верифицирована — подтвердите её ключом восстановления"
+    override val trustUnknown = "Статус доверия неизвестен"
+    override val recoveryKeyLabel = "Ключ восстановления"
+    override val keysExportImportTitle = "Экспорт и импорт ключей"
+    override val keysExportImportDesc = "Файл с ключами расшифровки истории (формат Element). Храните в надёжном месте."
+    override val passphraseLabel = "Парольная фраза"
+    override val exportAction = "Экспортировать"
+    override val importAction = "Импортировать"
+    override val keyBackupSectionTitle = "Резервное копирование ключей"
+    override fun keyBackupActive(version: String) = "Активно (версия $version)"
+    override val keyBackupNotConfigured = "Не настроено — история чатов недоступна на новых устройствах"
+    override val thisDeviceLower = "это устройство"
+    override val renameAction = "Переименовать"
+    override val verifyAction = "Верифицировать"
+    override val inactiveMoreMonth = "неактивно более месяца"
+    override fun activeDaysAgo(days: Int) = "активно $days дн. назад"
+    override fun activeToday(time: String) = "активно сегодня, $time"
+    override val sessionVerified = "Сессия верифицирована"
+    override val verificationErrorPrefix = "Ошибка верификации"
+    override val failedToLoadDevices = "Не удалось загрузить устройства"
+    override val tokenInvalid = "Сессия недействительна (токен отозван сервером). Выйдите из приложения и войдите заново."
+    override val failedToSetupBackup = "Не удалось настроить резервное копирование"
+    override val keysExported = "Ключи экспортированы. Храните файл в надёжном месте."
+    override val exportErrorPrefix = "Ошибка экспорта"
+    override fun importedSessions(count: Int) = "Импортировано сессий: $count"
+    override val importErrorPrefix = "Ошибка импорта"
+    override val failedToReadFile = "Не удалось прочитать файл"
+    override val failedToStartVerification = "Не удалось начать верификацию"
+    override val renameErrorPrefix = "Ошибка переименования"
+    override val failedToDeleteDevice = "Не удалось удалить устройство"
+
+    override val roomSettingsTitle = "Настройки комнаты"
+    override val reportReasonHint = "Причина (необязательно)"
+    override val encryptionOff = "Без шифрования"
+    override val membersShort = "участн."
+    override val roomNameLabel = "Название"
+    override val roomTopicLabel = "Описание"
+    override val addTopicHint = "Добавить описание"
+    override val notificationAllMessages = "Все сообщения"
+    override val notificationMentionsOnly = "Только упоминания"
+    override val notificationMute = "Без звука"
+    override val roomLinkLabel = "Ссылка на комнату"
+    override val copyMatrixTo = "Скопировать matrix.to"
+    override val filesAndMedia = "Файлы и медиа"
+    override val filesAndMediaDesc = "Медиа и файлы этой комнаты"
+    override val mediaTab = "Медиа"
+    override val filesTab = "Файлы"
+    override val noAttachmentsYet = "Пока нет вложений"
+    override val fileDownloadComingSoon = "Скачивание файлов в панели — скоро"
+    override val failedToLoadAttachments = "Не удалось загрузить вложения"
+    override val failedToLoadMoreAttachments = "Не удалось загрузить ещё вложения"
+    override val proxySavedRestart = "Прокси сохранён — применится после перезапуска приложения"
+    override val failedToLoadNotificationSettings = "Не удалось загрузить настройки уведомлений"
+    override val failedToLoadProxySettings = "Не удалось загрузить настройки прокси"
+    override val failedToLoadLinkPreviewSetting = "Не удалось загрузить настройку предпросмотра ссылок"
+    override val failedToSaveAudioInput = "Не удалось сохранить устройство ввода"
+    override val failedToSaveCamera = "Не удалось сохранить камеру"
+    override val failedToSaveTheme = "Не удалось сохранить тему"
+    override val failedToSavePalette = "Не удалось сохранить палитру"
+    override val failedToSaveLanguage = "Не удалось сохранить язык"
+    override val failedToSaveFlag = "Не удалось сохранить флаг"
+    override val failedToSaveProxy = "Не удалось сохранить прокси"
+    override val failedToLoadPushRules = "Не удалось загрузить правила уведомлений"
+    override val failedToChangeNotificationSettings = "Не удалось изменить настройки уведомлений"
+    override val failedToLogoutTryAgain = "Не удалось выйти из аккаунта. Повторите попытку"
+    override val failedToDeactivateTryAgain = "Не удалось деактивировать аккаунт. Повторите попытку"
+    override val failedToChangePasswordTryAgain = "Не удалось изменить пароль. Повторите попытку"
+    override val passwordChanged = "Пароль изменён"
+    override val failedToLoadLinkedAddresses = "Не удалось загрузить привязанные адреса"
+    override val failedToUnlinkAddress = "Не удалось отвязать адрес"
+    override val failedToSaveNotificationSettings = "Не удалось сохранить настройки уведомлений"
+    override val failedToSaveLinkPreviewSetting = "Не удалось сохранить настройку предпросмотра ссылок"
+    override val failedToSaveName = "Не удалось сохранить имя"
+    override val statusUpdated = "Статус обновлён"
+    override val failedToSaveStatusPrefix = "Не удалось сохранить статус"
+    override val exportChatLabel = "Экспорт переписки"
+    override val exportChatDesc = "Сохранить историю комнаты в файл"
+    override fun participantsWithCount(count: Int) = "Участники ($count)"
+    override val searchMembersPlaceholder = "Поиск участников"
+    override val noMembersFound = "Никого не найдено"
+    override val leaveRoomAction = "Выйти из комнаты"
+    override val roomNameDialog = "Название комнаты"
+    override val reportUserTitle = "Пожаловаться на пользователя"
+    override val exportHistoryHint = "Экспортируется вся доступная история комнаты"
+    override val leaveRoomConfirmText = "Вы покинете комнату и удалите её из списка чатов."
+    override val leaveAction = "Выйти"
+    override fun editFieldDesc(label: String) = "Изменить $label"
+    override fun youWithId(id: String) = "Вы · $id"
+    override val roleAdmin = "Админ"
+    override val roleModerator = "Модератор"
+    override val roleMember = "Участник"
+    override fun powerLevelLabel(level: Int) = "Уровень прав: $level"
+    override val unbanAction = "Разбанить"
+    override val banAction = "Забанить"
+    override val kickAction = "Исключить из комнаты"
+    override val unignoreAction = "Разблокировать"
+    override val ignoreAction = "Заблокировать"
+    override val changePowerLevel = "Изменить уровень прав"
+    override val failedToIgnoreUser = "Не удалось заблокировать пользователя"
+    override val userIgnored = "Пользователь заблокирован"
+    override val failedToUnignoreUser = "Не удалось разблокировать пользователя"
+    override val userUnignored = "Разблокирован"
+    override val failedToSendReport = "Не удалось отправить жалобу"
+    override val reportSent = "Жалоба отправлена"
+    override val failedToEndPoll = "Не удалось завершить опрос"
+    override val pollEnded = "Опрос завершён"
+    override val linkCopied = "Ссылка скопирована"
+    override val failedToRenameRoom = "Не удалось переименовать комнату"
+    override val roomNameSaved = "Название сохранено"
+    override val failedToSaveTopic = "Не удалось сохранить описание"
+    override val topicSaved = "Описание сохранено"
+    override val failedToUploadAvatar = "Не удалось загрузить аватар"
+    override val avatarUpdated = "Аватар обновлён"
+    override val failedToChangeNotifications = "Не удалось изменить уведомления"
+    override val failedToInviteUser = "Не удалось пригласить пользователя"
+    override val invitationSent = "Приглашение отправлено"
+    override val failedToKickMember = "Не удалось исключить участника"
+    override val memberKicked = "Участник исключён"
+    override val failedToBanMember = "Не удалось забанить участника"
+    override val memberBanned = "Участник забанен"
+    override val failedToUnbanMember = "Не удалось разбанить участника"
+    override val memberUnbanned = "Участник разбанен"
+    override val failedToChangePermissions = "Не удалось изменить права"
+    override val permissionsUpdated = "Права обновлены"
+    override val failedToLeaveRoom = "Не удалось выйти из комнаты"
+    override val failedToExportChat = "Не удалось экспортировать переписку"
+    override val exportReady = "Экспорт готов"
+
+    override val bridgesTitle = "Мосты"
+    override val bridgesRunningTitle = "Запущенные мосты"
+    override val bridgesNoneRunning = "Мостов в вашем аккаунте не найдено. Настройте их ниже — комнаты появятся здесь автоматически."
+    override fun bridgeRunningLine(network: String, count: Int, configured: Boolean) =
+        "• $network — $count комн.${if (configured) "  ✓ настроен" else ""}"
+    override val bridgesConnectTitle = "Подключение внешних мессенджеров"
+    override val bridgesConnectDesc = "Мосты запускаются на вашем Matrix homeserver. Приложение показывает инструкции и статус настройки."
+    override fun bridgeSetupTitle(name: String) = "Настройка $name"
+    override fun bridgeImageHint(image: String) = "Готовый образ: ghcr.io/sergej19882906/matrixtalk-$image"
+    override val bridgesConfigureAction = "Настроить"
+    override fun bridgeCategory(id: String) = when (id) {
+        "messengers" -> "Мессенджеры"
+        "networks" -> "Сети и протоколы"
+        "integrations" -> "Интеграции и автоматизация"
+        else -> id
+    }
+    override fun bridgeSummary(id: String) = when (id) {
+        "telegram" -> "Личные чаты, группы и каналы Telegram через Matrix."
+        "whatsapp" -> "Синхронизация WhatsApp с комнатами Matrix."
+        "signal" -> "Подключение Signal как linked-устройства."
+        "meta" -> "Facebook Messenger и Instagram Direct в Matrix."
+        "gmessages" -> "SMS/RCS с Android-устройства как второе устройство."
+        "discord" -> "Каналы и серверы Discord: двусторонние сообщения."
+        "slack" -> "Рабочие каналы и личные сообщения Slack."
+        "irc" -> "IRC-каналы и приваты: каждый канал становится комнатой."
+        "xmpp" -> "Jabber/XMPP-конференции и контакты."
+        "email" -> "Переписка по email как чаты Matrix."
+        "hookshot" -> "Уведомления о коммитах, issues, PR и webhooks в комнатах."
+        "rss" -> "Новости из фидов приходят сообщениями в комнату."
+        else -> ""
+    }
+    override fun bridgeSetup(id: String) = when (id) {
+        "telegram" -> "Запустите mautrix-telegram на homeserver и откройте ссылку авторизации в его bridge-комнате."
+        "whatsapp" -> "Запустите mautrix-whatsapp, затем отсканируйте QR-код в bridge-комнате."
+        "signal" -> "Запустите mautrix-signal и завершите привязку устройства по инструкции bridge-сервиса."
+        "meta" -> "Запустите mautrix-meta и авторизуйтесь в аккаунт Meta через bridge-комнату."
+        "gmessages" -> "Запустите mautrix-gmessages и свяжите телефон по QR-коду из bridge-комнаты."
+        "discord" -> "Запустите mautrix-discord, добавьте бота на сервер Discord и привяжите каналы в комнатах."
+        "slack" -> "Запустите mautrix-slack и пройдите OAuth-вход в bridge-комнате."
+        "irc" -> "Запустите heisenbridge, затем напишите его боту команду для подключения к IRC-сети."
+        "xmpp" -> "Запустите biboumi (или matrix-xmpp-bridge) на homeserver и добавьте JID в bridge-комнату."
+        "email" -> "Запустите mautrix-email и укажите почтовый аккаунт в bridge-комнате."
+        "hookshot" -> "Запустите matrix-hookshot, подключите репозитории через его команды в комнате (help — !hookshot)."
+        "rss" -> "Запустите mautrix-rss и добавьте URL фида командой боту в комнате."
+        else -> ""
+    }
+
+    override val spaceFallback = "Пространство"
+    override val copyLinkDesc = "Скопировать ссылку"
+    override val manageAction = "Управление"
+    override val retryLoad = "Повторить загрузку"
+    override fun spaceSummary(members: Int, loadedRooms: Int) =
+        "$members участн. · загружено комнат: $loadedRooms"
+    override fun subspacesCount(count: Int) = "Подпространства ($count)"
+    override fun roomsCount(count: Int) = "Комнаты ($count)"
+    override val noRoomsInSpace = "В этом пространстве пока нет комнат"
+    override val addRoomAction = "Добавить комнату"
+    override val leaveSpaceAction = "Выйти из пространства"
+    override val spaceLinkUnavailable = "Ссылка недоступна: у пространства нет публичного адреса."
+    override val spaceLinkCopiedHint = "Ссылка скопирована в буфер при нажатии иконки выше"
+    override val noTopic = "Описание отсутствует"
+    override fun roomMembersRule(members: Int, rule: String) = "$members участн. · $rule"
+    override val roomTypeUnknown = "Тип комнаты не определён сервером."
+    override val joiningAction = "Присоединение…"
+    override fun leaveSpaceConfirm(name: String) = "Покинуть «$name»?"
+    override fun leaveSpaceBody(name: String) =
+        "Покинуть «$name»? Комнаты пространства останутся в списке чатов."
+    override val noSuitableRooms = "Нет подходящих комнат — все уже добавлены"
+    override val recommendedLabel = "рекомендуется"
+    override val moveUpDesc = "Выше"
+    override val moveDownDesc = "Ниже"
+    override val removeRecommendationDesc = "Убрать рекомендацию"
+    override val recommendDesc = "Рекомендовать"
+    override val removeLinkDesc = "Удалить связь"
+    override val spaceChildrenTitle = "Спейс"
+    override val spaceNoRooms = "В спейсе пока нет комнат"
+    override fun membersCount(count: Int) = "$count участников"
+    override val roomCatalogSearchPlaceholder = "Поиск по каталогу сервера…"
+    override val roomsNotFound = "Комнаты не найдены"
+    override val spacesEmpty = "Пространств нет"
+    override val spacesEmptyHint = "Пространства создаются в Element и появляются здесь автоматически."
+    override fun spacesLoaded(count: Int) = "Загружено: $count"
+    override val failedToLoadRooms = "Не удалось загрузить комнаты"
+    override val failedToLoadSpaces = "Не удалось загрузить пространства"
+    override val failedToLeave = "Не удалось выйти"
+    override val failedToLoadSpace = "Не удалось загрузить пространство"
+    override val failedToJoin = "Не удалось присоединиться"
+    override val failedToChangeOrder = "Не удалось изменить порядок"
+    override val failedToChangeStatus = "Не удалось изменить статус"
+    override val failedToRemoveLink = "Не удалось удалить связь"
+    override val failedToAddRoom = "Не удалось добавить комнату"
+    override val failedToLoadCatalog = "Не удалось загрузить каталог"
+
+    override val threadTitle = "Ветка"
+    override val threadReplyPlaceholder = "Ответить в ветке..."
+    override val originalMessage = "Исходное сообщение"
+    override val loadingOriginalMessage = "Загрузка исходного сообщения…"
+    override val originalMessageUnavailable = "Исходное сообщение недоступно"
+    override fun threadLoadedReplies(count: Int) =
+        "Загружено ответов: $count. Более ранние ответы могут отсутствовать."
+    override val deleteMessageConfirm = "Сообщение будет удалено для участников комнаты, если сервер разрешит."
+    override val failedToLoadReplies = "Не удалось загрузить ответы"
+    override val failedToLoadPinnedMessages = "Не удалось загрузить закреплённые сообщения"
+    override val failedToLoadReadReceipts = "Не удалось загрузить отметки прочтения"
+    override val failedToLoadOriginal = "Не удалось загрузить исходное сообщение"
+    override val failedToSendReply = "Не удалось отправить ответ"
+    override val reactionError = "Ошибка реакции"
+    override val failedToChangePin = "Не удалось изменить закреп"
+    override val editError = "Ошибка редактирования"
+    override val deleteError = "Ошибка удаления"
+    override val voteError = "Ошибка голосования"
+    override val failedToOpenAttachment = "Не удалось открыть вложение"
+    override val fileUnavailable = "Файл недоступен"
+    override val failedToPlayAudio = "Не удалось воспроизвести аудио"
+
+    override val callIncomingVideo = "Входящий видеозвонок"
+    override val callIncomingAudio = "Входящий аудиозвонок"
+    override val callOutgoing = "Вызов..."
+    override fun screenShareWithDuration(duration: String) = "Демонстрация экрана · $duration"
+    override val callSwitchCamera = "Сменить камеру"
+    override val callSpeaker = "Динамик"
+    override val callEnd = "Завершить"
+    override val callEndDesc = "Завершить звонок"
+    override val groupCallConnecting = "Подключение..."
+    override val groupCallReconnecting = "Переподключение..."
+    override val groupCallInterrupted = "Звонок прерван"
+    override val groupCallTitle = "Групповой звонок"
+    override val groupCallEmpty = "В звонке пока никого нет"
+    override val incomingGroupCallTitle = "Входящий групповой звонок"
+    override val outgoingVideoCall = "Исходящий видеозвонок"
+    override val outgoingVoiceCall = "Исходящий голосовой звонок"
+    override val incomingVoiceCall = "Входящий голосовой звонок"
+    override val callErrorPrefix = "Ошибка"
+    override val callConnectionFailed = "Соединение не удалось"
+    override val groupCallConnectionLost = "Соединение с сервером звонков потеряно"
+    override val callYou = "Вы"
+    override val screenCaptureNoPermission = "Нет разрешения на захват экрана"
+    override val failedToStartScreenShare = "Не удалось начать демонстрацию экрана"
+    override val failedToInitAudio = "Не удалось инициализировать аудио"
+    override val elementCallWebClient = "Element Call — веб-клиент"
+    override val cameraFrontSuffix = " (фронтальная)"
+    override val cameraBackSuffix = " (основная)"
+
+    override val pushStatusActive = "Push зарегистрирован на сервере (ntfy)"
+    override val pushStatusPending = "Регистрация push ожидает подтверждения сервера"
+    override fun pushStatusFailed(reason: String) = "Ошибка регистрации push: $reason"
+    override val pushStatusDisabled = "Уведомления отключены"
+    override val pushStatusUnavailable = "Мгновенный push не настроен; фоновая проверка с ограничениями Android"
+    override val keyExportChooser = "Экспорт ключей"
+    override val voiceBroadcastChannel = "Голосовая трансляция"
+    override val voiceBroadcastOngoingTitle = "Голосовая трансляция идёт"
+    override val voiceBroadcastOngoingText = "Ваша трансляция записывается и отправляется участникам"
+    override val liveLocationChannel = "Трансляция геолокации"
+    override val liveLocationOngoingText = "Ваша геолокация передаётся участникам комнаты"
+    override val liveLocationActiveTitle = "Live-геолокация активна"
+    override val groupCallsChannel = "Групповые звонки"
+    override val groupCallOngoingTitle = "Идёт групповой звонок"
+    override val screenShareChannel = "Демонстрация экрана"
+    override val screenShareOngoingTitle = "Идёт демонстрация экрана"
+    override val personalCall = "Личный звонок"
+    override val filePickerTitle = "Выбрать файл"
+    override val fileFilterName = "Допустимые файлы"
+    override val saveFileTitle = "Сохранить файл"
+
+    override val pollEndedShort = "завершён"
+    override fun pollVotes(voters: Int) = "Голосов: $voters"
+    override val pollResultsHidden = " · результаты скрыты до завершения"
+    override val pollFallbackVoted = "[FALLBACK] Проголосовал в опросе"
+    override val pollEndedMessage = "Опрос завершён"
+    override val pollFallbackEnded = "[FALLBACK] Опрос завершён"
+
+    override val lockLoading = "Загрузка настроек блокировки…"
+    override fun lockRetryIn(seconds: Long) = "Повторите через $seconds с"
+    override val lockCheckingPin = "Проверка PIN…"
+    override val lockEnterPin = "Введите PIN"
+    override val backspaceDesc = "Стереть"
+    override val pinMust4Digits = "PIN должен содержать 4 цифры"
+    override val enterCurrentPin = "Введите текущий PIN"
+    override val tooManyAttempts = "Слишком много попыток. Подождите перед повтором"
+    override val wrongPin = "Неверный PIN"
+    override val lockSettingsSaveFailed = "Не удалось прочитать или сохранить настройки блокировки. Повторите попытку"
+    override val searchAllChatsPlaceholder = "Поиск по всем чатам…"
+    override val searching = "Поиск…"
+    override val searchFailed = "Ошибка поиска"
+    override val downloadDesc = "Скачать"
+    override fun avatarDesc(name: String) = "Аватар $name"
+
+    override fun eventDisplayNameChanged(subject: String, newDisplayName: String?): String =
+        if (newDisplayName.isNullOrBlank()) "$subject удалил отображаемое имя"
+        else "$subject изменил отображаемое имя на «$newDisplayName»"
+    override fun eventProfileUpdated(subject: String) = "$subject обновил профиль участника"
+    override fun eventMemberInfoUpdated(sender: String, subject: String) =
+        "$sender обновил сведения об участнике $subject"
+    override fun eventJoined(sender: String) = "$sender присоединился к чату"
+    override fun eventAdded(sender: String, subject: String) = "$sender добавил $subject в чат"
+    override fun eventInvited(sender: String, subject: String) = "$sender пригласил $subject"
+    override fun eventBanned(sender: String, subject: String) = "$sender забанил $subject"
+    override fun eventLeft(sender: String) = "$sender покинул чат"
+    override fun eventKicked(sender: String, subject: String) = "$sender исключил $subject"
+    override fun eventKnocking(subject: String) = "$subject просит войти в чат"
+    override fun eventMembershipChanged(sender: String, subject: String, membership: String) =
+        "$sender изменил статус участника $subject ($membership)"
+    override fun eventTopicChanged(sender: String, topic: String?): String =
+        if (topic.isNullOrBlank()) "$sender удалил описание комнаты"
+        else "$sender изменил описание: $topic"
+    override fun eventNameChanged(sender: String, name: String?): String =
+        if (name.isNullOrBlank()) "$sender удалил название комнаты"
+        else "$sender изменил название на «$name»"
+    override fun eventAvatarChanged(sender: String) = "$sender изменил аватар комнаты"
+
+    override val verificationError = "Ошибка верификации"
+    override val cancelVerificationError = "Ошибка отмены верификации"
+    override val failedToLoadMessages = "Не удалось загрузить сообщения"
+    override val failedToLoadRoomInfo = "Не удалось загрузить сведения комнаты"
+    override val failedToLoadRoomTrust = "Не удалось загрузить доверие комнаты"
+    override val failedToLoadTyping = "Не удалось загрузить статус набора"
+    override val failedToLoadTypingStatus = "Не удалось загрузить статус набора"
+    override val failedToSendTyping = "Не удалось отправить статус набора"
+    override val specifyUserId = "Укажите @user:server"
+    override val specifyAliasOrRoomId = "Укажите #alias:server или roomId"
+    override fun joinedTarget(target: String) = "Присоединился к $target"
+    override val leftRoom = "Вы вышли из комнаты"
+    override val helpCommands = "/me /join #alias /leave /invite @user /kick @user /ban @user [причина] /unban @user"
+    override fun unknownCommand(command: String) = "Неизвестная команда: /$command. /help — список"
+    override val fileSendError = "Ошибка отправки файла"
+    override val videoSendError = "Ошибка отправки видео"
+    override val stickerSendError = "Ошибка отправки стикера"
+    override val failedToLoadStickerPacks = "Не удалось загрузить стикер-паки"
+    override val failedToLoadPacks = "Не удалось загрузить паки"
+    override val failedToAddPack = "Не удалось добавить пак"
+    override val packAdded = "Пак добавлен"
+    override val failedToRemovePack = "Не удалось удалить пак"
+    override val packRemoved = "Пак удалён"
+    override fun deletedCount(count: Int) = "Удалено: $count"
+    override val forwardError = "Ошибка пересылки"
+    override fun forwardedCount(count: Int) = "Переслано: $count"
+    override fun attachmentPrefix(body: String) = "[вложение: $body]"
+    override val forwarded = "Переслано"
+    override val failedToLoadChatList = "Не удалось загрузить список чатов"
+    override val failedToStartLiveLocation = "Не удалось запустить трансляцию геолокации"
+    override val liveLocationStarted = "Трансляция геолокации запущена"
+    override val failedToStopLiveLocation = "Не удалось остановить трансляцию геолокации"
+    override val locationSendError = "Ошибка отправки геолокации"
+    override val voiceRecordingStartFailed = "Не удалось начать запись — проверьте микрофон"
+    override val recordingNotSaved = "Запись не сохранилась"
+    override val voiceSendError = "Ошибка отправки голосового"
+    override val failedToOpenAudio = "Не удалось открыть аудио"
+    override val playbackError = "Ошибка воспроизведения"
+    override val failedToLoadBroadcastChunk = "Не удалось загрузить фрагмент трансляции"
+    override val failedToStartBroadcast = "Не удалось начать трансляцию"
+    override val failedToStopBroadcast = "Не удалось остановить трансляцию"
+    override val failedToOpenFile = "Не удалось открыть файл"
+    override val fileOpenError = "Ошибка открытия файла"
+    override val leaveRoomError = "Ошибка выхода из комнаты"
+    override val inviteUserIdPrompt = "Введите user ID вида @user:server"
+    override val failedToInvite = "Не удалось пригласить"
+    override val failedToCreatePoll = "Не удалось создать опрос"
+    override val failedToVote = "Не удалось проголосовать"
+    override val failedToSwitchAccount = "Не удалось переключить аккаунт"
+    override val failedToDeleteAccount = "Не удалось удалить аккаунт"
+    override val failedToAcceptInvite = "Не удалось принять приглашение"
+    override val failedToDeclineInvite = "Не удалось отклонить приглашение"
+    override val createChatError = "Ошибка создания чата"
+    override val joinRoomError = "Ошибка входа в комнату"
+    override val profileNameUpdated = "Имя профиля обновлено"
+    override val profileNameUpdateError = "Ошибка изменения имени"
+    override val avatarUploadError = "Ошибка загрузки аватара"
+    override val chatRemoved = "Чат удалён из списка"
+    override val chatDeleteError = "Ошибка удаления чата"
+    override val failedToChangeFavorite = "Не удалось изменить избранное"
+    override val authEnterToken = "Введите user ID и access token"
+    override val authTimeout = "Сервер не ответил за 60 секунд. Проверьте адрес сервера и подключение к сети."
+    override val authClientComponentFailed = "Не удалось загрузить компонент Matrix-клиента. Переустановите приложение."
+    override val authLoginFailed = "Не удалось выполнить вход"
+
+    override val actionErrorPrefix = "Ошибка"
+    override fun restoreSessionFailed(detail: String) = "Не удалось восстановить сессию: $detail"
+    override val failedToRestoreSessionPrefix = "Не удалось восстановить сессию"
+    override val sendErrorPrefix = "Ошибка отправки"
+    override val reactionSendError = "Ошибка отправки реакции"
+    override val loadErrorPrefix = "Ошибка загрузки"
+
+    override val loginErrorTitle = "Ошибка входа"
+    override val loginTokenErrorTitle = "Ошибка входа по токену"
+    override val loginSsoErrorTitle = "Ошибка входа через SSO"
+    override val syncError = "Ошибка синхронизации"
+    override val syncStopped = "Синхронизация остановлена"
+    override val accountNotFound = "Аккаунт не найден"
+    override val accountSessionExpiredLong = "Сессия аккаунта истекла — войдите в него заново"
+    override val accountActiveUseLogout = "Этот аккаунт активен — используйте «Выйти»"
+    override fun serverDidNotEndSession(code: Int) = "Сервер не завершил сессию ($code)"
+    override fun sessionExpiredForUser(userId: String) =
+        "Сессия аккаунта $userId истекла. Войдите в него заново через «Добавить аккаунт»."
+    override val selectedFileEmpty = "Выбранный файл пуст"
+    override val invalidStickerUrl = "Некорректный URL стикера"
+    override val failedToLoadSticker = "Не удалось загрузить стикер"
+    override val myStickers = "Мои стикеры"
+    override val roomPack = "Пак комнаты"
+    override fun packName(stateKey: String) = if (stateKey.isBlank()) roomPack else "Пак $stateKey"
+    override val invalidRoomReference = "Укажите ссылку matrix.to, #алиас:сервер или !roomId:сервер"
+    override val notRoomLink = "Не похоже на ссылку комнаты: ожидается #алиас:сервер или !roomId:сервер"
+    override val noStickerPacksInRoom = "В этой комнате нет стикер-паков (im.ponies.room_emotes)"
+    override val failedToDetermineHistoryStart = "Не удалось определить начало истории"
+    override val serverNoHistoryToken = "Сервер не отдал токен истории"
+    override fun locationPrefix(body: String) = "[геолокация: $body]"
+    override fun stickerPrefix(body: String) = "[стикер: $body]"
+    override val voiceMessagePrefix = "[голосовое сообщение]"
+    override val pollPrefix = "[опрос]"
+    override val liveLocationPrefix = "[live-геолокация]"
+    override fun exportHtmlTitle(roomId: String) = "MatrixTalk — экспорт $roomId"
+    override val exportHtmlHeading = "MatrixTalk — экспорт переписки"
+    override fun exportHtmlRoomLine(roomId: String) = "Комната: $roomId"
+    override val broadcastAlreadyRunning = "Трансляция уже идёт в другой комнате"
+    override val attachmentFallback = "Вложение"
+    override val crossSigningNotConfigured = "Кросс-подпись не настроена"
+    override val verificationMethodUnavailable = "Метод верификации недоступен"
+    override val encryptionKeysUnavailable = "Ключи шифрования недоступны в этой сессии"
+    override val roomForEventNotFound = "Комната для события не найдена"
+    override val redactionReason = "Удалено"
+    override val chooseImageFile = "Выберите файл изображения"
+    override val tooManyConfirmAttempts = "Слишком много попыток подтверждения"
+    override val unsupportedAuthType = "Сервер требует неподдерживаемый тип подтверждения"
+    override val notSignedIn = "Не выполнен вход"
+    override val wrongPasswordOrServerRefusal = "Неверный пароль или отказ сервера"
+    override val sessionExpiredTokenRejected = "Сессия истекла — сервер отклонил токен (M_UNKNOWN_TOKEN). Войдите заново."
+    override val pollTooFewOptions = "Нужно минимум 2 варианта ответа"
+    override val voiceBroadcastStarted = "Начал голосовую трансляцию"
+    override val voiceBroadcastEnded = "Завершил голосовую трансляцию"
+    override val roomUpdatedNewVersion = "Комната обновлена — открыта новая версия чата"
+    override val encryptionEnabledInRoom = "Шифрование включено в этой комнате"
+    override val replyFallbackMessage = "Сообщение"
+    override val localAccountReadFailed = "Не удалось прочитать локальные данные аккаунта. Они сохранены — поделитесь журналами («О приложении») и перезапустите приложение."
+    override val localStoreUnreadable = "Локальное хранилище аккаунта не читается; миграция будет повторена при следующем запуске"
+    override val failedToMoveLocalAccount = "Не удалось перенести локальные данные аккаунта"
+    override val invalidPassphraseOrFile = "Неверная парольная фраза или повреждённый файл"
+    override val sessionExpiredFragment = "Сессия истекла"
 }
 
 object EnStrings : AppStrings {
@@ -1078,6 +2052,7 @@ object EnStrings : AppStrings {
     override val ruleNoNotifySuffix = " (no notification)"
     override val defaultDeviceLabel = "Default"
     override val deviceLabel = "Device"
+    override fun deviceLabel(id: String) = "Device $id"
     override val logsPrepared = "Logs prepared"
     override val shareLogs = "Share logs (for bug reports)"
     override val clientDesc = "Matrix client on Kotlin Multiplatform"
@@ -1167,7 +2142,6 @@ object EnStrings : AppStrings {
     override val pollUnavailable = "Poll is unavailable"
     override val keyVerificationRequest = "Key verification request"
     override val deviceUnknown = "unknown"
-    override fun deviceLabel(id: String) = "Device $id"
     override val elementVerificationHint = "Element cancels verification requests from chat — verify this session via Settings → Sessions in Element"
     override val playVideo = "Play video"
     override fun audioUnavailable(body: String) = "Audio: $body · playback is unavailable"
@@ -1187,6 +2161,8 @@ object EnStrings : AppStrings {
     override val noAttachmentsInHistory = "No attachments in the loaded history"
     override fun roomCallOngoing(participants: Int) = "A call is in progress in this room ($participants)"
     override val join = "Join"
+    override val joinAction = "Join"
+    override val unknownReason = "unknown reason"
     override fun pinnedCount(count: Int) = "Pinned: $count"
     override fun selectedCount(count: Int) = "Selected: $count"
     override val chatListLoading = "Loading chat list…"
@@ -1311,6 +2287,510 @@ object EnStrings : AppStrings {
     override val urlPreviewsSetting = "Link previews"
     override val urlPreviewsSettingDesc = "Links from messages are sent to your homeserver to fetch their title and image. When off, links never leave the device."
     override fun authUnknownStage(stage: String) = "The server requires an unsupported step: $stage"
+
+    override val errorUnknown = "unknown error"
+    override val refresh = "Refresh"
+    override val gotIt = "Got it"
+    override val copy = "Copy"
+    override val copied = "Copied"
+    override val loadingShort = "Loading…"
+    override val settingUp = "Setting up…"
+    override val confirm = "Confirm"
+    override val enableAction = "Enable"
+    override val today = "Today"
+    override val yesterday = "Yesterday"
+    override fun monthName(monthNumber: Int) = listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ).getOrElse(monthNumber - 1) { "" }
+    override fun weekdayName(isoDayNumber: Int) = listOf(
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+    ).getOrElse(isoDayNumber - 1) { "" }
+
+    override val reactionSearchPlaceholder = "Search reactions"
+    override val reactionFrequent = "Frequently used"
+    override val reactionCustomEmoji = "Custom emoji"
+    override val nothingFound = "Nothing found"
+
+    override val devicesTitle = "Devices"
+    override val renameDeviceTitle = "Rename device"
+    override val deviceNameLabel = "Device name"
+    override val deleteDeviceTitle = "Delete device?"
+    override fun deleteDeviceBody(deviceName: String) =
+        "Session “$deviceName” will be ended and its encryption keys will be unavailable."
+    override val confirmationTitle = "Confirmation"
+    override val accountPasswordLabel = "Account password"
+    override val backupEnabledTitle = "Key backup enabled"
+    override val backupRecoveryKeyWarning =
+        "Save the recovery key — without it you cannot restore encrypted chat history on a new device. The key will not be shown again."
+    override val savedAction = "Saved"
+    override val verificationCancelledTitle = "Verification cancelled"
+    override val verificationCancelledFallback = "Verification was not completed"
+    override val thisSession = "This session"
+    override val trustVerifiedCrossSigned = "Verified (cross-signed)"
+    override val trustUnverifiedRecovery = "Not verified — confirm it with the recovery key"
+    override val trustUnknown = "Trust status unknown"
+    override val recoveryKeyLabel = "Recovery key"
+    override val keysExportImportTitle = "Export and import keys"
+    override val keysExportImportDesc = "A file with history decryption keys (Element format). Keep it in a safe place."
+    override val passphraseLabel = "Passphrase"
+    override val exportAction = "Export"
+    override val importAction = "Import"
+    override val keyBackupSectionTitle = "Key backup"
+    override fun keyBackupActive(version: String) = "Active (version $version)"
+    override val keyBackupNotConfigured = "Not configured — chat history is unavailable on new devices"
+    override val thisDeviceLower = "this device"
+    override val renameAction = "Rename"
+    override val verifyAction = "Verify"
+    override val inactiveMoreMonth = "inactive for over a month"
+    override fun activeDaysAgo(days: Int) = "active $days days ago"
+    override fun activeToday(time: String) = "active today, $time"
+    override val sessionVerified = "Session verified"
+    override val verificationErrorPrefix = "Verification error"
+    override val failedToLoadDevices = "Failed to load devices"
+    override val tokenInvalid = "The session is invalid (the server revoked the token). Sign out and sign in again."
+    override val failedToSetupBackup = "Failed to set up key backup"
+    override val keysExported = "Keys exported. Keep the file in a safe place."
+    override val exportErrorPrefix = "Export error"
+    override fun importedSessions(count: Int) = "Sessions imported: $count"
+    override val importErrorPrefix = "Import error"
+    override val failedToReadFile = "Failed to read the file"
+    override val failedToStartVerification = "Failed to start verification"
+    override val renameErrorPrefix = "Rename error"
+    override val failedToDeleteDevice = "Failed to delete the device"
+
+    override val roomSettingsTitle = "Room settings"
+    override val reportReasonHint = "Reason (optional)"
+    override val encryptionOff = "Unencrypted"
+    override val membersShort = "members"
+    override val roomNameLabel = "Name"
+    override val roomTopicLabel = "Topic"
+    override val addTopicHint = "Add a topic"
+    override val notificationAllMessages = "All messages"
+    override val notificationMentionsOnly = "Mentions only"
+    override val notificationMute = "Muted"
+    override val roomLinkLabel = "Room link"
+    override val copyMatrixTo = "Copy matrix.to"
+    override val filesAndMedia = "Files and media"
+    override val filesAndMediaDesc = "Media and files in this room"
+    override val mediaTab = "Media"
+    override val filesTab = "Files"
+    override val noAttachmentsYet = "No attachments yet"
+    override val fileDownloadComingSoon = "File downloads in this panel are coming soon"
+    override val failedToLoadAttachments = "Failed to load attachments"
+    override val failedToLoadMoreAttachments = "Failed to load more attachments"
+    override val proxySavedRestart = "Proxy saved — will apply after restarting the app"
+    override val failedToLoadNotificationSettings = "Failed to load notification settings"
+    override val failedToLoadProxySettings = "Failed to load proxy settings"
+    override val failedToLoadLinkPreviewSetting = "Failed to load link preview setting"
+    override val failedToSaveAudioInput = "Failed to save audio input device"
+    override val failedToSaveCamera = "Failed to save camera"
+    override val failedToSaveTheme = "Failed to save theme"
+    override val failedToSavePalette = "Failed to save palette"
+    override val failedToSaveLanguage = "Failed to save language"
+    override val failedToSaveFlag = "Failed to save flag"
+    override val failedToSaveProxy = "Failed to save proxy"
+    override val failedToLoadPushRules = "Failed to load notification rules"
+    override val failedToChangeNotificationSettings = "Failed to change notification settings"
+    override val failedToLogoutTryAgain = "Failed to log out. Please try again"
+    override val failedToDeactivateTryAgain = "Failed to deactivate account. Please try again"
+    override val failedToChangePasswordTryAgain = "Failed to change password. Please try again"
+    override val passwordChanged = "Password changed"
+    override val failedToLoadLinkedAddresses = "Failed to load linked addresses"
+    override val failedToUnlinkAddress = "Failed to unlink address"
+    override val failedToSaveNotificationSettings = "Failed to save notification settings"
+    override val failedToSaveLinkPreviewSetting = "Failed to save link preview setting"
+    override val failedToSaveName = "Failed to save name"
+    override val statusUpdated = "Status updated"
+    override val failedToSaveStatusPrefix = "Failed to save status"
+    override val exportChatLabel = "Export chat history"
+    override val exportChatDesc = "Save the room history to a file"
+    override fun participantsWithCount(count: Int) = "Participants ($count)"
+    override val searchMembersPlaceholder = "Search members"
+    override val noMembersFound = "No one found"
+    override val leaveRoomAction = "Leave room"
+    override val roomNameDialog = "Room name"
+    override val reportUserTitle = "Report user"
+    override val exportHistoryHint = "All available room history will be exported"
+    override val leaveRoomConfirmText = "You will leave the room and remove it from the chat list."
+    override val leaveAction = "Leave"
+    override fun editFieldDesc(label: String) = "Edit $label"
+    override fun youWithId(id: String) = "You · $id"
+    override val roleAdmin = "Admin"
+    override val roleModerator = "Moderator"
+    override val roleMember = "Member"
+    override fun powerLevelLabel(level: Int) = "Power level: $level"
+    override val unbanAction = "Unban"
+    override val banAction = "Ban"
+    override val kickAction = "Kick from room"
+    override val unignoreAction = "Unignore"
+    override val ignoreAction = "Ignore"
+    override val changePowerLevel = "Change power level"
+    override val failedToIgnoreUser = "Failed to ignore the user"
+    override val userIgnored = "User ignored"
+    override val failedToUnignoreUser = "Failed to unignore the user"
+    override val userUnignored = "User unignored"
+    override val failedToSendReport = "Failed to send the report"
+    override val reportSent = "Report sent"
+    override val failedToEndPoll = "Failed to end the poll"
+    override val pollEnded = "Poll ended"
+    override val linkCopied = "Link copied"
+    override val failedToRenameRoom = "Failed to rename the room"
+    override val roomNameSaved = "Name saved"
+    override val failedToSaveTopic = "Failed to save the topic"
+    override val topicSaved = "Topic saved"
+    override val failedToUploadAvatar = "Failed to upload the avatar"
+    override val avatarUpdated = "Avatar updated"
+    override val failedToChangeNotifications = "Failed to change notifications"
+    override val failedToInviteUser = "Failed to invite the user"
+    override val invitationSent = "Invitation sent"
+    override val failedToKickMember = "Failed to kick the member"
+    override val memberKicked = "Member kicked"
+    override val failedToBanMember = "Failed to ban the member"
+    override val memberBanned = "Member banned"
+    override val failedToUnbanMember = "Failed to unban the member"
+    override val memberUnbanned = "Member unbanned"
+    override val failedToChangePermissions = "Failed to change permissions"
+    override val permissionsUpdated = "Permissions updated"
+    override val failedToLeaveRoom = "Failed to leave the room"
+    override val failedToExportChat = "Failed to export the chat"
+    override val exportReady = "Export ready"
+
+    override val bridgesRunningTitle = "Running bridges"
+    override val bridgesTitle = "Bridges"
+    override val bridgesNoneRunning = "No bridges found in your account. Set them up below — rooms will appear here automatically."
+    override fun bridgeRunningLine(network: String, count: Int, configured: Boolean) =
+        "• $network — $count rooms${if (configured) "  ✓ configured" else ""}"
+    override val bridgesConnectTitle = "Connect external messengers"
+    override val bridgesConnectDesc = "Bridges run on your Matrix homeserver. The app shows setup instructions and status."
+    override fun bridgeSetupTitle(name: String) = "Set up $name"
+    override fun bridgeImageHint(image: String) = "Ready image: ghcr.io/sergej19882906/matrixtalk-$image"
+    override val bridgesConfigureAction = "Set up"
+    override fun bridgeCategory(id: String) = when (id) {
+        "messengers" -> "Messengers"
+        "networks" -> "Networks and protocols"
+        "integrations" -> "Integrations and automation"
+        else -> id
+    }
+    override fun bridgeSummary(id: String) = when (id) {
+        "telegram" -> "Personal chats, groups and Telegram channels via Matrix."
+        "whatsapp" -> "Sync WhatsApp with Matrix rooms."
+        "signal" -> "Connect Signal as a linked device."
+        "meta" -> "Facebook Messenger and Instagram Direct in Matrix."
+        "gmessages" -> "SMS/RCS from an Android device as a second device."
+        "discord" -> "Discord channels and servers: two-way messages."
+        "slack" -> "Slack workspaces and direct messages."
+        "irc" -> "IRC channels and private chats: every channel becomes a room."
+        "xmpp" -> "Jabber/XMPP conferences and contacts."
+        "email" -> "Email conversations as Matrix chats."
+        "hookshot" -> "Commit, issue, PR and webhook notifications in rooms."
+        "rss" -> "Feed news arrives as room messages."
+        else -> ""
+    }
+    override fun bridgeSetup(id: String) = when (id) {
+        "telegram" -> "Run mautrix-telegram on your homeserver and open the login link in its bridge room."
+        "whatsapp" -> "Run mautrix-whatsapp, then scan the QR code in the bridge room."
+        "signal" -> "Run mautrix-signal and finish linking the device following the bridge service instructions."
+        "meta" -> "Run mautrix-meta and sign in to your Meta account through the bridge room."
+        "gmessages" -> "Run mautrix-gmessages and link the phone via the QR code in the bridge room."
+        "discord" -> "Run mautrix-discord, add the bot to your Discord server and link channels in rooms."
+        "slack" -> "Run mautrix-slack and complete OAuth sign-in in the bridge room."
+        "irc" -> "Run heisenbridge, then message its bot with the command to connect to an IRC network."
+        "xmpp" -> "Run biboumi (or matrix-xmpp-bridge) on your homeserver and add a JID in the bridge room."
+        "email" -> "Run mautrix-email and enter your mail account in the bridge room."
+        "hookshot" -> "Run matrix-hookshot and connect repositories via its room commands (help — !hookshot)."
+        "rss" -> "Run mautrix-rss and add the feed URL with the bot command in the room."
+        else -> ""
+    }
+
+    override val spaceFallback = "Space"
+    override val copyLinkDesc = "Copy link"
+    override val manageAction = "Manage"
+    override val retryLoad = "Retry loading"
+    override fun spaceSummary(members: Int, loadedRooms: Int) =
+        "$members members · rooms loaded: $loadedRooms"
+    override fun subspacesCount(count: Int) = "Subspaces ($count)"
+    override fun roomsCount(count: Int) = "Rooms ($count)"
+    override val noRoomsInSpace = "This space has no rooms yet"
+    override val addRoomAction = "Add room"
+    override val leaveSpaceAction = "Leave space"
+    override val spaceLinkUnavailable = "Link unavailable: the space has no public address."
+    override val spaceLinkCopiedHint = "The link was copied to the clipboard when you tapped the icon above"
+    override val noTopic = "No topic"
+    override fun roomMembersRule(members: Int, rule: String) = "$members members · $rule"
+    override val roomTypeUnknown = "The server did not determine the room type."
+    override val joiningAction = "Joining…"
+    override fun leaveSpaceConfirm(name: String) = "Leave “$name”?"
+    override fun leaveSpaceBody(name: String) =
+        "Leave “$name”? The space's rooms will stay in the chat list."
+    override val noSuitableRooms = "No suitable rooms — all are already added"
+    override val recommendedLabel = "recommended"
+    override val moveUpDesc = "Move up"
+    override val moveDownDesc = "Move down"
+    override val removeRecommendationDesc = "Remove recommendation"
+    override val recommendDesc = "Recommend"
+    override val removeLinkDesc = "Remove link"
+    override val spaceChildrenTitle = "Space"
+    override val spaceNoRooms = "This space has no rooms yet"
+    override fun membersCount(count: Int) = "$count members"
+    override val roomCatalogSearchPlaceholder = "Search the server directory…"
+    override val roomsNotFound = "No rooms found"
+    override val spacesEmpty = "No spaces"
+    override val spacesEmptyHint = "Spaces are created in Element and appear here automatically."
+    override fun spacesLoaded(count: Int) = "Loaded: $count"
+    override val failedToLoadRooms = "Failed to load rooms"
+    override val failedToLoadSpaces = "Failed to load spaces"
+    override val failedToLeave = "Failed to leave"
+    override val failedToLoadSpace = "Failed to load the space"
+    override val failedToJoin = "Failed to join"
+    override val failedToChangeOrder = "Failed to change the order"
+    override val failedToChangeStatus = "Failed to change the status"
+    override val failedToRemoveLink = "Failed to remove the link"
+    override val failedToAddRoom = "Failed to add the room"
+    override val failedToLoadCatalog = "Failed to load the room directory"
+
+    override val threadTitle = "Thread"
+    override val threadReplyPlaceholder = "Reply in thread..."
+    override val originalMessage = "Original message"
+    override val loadingOriginalMessage = "Loading the original message…"
+    override val originalMessageUnavailable = "The original message is unavailable"
+    override fun threadLoadedReplies(count: Int) =
+        "Replies loaded: $count. Earlier replies may be missing."
+    override val deleteMessageConfirm = "The message will be deleted for room members if the server allows it."
+    override val failedToLoadReplies = "Failed to load replies"
+    override val failedToLoadPinnedMessages = "Failed to load pinned messages"
+    override val failedToLoadReadReceipts = "Failed to load read receipts"
+    override val failedToLoadOriginal = "Failed to load the original message"
+    override val failedToSendReply = "Failed to send the reply"
+    override val reactionError = "Reaction error"
+    override val failedToChangePin = "Failed to change the pin"
+    override val editError = "Edit error"
+    override val deleteError = "Delete error"
+    override val voteError = "Vote error"
+    override val failedToOpenAttachment = "Failed to open the attachment"
+    override val fileUnavailable = "File unavailable"
+    override val failedToPlayAudio = "Failed to play the audio"
+
+    override val callIncomingVideo = "Incoming video call"
+    override val callIncomingAudio = "Incoming audio call"
+    override val callOutgoing = "Calling..."
+    override fun screenShareWithDuration(duration: String) = "Screen sharing · $duration"
+    override val callSwitchCamera = "Switch camera"
+    override val callSpeaker = "Speaker"
+    override val callEnd = "End call"
+    override val callEndDesc = "End call"
+    override val groupCallConnecting = "Connecting..."
+    override val groupCallReconnecting = "Reconnecting..."
+    override val groupCallInterrupted = "Call interrupted"
+    override val groupCallTitle = "Group call"
+    override val groupCallEmpty = "No one is in the call yet"
+    override val incomingGroupCallTitle = "Incoming group call"
+    override val outgoingVideoCall = "Outgoing video call"
+    override val outgoingVoiceCall = "Outgoing voice call"
+    override val incomingVoiceCall = "Incoming voice call"
+    override val callErrorPrefix = "Error"
+    override val callConnectionFailed = "Connection failed"
+    override val groupCallConnectionLost = "Connection to the call server was lost"
+    override val callYou = "You"
+    override val screenCaptureNoPermission = "No screen capture permission"
+    override val failedToStartScreenShare = "Failed to start screen sharing"
+    override val failedToInitAudio = "Failed to initialize audio"
+    override val elementCallWebClient = "Element Call — web client"
+    override val cameraFrontSuffix = " (front)"
+    override val cameraBackSuffix = " (rear)"
+
+    override val pushStatusActive = "Push registered with the server (ntfy)"
+    override val pushStatusPending = "Push registration is awaiting server confirmation"
+    override fun pushStatusFailed(reason: String) = "Push registration error: $reason"
+    override val pushStatusDisabled = "Notifications disabled"
+    override val pushStatusUnavailable = "Instant push is not configured; background check with Android restrictions"
+    override val keyExportChooser = "Export keys"
+    override val voiceBroadcastChannel = "Voice broadcast"
+    override val voiceBroadcastOngoingTitle = "Voice broadcast in progress"
+    override val voiceBroadcastOngoingText = "Your broadcast is being recorded and sent to participants"
+    override val liveLocationChannel = "Live location"
+    override val liveLocationOngoingText = "Your location is being shared with room members"
+    override val liveLocationActiveTitle = "Live location active"
+    override val groupCallsChannel = "Group calls"
+    override val groupCallOngoingTitle = "Group call in progress"
+    override val screenShareChannel = "Screen sharing"
+    override val screenShareOngoingTitle = "Screen sharing in progress"
+    override val personalCall = "Direct call"
+    override val filePickerTitle = "Choose file"
+    override val fileFilterName = "Allowed files"
+    override val saveFileTitle = "Save file"
+
+    override val pollEndedShort = "ended"
+    override fun pollVotes(voters: Int) = "Votes: $voters"
+    override val pollResultsHidden = " · results are hidden until the poll ends"
+    override val pollFallbackVoted = "[FALLBACK] Voted in a poll"
+    override val pollEndedMessage = "Poll ended"
+    override val pollFallbackEnded = "[FALLBACK] Poll ended"
+
+    override val lockLoading = "Loading lock settings…"
+    override fun lockRetryIn(seconds: Long) = "Try again in $seconds s"
+    override val lockCheckingPin = "Checking PIN…"
+    override val lockEnterPin = "Enter PIN"
+    override val backspaceDesc = "Backspace"
+    override val pinMust4Digits = "PIN must contain 4 digits"
+    override val enterCurrentPin = "Enter the current PIN"
+    override val tooManyAttempts = "Too many attempts. Wait before trying again"
+    override val wrongPin = "Wrong PIN"
+    override val lockSettingsSaveFailed = "Failed to read or save lock settings. Please try again"
+    override val searchAllChatsPlaceholder = "Search all chats…"
+    override val searching = "Searching…"
+    override val searchFailed = "Search failed"
+    override val downloadDesc = "Download"
+    override fun avatarDesc(name: String) = "Avatar of $name"
+
+    override fun eventDisplayNameChanged(subject: String, newDisplayName: String?): String =
+        if (newDisplayName.isNullOrBlank()) "$subject removed their display name"
+        else "$subject changed their display name to “$newDisplayName”"
+    override fun eventProfileUpdated(subject: String) = "$subject updated the member profile"
+    override fun eventMemberInfoUpdated(sender: String, subject: String) =
+        "$sender updated $subject's member info"
+    override fun eventJoined(sender: String) = "$sender joined the chat"
+    override fun eventAdded(sender: String, subject: String) = "$sender added $subject to the chat"
+    override fun eventInvited(sender: String, subject: String) = "$sender invited $subject"
+    override fun eventBanned(sender: String, subject: String) = "$sender banned $subject"
+    override fun eventLeft(sender: String) = "$sender left the chat"
+    override fun eventKicked(sender: String, subject: String) = "$sender kicked $subject"
+    override fun eventKnocking(subject: String) = "$subject asks to join the chat"
+    override fun eventMembershipChanged(sender: String, subject: String, membership: String) =
+        "$sender changed $subject's membership status ($membership)"
+    override fun eventTopicChanged(sender: String, topic: String?): String =
+        if (topic.isNullOrBlank()) "$sender removed the room topic"
+        else "$sender changed the topic: $topic"
+    override fun eventNameChanged(sender: String, name: String?): String =
+        if (name.isNullOrBlank()) "$sender removed the room name"
+        else "$sender changed the name to “$name”"
+    override fun eventAvatarChanged(sender: String) = "$sender changed the room avatar"
+
+    override val verificationError = "Verification error"
+    override val cancelVerificationError = "Verification cancel error"
+    override val failedToLoadMessages = "Failed to load messages"
+    override val failedToLoadRoomInfo = "Failed to load room details"
+    override val failedToLoadRoomTrust = "Failed to load room trust"
+    override val failedToLoadTyping = "Failed to load typing status"
+    override val failedToLoadTypingStatus = "Failed to load typing status"
+    override val failedToSendTyping = "Failed to send typing status"
+    override val specifyUserId = "Enter @user:server"
+    override val specifyAliasOrRoomId = "Enter #alias:server or roomId"
+    override fun joinedTarget(target: String) = "Joined $target"
+    override val leftRoom = "You left the room"
+    override val helpCommands = "/me /join #alias /leave /invite @user /kick @user /ban @user [reason] /unban @user"
+    override fun unknownCommand(command: String) = "Unknown command: /$command. /help for the list"
+    override val fileSendError = "File upload error"
+    override val videoSendError = "Video upload error"
+    override val stickerSendError = "Sticker send error"
+    override val failedToLoadStickerPacks = "Failed to load sticker packs"
+    override val failedToLoadPacks = "Failed to load packs"
+    override val failedToAddPack = "Failed to add the pack"
+    override val packAdded = "Pack added"
+    override val failedToRemovePack = "Failed to remove the pack"
+    override val packRemoved = "Pack removed"
+    override fun deletedCount(count: Int) = "Deleted: $count"
+    override val forwardError = "Forward error"
+    override fun forwardedCount(count: Int) = "Forwarded: $count"
+    override fun attachmentPrefix(body: String) = "[attachment: $body]"
+    override val forwarded = "Forwarded"
+    override val failedToLoadChatList = "Failed to load the chat list"
+    override val failedToStartLiveLocation = "Failed to start live location sharing"
+    override val liveLocationStarted = "Live location sharing started"
+    override val failedToStopLiveLocation = "Failed to stop live location sharing"
+    override val locationSendError = "Location send error"
+    override val voiceRecordingStartFailed = "Could not start recording — check the microphone"
+    override val recordingNotSaved = "The recording was not saved"
+    override val voiceSendError = "Voice message send error"
+    override val failedToOpenAudio = "Failed to open audio"
+    override val playbackError = "Playback error"
+    override val failedToLoadBroadcastChunk = "Failed to load a broadcast chunk"
+    override val failedToStartBroadcast = "Failed to start the broadcast"
+    override val failedToStopBroadcast = "Failed to stop the broadcast"
+    override val failedToOpenFile = "Failed to open the file"
+    override val fileOpenError = "File open error"
+    override val leaveRoomError = "Error leaving the room"
+    override val inviteUserIdPrompt = "Enter a user ID like @user:server"
+    override val failedToInvite = "Failed to invite"
+    override val failedToCreatePoll = "Failed to create the poll"
+    override val failedToVote = "Failed to vote"
+    override val failedToSwitchAccount = "Failed to switch account"
+    override val failedToDeleteAccount = "Failed to delete the account"
+    override val failedToAcceptInvite = "Failed to accept the invitation"
+    override val failedToDeclineInvite = "Failed to decline the invitation"
+    override val createChatError = "Chat creation error"
+    override val joinRoomError = "Error joining the room"
+    override val profileNameUpdated = "Profile name updated"
+    override val profileNameUpdateError = "Error updating the name"
+    override val avatarUploadError = "Avatar upload error"
+    override val chatRemoved = "Chat removed from the list"
+    override val chatDeleteError = "Error deleting the chat"
+    override val failedToChangeFavorite = "Failed to change favorites"
+    override val authEnterToken = "Enter user ID and access token"
+    override val authTimeout = "The server did not respond within 60 seconds. Check the server address and network connection."
+    override val authClientComponentFailed = "Failed to load the Matrix client component. Reinstall the app."
+    override val authLoginFailed = "Sign-in failed"
+
+    override val actionErrorPrefix = "Error"
+    override fun restoreSessionFailed(detail: String) = "Failed to restore the session: $detail"
+    override val loginErrorTitle = "Sign-in error"
+    override val loginTokenErrorTitle = "Token sign-in error"
+    override val loginSsoErrorTitle = "SSO sign-in error"
+    override val syncError = "Sync error"
+    override val syncStopped = "Synchronization stopped"
+    override val accountNotFound = "Account not found"
+    override val accountSessionExpiredLong = "The account session has expired — sign in to it again"
+    override val accountActiveUseLogout = "This account is active — use “Sign out”"
+    override fun serverDidNotEndSession(code: Int) = "The server did not end the session ($code)"
+    override fun sessionExpiredForUser(userId: String) =
+        "The session of account $userId has expired. Sign in to it again via “Add account”."
+    override val selectedFileEmpty = "The selected file is empty"
+    override val invalidStickerUrl = "Invalid sticker URL"
+    override val failedToLoadSticker = "Failed to load the sticker"
+    override val myStickers = "My stickers"
+    override val roomPack = "Room pack"
+    override fun packName(stateKey: String) = if (stateKey.isBlank()) roomPack else "Pack $stateKey"
+    override val invalidRoomReference = "Enter a matrix.to link, #alias:server or !roomId:server"
+    override val notRoomLink = "Not a room reference: expected #alias:server or !roomId:server"
+    override val noStickerPacksInRoom = "This room has no sticker packs (im.ponies.room_emotes)"
+    override val failedToDetermineHistoryStart = "Failed to determine the start of history"
+    override val serverNoHistoryToken = "The server did not return a history token"
+    override fun locationPrefix(body: String) = "[location: $body]"
+    override fun stickerPrefix(body: String) = "[sticker: $body]"
+    override val voiceMessagePrefix = "[voice message]"
+    override val pollPrefix = "[poll]"
+    override val liveLocationPrefix = "[live location]"
+    override fun exportHtmlTitle(roomId: String) = "MatrixTalk — export $roomId"
+    override val exportHtmlHeading = "MatrixTalk — chat export"
+    override fun exportHtmlRoomLine(roomId: String) = "Room: $roomId"
+    override val broadcastAlreadyRunning = "A broadcast is already running in another room"
+    override val attachmentFallback = "Attachment"
+    override val crossSigningNotConfigured = "Cross-signing is not configured"
+    override val verificationMethodUnavailable = "Verification method unavailable"
+    override val encryptionKeysUnavailable = "Encryption keys are unavailable in this session"
+    override val roomForEventNotFound = "Room for the event not found"
+    override val redactionReason = "Removed"
+    override val chooseImageFile = "Choose an image file"
+    override val tooManyConfirmAttempts = "Too many confirmation attempts"
+    override val unsupportedAuthType = "The server requires an unsupported authentication type"
+    override val notSignedIn = "Not signed in"
+    override val wrongPasswordOrServerRefusal = "Wrong password or server refusal"
+    override val sessionExpiredTokenRejected = "Session expired — the server rejected the token (M_UNKNOWN_TOKEN). Sign in again."
+    override val failedToRestoreSessionPrefix = "Failed to restore session"
+    override val sendErrorPrefix = "Send error"
+    override val reactionSendError = "Reaction send error"
+    override val loadErrorPrefix = "Load error"
+    override val pollTooFewOptions = "At least 2 answer options are required"
+    override val voiceBroadcastStarted = "Started a voice broadcast"
+    override val voiceBroadcastEnded = "Ended a voice broadcast"
+    override val roomUpdatedNewVersion = "Room upgraded — the new room version is open"
+    override val encryptionEnabledInRoom = "Encryption is enabled in this room"
+    override val replyFallbackMessage = "Message"
+    override val localAccountReadFailed = "Failed to read local account data. It is preserved — share the logs (“About”) and restart the app."
+    override val localStoreUnreadable = "The local account store cannot be read; migration will be retried on the next launch"
+    override val failedToMoveLocalAccount = "Failed to move the local account data"
+    override val invalidPassphraseOrFile = "Invalid passphrase or corrupted file"
+    override val sessionExpiredFragment = "Session expired"
 }
 
 object Localization {
@@ -1346,3 +2826,10 @@ fun rememberAppStrings(): AppStrings {
     val language by Localization.language.collectAsState()
     return remember(language) { Localization.stringsFor(language) }
 }
+
+/** Current UI strings for non-composable code (ViewModels, services, repositories). */
+val currentStrings: AppStrings get() = Localization.strings.value
+
+/** Formats "<prefix>: <detail>", falling back to the localized "unknown error". */
+fun AppStrings.withDetail(prefix: String, detail: String?): String =
+    "$prefix: ${detail?.takeIf { it.isNotBlank() } ?: errorUnknown}"

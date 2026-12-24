@@ -14,6 +14,8 @@ import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.model.UiState
 import com.matrix.messenger.data.model.VerificationUiState
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.i18n.currentStrings
+import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.data.repository.SessionStore
 import com.matrix.messenger.platform.VoicePlayback
 import com.matrix.messenger.platform.VoicePlaybackState
@@ -136,15 +138,15 @@ class ChatViewModel(
     private fun launchRoomAction(error: String, block: suspend () -> Unit): Job? = roomScope?.launch {
         try { block() }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { _events.send(UiEvent.ShowSnackbar("$error: ${e.message ?: "неизвестная ошибка"}")) }
+        catch (e: Exception) { _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(error, e.message))) }
     }
 
     fun confirmVerification(matches: Boolean) {
-        launchRoomAction("Ошибка верификации") { matrixRepository.confirmVerification(matches) }
+        launchRoomAction(currentStrings.verificationErrorPrefix) { matrixRepository.confirmVerification(matches) }
     }
 
     fun cancelVerification() {
-        launchRoomAction("Ошибка отмены верификации") { matrixRepository.cancelVerification() }
+        launchRoomAction(currentStrings.cancelVerificationError) { matrixRepository.cancelVerification() }
     }
 
     private var roomScope: CoroutineScope? = null
@@ -205,8 +207,8 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(isLoading = false, error = e.message ?: "Не удалось загрузить сообщения")
-                _events.send(UiEvent.ShowSnackbar("Не удалось загрузить сообщения: ${e.message}"))
+                _uiState.value = _uiState.value.copy(isLoading = false, error = currentStrings.withDetail(currentStrings.failedToLoadMessages, e.message))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToLoadMessages, e.message)))
             }
         }
 
@@ -221,28 +223,28 @@ class ChatViewModel(
                 )
                 _uiState.value = state.copy(initialUnreadEventId = unreadAnchor(state))
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _events.send(UiEvent.ShowSnackbar("Не удалось загрузить сведения комнаты: ${e.message}")) }
+            catch (e: Exception) { _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToLoadRoomInfo, e.message))) }
         }
 
-        launchRoomAction("Не удалось загрузить доверие комнаты") {
+        launchRoomAction(currentStrings.failedToLoadRoomTrust) {
             matrixRepository.getRoomTrustFlow(roomId).flowOn(Dispatchers.Default).collect { trust ->
                 _uiState.value = _uiState.value.copy(roomTrust = trust)
             }
         }
 
-        launchRoomAction("Не удалось загрузить отметки прочтения") {
+        launchRoomAction(currentStrings.failedToLoadReadReceipts) {
             matrixRepository.getReadReceiptsFlow(roomId).flowOn(Dispatchers.Default).collect { receipts ->
                 _readReceipts.value = receipts
             }
         }
 
-        launchRoomAction("Не удалось загрузить статус набора") {
+        launchRoomAction(currentStrings.failedToLoadTyping) {
             matrixRepository.getTypingUsersFlow(roomId).flowOn(Dispatchers.Default).collect { users ->
                 _uiState.value = _uiState.value.copy(typingUsers = users)
             }
         }
 
-        launchRoomAction("Не удалось загрузить закреплённые сообщения") {
+        launchRoomAction(currentStrings.failedToLoadPinnedMessages) {
             matrixRepository.getPinnedMessagesFlow(roomId).flowOn(Dispatchers.Default).collect { pinned ->
                 _uiState.value = _uiState.value.copy(pinnedMessages = pinned)
             }
@@ -258,7 +260,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось изменить закреп: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToChangePin, e.message)))
             }
         }
     }
@@ -275,7 +277,7 @@ class ChatViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(isLoadingMore = false)
-                _events.send(UiEvent.ShowSnackbar("Ошибка загрузки: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.loadErrorPrefix, e.message)))
             } finally {
                 _uiState.value = _uiState.value.copy(isLoadingMore = false)
             }
@@ -288,7 +290,7 @@ class ChatViewModel(
             isTyping = input.isNotBlank()
         )
 
-        launchRoomAction("Не удалось отправить статус набора") {
+        launchRoomAction(currentStrings.failedToSendTyping) {
             matrixRepository.sendTypingNotification(
                 _uiState.value.roomId,
                 input.isNotBlank()
@@ -309,40 +311,40 @@ class ChatViewModel(
 
         suspend fun requireUser(): String =
             args.firstOrNull()?.takeIf { it.startsWith("@") && it.contains(":") }
-                ?: throw IllegalArgumentException("Укажите @user:server")
+                ?: throw IllegalArgumentException(currentStrings.specifyUserId)
 
         when (command) {
             "me" -> matrixRepository.sendEmoteMessage(roomId, args.joinToString(" "))
             "join" -> {
                 val target = args.firstOrNull()
-                    ?: throw IllegalArgumentException("Укажите #alias:server или roomId")
+                    ?: throw IllegalArgumentException(currentStrings.specifyAliasOrRoomId)
                 matrixRepository.joinRoom(target)
-                _events.send(UiEvent.ShowSnackbar("Присоединился к $target"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.joinedTarget(target)))
             }
             "leave" -> {
                 matrixRepository.leaveRoom(roomId)
-                _events.send(UiEvent.ShowSnackbar("Вы вышли из комнаты"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.leftRoom))
             }
             "invite" -> {
                 matrixRepository.inviteUserToRoom(roomId, requireUser())
-                _events.send(UiEvent.ShowSnackbar("Приглашение отправлено"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.invitationSent))
             }
             "kick" -> {
                 matrixRepository.kickUser(roomId, requireUser())
-                _events.send(UiEvent.ShowSnackbar("Участник исключён"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.memberKicked))
             }
             "ban" -> {
                 matrixRepository.banUser(roomId, requireUser(), args.drop(1).joinToString(" ").ifBlank { null })
-                _events.send(UiEvent.ShowSnackbar("Участник забанен"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.memberBanned))
             }
             "unban" -> {
                 matrixRepository.unbanUser(roomId, requireUser())
-                _events.send(UiEvent.ShowSnackbar("Участник разбанен"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.memberUnbanned))
             }
             "help" -> _events.send(
-                UiEvent.ShowSnackbar("/me /join #alias /leave /invite @user /kick @user /ban @user [причина] /unban @user")
+                UiEvent.ShowSnackbar(currentStrings.helpCommands)
             )
-            else -> throw IllegalArgumentException("Неизвестная команда: /$command. /help — список")
+            else -> throw IllegalArgumentException(currentStrings.unknownCommand(command))
         }
         return true
     }
@@ -391,7 +393,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка отправки: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.sendErrorPrefix, e.message)))
             }
         }
     }
@@ -423,7 +425,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка отправки видео: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.videoSendError, e.message)))
             }
         }
     }
@@ -435,7 +437,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка отправки стикера: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.stickerSendError, e.message)))
             }
         }
     }
@@ -461,7 +463,7 @@ class ChatViewModel(
                 // Allow a retry on the next sheet open.
                 stickerPacksLoadedForRoom = null
                 _uiState.value = _uiState.value.copy(stickerPacksLoading = false)
-                _events.send(UiEvent.ShowSnackbar("Не удалось загрузить стикер-паки: ${e.message ?: "неизвестная ошибка"}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToLoadStickerPacks, e.message)))
             }
         }
     }
@@ -474,7 +476,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка отправки стикера: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.stickerSendError, e.message)))
             }
         }
     }
@@ -488,7 +490,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось загрузить паки: ${e.message ?: "неизвестная ошибка"}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToLoadPacks, e.message)))
             }
         }
     }
@@ -497,19 +499,19 @@ class ChatViewModel(
     fun addStickerPackByReference(reference: String) {
         val trimmed = reference.trim()
         if (trimmed.isEmpty()) return
-        launchRoomAction("Не удалось добавить пак") {
+        launchRoomAction(currentStrings.failedToAddPack) {
             matrixRepository.addStickerPackByReference(trimmed)
-            _events.send(UiEvent.ShowSnackbar("Пак добавлен"))
+            _events.send(UiEvent.ShowSnackbar(currentStrings.packAdded))
             reloadStickerPacks()
         }
     }
 
     /** Unsubscribes a room's packs and force-reloads the picker. */
     fun removeStickerPackRoom(roomIdToRemove: String) {
-        launchRoomAction("Не удалось удалить пак") {
+        launchRoomAction(currentStrings.failedToRemovePack) {
             matrixRepository.removeStickerPackRoom(roomIdToRemove)
             _uiState.value = _uiState.value.copy(packRooms = _uiState.value.packRooms - roomIdToRemove)
-            _events.send(UiEvent.ShowSnackbar("Пак удалён"))
+            _events.send(UiEvent.ShowSnackbar(currentStrings.packRemoved))
             reloadStickerPacks()
         }
     }
@@ -524,9 +526,9 @@ class ChatViewModel(
 
     fun reportMessage(eventId: String, reason: String?) {
         val roomId = _uiState.value.roomId
-        launchRoomAction("Не удалось отправить жалобу") {
+        launchRoomAction(currentStrings.failedToSendReport) {
             matrixRepository.reportMessage(roomId, eventId, reason?.trim()?.takeIf { it.isNotBlank() }, null)
-            _events.send(UiEvent.ShowSnackbar("Жалоба отправлена"))
+            _events.send(UiEvent.ShowSnackbar(currentStrings.reportSent))
         }
     }
 
@@ -551,11 +553,11 @@ class ChatViewModel(
             try {
                 matrixRepository.deleteMessages(roomId, eventIds)
                 _uiState.value = _uiState.value.copy(selectedEventIds = emptySet())
-                _events.send(UiEvent.ShowSnackbar("Удалено: ${eventIds.size}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.deletedCount(eventIds.size)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка удаления: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.deleteError, e.message)))
             }
         }
     }
@@ -569,11 +571,11 @@ class ChatViewModel(
             try {
                 val count = matrixRepository.forwardMessages(targetRoomId, messages)
                 _uiState.value = _uiState.value.copy(selectedEventIds = emptySet())
-                _events.send(UiEvent.ShowSnackbar("Переслано: $count"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.forwardedCount(count)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка пересылки: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.forwardError, e.message)))
             }
         }
     }
@@ -583,11 +585,11 @@ class ChatViewModel(
         roomScope?.launch {
             try {
                 matrixRepository.forwardMessages(targetRoomId, listOf(message))
-                _events.send(UiEvent.ShowSnackbar("Переслано"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.forwarded))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка пересылки: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.forwardError, e.message)))
             }
         }
     }
@@ -608,7 +610,7 @@ class ChatViewModel(
                 throw e
             } catch (e: Exception) {
                 chatListPreviewLoaded = false
-                _events.send(UiEvent.ShowSnackbar("Не удалось загрузить список чатов: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToLoadChatList, e.message)))
             }
         }
     }
@@ -616,9 +618,9 @@ class ChatViewModel(
     // --- Live location (MSC3488) ---
 
     fun startLiveLocationShare(durationMs: Long) {
-        launchRoomAction("Не удалось запустить трансляцию геолокации") {
+        launchRoomAction(currentStrings.failedToStartLiveLocation) {
             matrixRepository.startLiveLocationShare(_uiState.value.roomId, durationMs)
-            _events.send(UiEvent.ShowSnackbar("Трансляция геолокации запущена"))
+            _events.send(UiEvent.ShowSnackbar(currentStrings.liveLocationStarted))
         }
     }
 
@@ -649,7 +651,7 @@ class ChatViewModel(
     }
 
     fun stopLiveLocationShare() {
-        launchRoomAction("Не удалось остановить трансляцию геолокации") {
+        launchRoomAction(currentStrings.failedToStopLiveLocation) {
             matrixRepository.stopLiveLocationShare(_uiState.value.roomId)
         }
     }
@@ -661,7 +663,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка отправки геолокации: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.locationSendError, e.message)))
             }
         }
     }
@@ -702,7 +704,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка отправки реакции: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.reactionSendError, e.message)))
             }
         }
     }
@@ -720,7 +722,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка реакции: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.reactionError, e.message)))
             }
         }
     }
@@ -744,7 +746,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка редактирования: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.editError, e.message)))
             }
         }
     }
@@ -759,7 +761,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка удаления: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.deleteError, e.message)))
             }
         }
     }
@@ -776,7 +778,7 @@ class ChatViewModel(
                 throw e
             } catch (e: Exception) {
                 com.matrix.messenger.platform.logError("Chat", "File send failed ($filePath)", e)
-                _events.send(UiEvent.ShowSnackbar("Ошибка отправки файла: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.fileSendError, e.message)))
             }
         }
     }
@@ -791,7 +793,7 @@ class ChatViewModel(
         val recorder = com.matrix.messenger.platform.createVoiceRecorder()
         if (!recorder.start()) {
             roomScope?.launch {
-                _events.send(UiEvent.ShowSnackbar("Не удалось начать запись — проверьте микрофон"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.voiceRecordingStartFailed))
             }
             return
         }
@@ -818,7 +820,7 @@ class ChatViewModel(
         roomScope?.launch {
             val path = recorder.stop()
             if (path == null) {
-                _events.send(UiEvent.ShowSnackbar("Запись не сохранилась"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.recordingNotSaved))
                 return@launch
             }
             try {
@@ -831,7 +833,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка отправки голосового: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.voiceSendError, e.message)))
             }
         }
     }
@@ -847,12 +849,12 @@ class ChatViewModel(
                 if (source != null) {
                     com.matrix.messenger.platform.VoicePlayback.toggle(message.eventId, source)
                 } else {
-                    _events.send(UiEvent.ShowSnackbar("Не удалось открыть аудио"))
+                    _events.send(UiEvent.ShowSnackbar(currentStrings.failedToOpenAudio))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка воспроизведения: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.playbackError, e.message)))
             }
         }
     }
@@ -1023,7 +1025,7 @@ class ChatViewModel(
             if (!bcastPlaying) return@launch
             if (path == null) {
                 // Skip a broken chunk instead of dropping the whole broadcast.
-                _events.send(UiEvent.ShowSnackbar("Не удалось загрузить фрагмент трансляции"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.failedToLoadBroadcastChunk))
                 advanceToNextChunk()
                 return@launch
             }
@@ -1112,7 +1114,7 @@ class ChatViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(isRecordingBroadcast = false)
-                _events.send(UiEvent.ShowSnackbar("Не удалось начать трансляцию: ${e.message ?: "неизвестная ошибка"}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToStartBroadcast, e.message)))
             }
         }
     }
@@ -1125,11 +1127,11 @@ class ChatViewModel(
         roomScope?.launch {
             try {
                 matrixRepository.stopVoiceBroadcast(roomId)
-                _events.send(UiEvent.ShowSnackbar("Трансляция остановлена"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.broadcastStopped))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось остановить трансляцию: ${e.message ?: "неизвестная ошибка"}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToStopBroadcast, e.message)))
             }
         }
     }
@@ -1148,7 +1150,7 @@ class ChatViewModel(
                         "Attachment ${message.eventId} has no media descriptor",
                         null
                     )
-                    _events.send(UiEvent.ShowSnackbar("Не удалось открыть файл"))
+                    _events.send(UiEvent.ShowSnackbar(currentStrings.failedToOpenFile))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1158,7 +1160,7 @@ class ChatViewModel(
                     "Attachment open failed: ${message.eventId} (${message.body})",
                     e
                 )
-                _events.send(UiEvent.ShowSnackbar("Ошибка открытия файла: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.fileOpenError, e.message)))
             }
         }
     }
@@ -1171,7 +1173,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Ошибка выхода из комнаты: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.leaveRoomError, e.message)))
             }
         }
     }
@@ -1180,18 +1182,18 @@ class ChatViewModel(
         val target = userId.trim()
         if (target.isBlank() || !target.startsWith("@")) {
             roomScope?.launch {
-                _events.send(UiEvent.ShowSnackbar("Введите user ID вида @user:server"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.inviteUserIdPrompt))
             }
             return
         }
         roomScope?.launch {
             try {
                 matrixRepository.inviteUserToRoom(_uiState.value.roomId, target)
-                _events.send(UiEvent.ShowSnackbar("Приглашение отправлено"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.invitationSent))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось пригласить: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToInvite, e.message)))
             }
         }
     }
@@ -1203,7 +1205,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось создать опрос: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToCreatePoll, e.message)))
             }
         }
     }
@@ -1215,7 +1217,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось завершить опрос: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToEndPoll, e.message)))
             }
         }
     }
@@ -1227,7 +1229,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(UiEvent.ShowSnackbar("Не удалось проголосовать: ${e.message}"))
+                _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToVote, e.message)))
             }
         }
     }

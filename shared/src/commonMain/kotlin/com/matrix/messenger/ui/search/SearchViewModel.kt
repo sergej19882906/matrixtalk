@@ -3,6 +3,7 @@ package com.matrix.messenger.ui.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.matrix.messenger.data.model.SearchResultItem
+import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.data.repository.MatrixRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -49,7 +50,7 @@ class SearchViewModel(
                 _uiState.value = _uiState.value.copy(
                     isSearching = false,
                     searched = true,
-                    error = e.message ?: "Ошибка поиска"
+                    error = e.message ?: currentStrings.searchFailed
                 )
             }
         }

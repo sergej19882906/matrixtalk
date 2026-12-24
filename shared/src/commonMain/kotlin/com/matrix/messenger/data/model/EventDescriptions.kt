@@ -1,5 +1,8 @@
 package com.matrix.messenger.data.model
 
+import com.matrix.messenger.i18n.AppStrings
+import com.matrix.messenger.i18n.currentStrings
+
 /**
  * Human-readable descriptions of room state events, rendered as centered
  * system rows in the timeline (Element style: "X joined the room").
@@ -12,33 +15,32 @@ object EventDescriptions {
         subject: String,
         newDisplayName: String?,
         previousMembership: String? = null,
-        previousDisplayName: String? = null
+        previousDisplayName: String? = null,
+        strings: AppStrings = currentStrings
     ): String = when (membership) {
             "join" -> when {
                 previousMembership == "join" && previousDisplayName != newDisplayName ->
-                    if (newDisplayName.isNullOrBlank()) "$subject удалил отображаемое имя"
-                    else "$subject изменил отображаемое имя на «$newDisplayName»"
-                previousMembership == "join" -> "$subject обновил профиль участника"
-                previousMembership == null -> "$sender обновил сведения об участнике $subject"
-                sender == subject -> "$sender присоединился к чату"
-                else -> "$sender добавил $subject в чат"
+                    strings.eventDisplayNameChanged(subject, newDisplayName)
+                previousMembership == "join" -> strings.eventProfileUpdated(subject)
+                previousMembership == null -> strings.eventMemberInfoUpdated(sender, subject)
+                sender == subject -> strings.eventJoined(sender)
+                else -> strings.eventAdded(sender, subject)
             }
-            "invite" -> "$sender пригласил $subject"
-            "ban" -> "$sender забанил $subject"
+            "invite" -> strings.eventInvited(sender, subject)
+            "ban" -> strings.eventBanned(sender, subject)
             "leave" ->
-                if (sender == subject) "$sender покинул чат"
-                else "$sender исключил $subject"
-            "knock" -> "$subject просит войти в чат"
-            else -> "$sender изменил статус участника $subject ($membership)"
+                if (sender == subject) strings.eventLeft(sender)
+                else strings.eventKicked(sender, subject)
+            "knock" -> strings.eventKnocking(subject)
+            else -> strings.eventMembershipChanged(sender, subject, membership)
         }
 
-    fun topic(sender: String, topic: String?): String =
-        if (topic.isNullOrBlank()) "$sender удалил описание комнаты"
-        else "$sender изменил описание: $topic"
+    fun topic(sender: String, topic: String?, strings: AppStrings = currentStrings): String =
+        strings.eventTopicChanged(sender, topic)
 
-    fun roomName(sender: String, name: String?): String =
-        if (name.isNullOrBlank()) "$sender удалил название комнаты"
-        else "$sender изменил название на «$name»"
+    fun roomName(sender: String, name: String?, strings: AppStrings = currentStrings): String =
+        strings.eventNameChanged(sender, name)
 
-    fun avatarChanged(sender: String): String = "$sender изменил аватар комнаты"
+    fun avatarChanged(sender: String, strings: AppStrings = currentStrings): String =
+        strings.eventAvatarChanged(sender)
 }

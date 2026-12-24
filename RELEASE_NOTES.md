@@ -1,5 +1,26 @@
 # Matrix Talk — История версий
 
+## 1.57.0
+**Дата:** 2026-12-24 — полная локализация интерфейса (RU/EN).
+
+### 🌍 Локализация
+- **Каталог строк** — `shared/src/commonMain/kotlin/com/matrix/messenger/i18n/Localization.kt` расширен до ~800 ключей; каждая строка имеет русский и английский вариант
+- **Экраны** — переведены `DevicesScreen`, `RoomSettingsScreen`, `RoomsCatalogScreen`, `SpaceChildrenScreen`, `SpacesScreen`, `SpaceDetailScreen`, `ThreadScreen`, `RoomMediaScreen`, `SearchScreen`, `CallScreen`, `GroupCallScreen`, `IncomingGroupCallDialog`, `PinLockScreen`, `ReactionPicker`, `BridgesScreen`, `ElementCallScreen`
+- **Сообщения ViewModel** — `ChatViewModel`, `HomeViewModel`, `LoginViewModel`, `SettingsViewModel`, `CallViewModel`, `GroupCallViewModel`, `RoomSettingsViewModel`, `DevicesViewModel`, `ThreadViewModel`, `SpacesViewModel` используют `currentStrings` и `withDetail(prefix, detail)`
+- **Репозиторий и сервисы** — `MatrixRepositoryImpl` (ошибки входа/сессий/верификации, HTML-экспорт переписки), `EventDescriptions`, `PollProtocol`, `Accounts`, `RoomKeysExport`, `CallRepository`, `GroupCallRepository`, `TimeFormat`, `Platform` (Android/Desktop), push/live-location/voice-broadcast/screen-share сервисы
+- **Форматирование** — даты, дни недели, месяцы и названия файлов/медиа берутся из локализованных ресурсов
+- **Полнота** — в `shared/src/**` вне `i18n/Localization.kt` не осталось кириллических строковых литералов (проверено инвентаризацией)
+
+### ⚠️ Ограничения
+- Ключевые слова поиска эмодзи в `ReactionPicker` остаются двуязычными внутренними данными
+- Комментарии в коде не локализуются
+- Остаются открытыми: QR-верификация/вход, sticky-секция `/sync` и Sliding Sync, E2EE медиа групповых звонков, звонки неактивных аккаунтов на Android
+
+### Сборка
+- `versionCode`: 81, `versionName`: 1.57.0, Desktop `packageVersion`: 1.57.0
+
+---
+
 ## 1.56.0
 **Дата:** 2026-12-24 — звонки 1:1 и виджеты комнат.
 

@@ -30,10 +30,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.matrix.messenger.i18n.rememberAppStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 actual fun ElementCallScreen(url: String, onBack: () -> Unit) {
+    val strings = rememberAppStrings()
     val context = LocalContext.current
     var pending by remember { mutableStateOf<PermissionRequest?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -73,8 +75,8 @@ actual fun ElementCallScreen(url: String, onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Element Call — веб-клиент") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+        TopAppBar(title = { Text(strings.elementCallWebClient) }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = strings.back) }
         })
     }) { padding ->
         AndroidView(
