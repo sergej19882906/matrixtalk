@@ -2819,6 +2819,9 @@ object Localization {
         _language.value = language
         _strings.value = stringsFor(language)
     }
+
+    /** In-process language switch without persistence, for unit tests only. */
+    internal fun setLanguageForTests(language: AppLanguage) = apply(language)
 }
 
 @Composable
