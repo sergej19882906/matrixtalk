@@ -84,7 +84,7 @@ internal fun rtcTxnId(): String = "mtx" + net.folivo.trixnity.crypto.core.Secure
 internal suspend fun joinedUserIds(c: MatrixClient, roomId: String): Set<String> {
     val rId = RoomId(roomId)
     runCatching { c.user.loadMembers(rId, wait = false) }
-    val members: Map<UserId, Flow<RoomUser>> =
+    val members: Map<UserId, Flow<RoomUser?>> =
         runCatching { c.user.getAll(rId).first() }.getOrNull() ?: return emptySet()
     return members.mapNotNull { (userId, flow) ->
         val membership = runCatching { flow.first()?.event?.content?.membership }.getOrNull()

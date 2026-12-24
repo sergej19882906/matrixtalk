@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import net.folivo.trixnity.client.MatrixClient
+import net.folivo.trixnity.client.room
 import net.folivo.trixnity.client.room.toFlowList
 import net.folivo.trixnity.core.model.RoomId
 
