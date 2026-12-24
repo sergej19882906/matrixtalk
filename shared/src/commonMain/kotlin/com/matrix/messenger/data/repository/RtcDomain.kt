@@ -16,6 +16,7 @@ import net.folivo.trixnity.client.store.TimelineEvent
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -123,7 +124,7 @@ internal class RtcDomain(
                 .mapNotNull { it.firstOrNull() }
         }.getOrNull() ?: return emptyList()
         val raw = events.mapNotNull { timelineEvent ->
-            val content = timelineEvent.content?.getOrNull() as? StickyMemberEventContent
+            val content = timelineEvent.content as? StickyMemberEventContent
                 ?: return@mapNotNull null
             buildJsonObject {
                 put("event_id", timelineEvent.event.id.full)

@@ -2,15 +2,19 @@ package com.matrix.messenger.data.repository
 
 import com.matrix.messenger.data.model.MessageType
 import com.matrix.messenger.data.model.PublicRoomItem
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.Serializable
 import net.folivo.trixnity.client.MatrixClient
-import net.folivo.trixnity.client.room.RoomService
+import net.folivo.trixnity.client.room
 import net.folivo.trixnity.client.serverDiscovery
-import net.folivo.trixnity.client.user.UserService
+import net.folivo.trixnity.client.store.RoomUser
+import net.folivo.trixnity.client.user
 import net.folivo.trixnity.core.model.RoomId
+import net.folivo.trixnity.core.model.UserId
 import net.folivo.trixnity.core.model.events.RoomEventContent
+import net.folivo.trixnity.core.model.events.m.room.Membership
 import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContent
 
 /**
@@ -80,10 +84,11 @@ internal fun rtcTxnId(): String = "mtx" + net.folivo.trixnity.crypto.core.Secure
 internal suspend fun joinedUserIds(c: MatrixClient, roomId: String): Set<String> {
     val rId = RoomId(roomId)
     runCatching { c.user.loadMembers(rId, wait = false) }
-    val members = runCatching { c.user.getAll(rId).first() }.getOrNull() ?: return emptySet()
+    val members: Map<UserId, Flow<RoomUser>> =
+        runCatching { c.user.getAll(rId).first() }.getOrNull() ?: return emptySet()
     return members.mapNotNull { (userId, flow) ->
-        val user = runCatching { flow.first() }.getOrNull()
-        if (user?.event?.content?.membership?.value == "join") userId.full else null
+        val membership = runCatching { flow.first()?.event?.content?.membership }.getOrNull()
+        if (membership == Membership.JOIN) userId.full else null
     }.toSet()
 }
 
