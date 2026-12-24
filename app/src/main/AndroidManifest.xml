@@ -152,6 +152,12 @@
             android:exported="false"
             android:foregroundServiceType="camera|microphone|phoneCall" />
 
+        <!-- 1:1 call screen share: MediaProjection needs a foreground service of this type. -->
+        <service
+            android:name=".service.CallScreenShareService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
         <!-- MSC3488 live location broadcaster: keeps beacons flowing in background. -->
         <service
             android:name=".service.LiveLocationService"

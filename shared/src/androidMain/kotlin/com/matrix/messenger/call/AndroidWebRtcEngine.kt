@@ -1,8 +1,11 @@
 package com.matrix.messenger.call
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
+import android.media.projection.MediaProjection
 import com.matrix.messenger.data.call.CallCandidate
+import com.matrix.messenger.platform.ScreenCapturePermission
 import com.matrix.messenger.platform.appContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,6 +27,7 @@ import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpTransceiver
+import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
@@ -59,6 +63,7 @@ override val eglContext: Any?
     private var videoSource: VideoSource? = null
     private var localVideoTrackInternal: VideoTrack? = null
     private var videoCapturer: VideoCapturer? = null
+    private var captureSurfaceHelper: SurfaceTextureHelper? = null
     @Volatile
     private var currentCallId: String? = null
     private var remoteDescriptionSet = false
@@ -89,7 +94,13 @@ override val eglContext: Any?
         withContext(Dispatchers.Main) callContext@{
             runCatching {
                 initialize()
-                prepareConnection(callId, isVideo)
+                // Android hands out one MediaProjection per consent; take it before connecting.
+                val screenShareConsent = if (screenShareSourceId != null) {
+                    ScreenCapturePermission.consume() ?: error("Нет разрешения на захват экрана")
+                } else {
+                    null
+                }
+                prepareConnection(callId, isVideo, screenShareConsent)
                 val pc = peerConnection ?: error("PeerConnection not created")
                 val offer = pc.awaitCreateOffer()
                 if (currentCallId != callId || peerConnection !== pc) return@callContext
@@ -106,7 +117,7 @@ override val eglContext: Any?
         withContext(Dispatchers.Main) callContext@{
             runCatching {
                 initialize()
-                prepareConnection(callId, isVideo)
+                prepareConnection(callId, isVideo, null)
                 val pc = peerConnection ?: error("PeerConnection not created")
                 val offer = SessionDescription(SessionDescription.Type.OFFER, offerSdp)
                 pc.awaitSetRemoteDescription(offer)
@@ -195,7 +206,7 @@ override val eglContext: Any?
         audioManager.isSpeakerphoneOn = false
     }
 
-    private fun prepareConnection(callId: String, isVideo: Boolean) {
+    private fun prepareConnection(callId: String, isVideo: Boolean, screenShareConsent: Intent?) {
         cleanupCall()
         currentCallId = callId
         remoteDescriptionSet = false
@@ -250,10 +261,10 @@ override val eglContext: Any?
             }
         })
 
-        addLocalMedia(isVideo)
+        addLocalMedia(isVideo, screenShareConsent)
     }
 
-    private fun addLocalMedia(withVideo: Boolean) {
+    private fun addLocalMedia(withVideo: Boolean, screenShareConsent: Intent?) {
         val factory = factory ?: return
         val pc = peerConnection ?: return
 
@@ -267,15 +278,47 @@ override val eglContext: Any?
         )
 
         if (withVideo) {
-            val capturer = createCameraCapturer() ?: return
+            val screenShare = screenShareConsent != null
+            val capturer = if (screenShareConsent != null) {
+                createScreenCapturer(screenShareConsent)
+            } else {
+                createCameraCapturer()
+            }
+            if (capturer == null) {
+                if (screenShare) {
+                    _events.tryEmit(WebRtcEvent.Error("Не удалось начать демонстрацию экрана", currentCallId))
+                }
+                return
+            }
             val eglContext = eglBase?.eglBaseContext ?: return
-            val surfaceHelper = SurfaceTextureHelper.create("CaptureThread", eglContext)
-            val source = factory.createVideoSource(false)
-            capturer.initialize(surfaceHelper, appContext, source.capturerObserver)
-            capturer.startCapture(1280, 720, 30)
-            val videoTrack = factory.createVideoTrack("ARDAMSv0", source)
-            videoSource = source
+            val surfaceHelper = SurfaceTextureHelper.create(
+                if (screenShare) "ScreenCaptureThread" else "CaptureThread",
+                eglContext
+            )
+            // isScreencast keeps screen content sharp instead of treating it as a camera feed.
+            val videoSource = factory.createVideoSource(screenShare)
+            val started = runCatching {
+                capturer.initialize(surfaceHelper, appContext, videoSource.capturerObserver)
+                capturer.startCapture(1280, 720, 30)
+            }
+            if (started.isFailure) {
+                runCatching { capturer.dispose() }
+                runCatching { surfaceHelper.dispose() }
+                runCatching { videoSource.dispose() }
+                if (screenShare) {
+                    _events.tryEmit(
+                        WebRtcEvent.Error(
+                            "Не удалось начать демонстрацию экрана: ${started.exceptionOrNull()?.message}",
+                            currentCallId
+                        )
+                    )
+                }
+                return
+            }
+            val videoTrack = factory.createVideoTrack("ARDAMSv0", videoSource)
+            this.videoSource = videoSource
             videoCapturer = capturer
+            captureSurfaceHelper = surfaceHelper
             localVideoTrackInternal = videoTrack
             _localVideoTrack.value = videoTrack
             pc.addTransceiver(
@@ -284,6 +327,16 @@ override val eglContext: Any?
             )
         }
     }
+
+    private fun createScreenCapturer(consent: Intent): VideoCapturer = ScreenCapturerAndroid(
+        consent,
+        object : MediaProjection.Callback() {
+            override fun onStop() {
+                // The user ended the cast from the system UI; the track simply stops.
+                localVideoTrackInternal?.setEnabled(false)
+            }
+        }
+    )
 
     private fun createCameraCapturer(): VideoCapturer? {
         val context = appContext ?: return null
@@ -308,6 +361,8 @@ override val eglContext: Any?
         runCatching { videoCapturer?.stopCapture() }
         runCatching { videoCapturer?.dispose() }
         videoCapturer = null
+        runCatching { captureSurfaceHelper?.dispose() }
+        captureSurfaceHelper = null
         runCatching { localVideoTrackInternal?.dispose() }
         localVideoTrackInternal = null
         _localVideoTrack.value = null

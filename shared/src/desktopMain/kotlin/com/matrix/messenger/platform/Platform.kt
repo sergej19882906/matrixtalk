@@ -79,6 +79,12 @@ actual fun rememberScreenSharePermission(onResult: (Boolean) -> Unit): () -> Uni
     onResult(true)
 }
 
+actual fun screenShareUsesPicker(): Boolean = true
+
+actual fun startCallScreenShareForeground(title: String?) = Unit
+
+actual fun stopCallScreenShareForeground() = Unit
+
 actual fun openLocalFile(path: String) {
     if (!Desktop.isDesktopSupported()) return
     val desktop = Desktop.getDesktop()

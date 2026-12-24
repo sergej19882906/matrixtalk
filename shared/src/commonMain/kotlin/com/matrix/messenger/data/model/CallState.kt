@@ -16,7 +16,8 @@ data class CallSession(
     val isVideo: Boolean,
     val startTime: Long,
     val endTime: Long? = null,
-    val offerSdp: String? = null
+    val offerSdp: String? = null,
+    val hasScreenShare: Boolean = false
 )
 
 /** TURN/STUN server entry as reported by GET /_matrix/client/v3/voip/turnServer. */

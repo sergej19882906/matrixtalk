@@ -33,6 +33,19 @@ expect fun screenSharingSupported(): Boolean
 @Composable
 expect fun rememberScreenSharePermission(onResult: (Boolean) -> Unit): () -> Unit
 
+/**
+ * Whether a call started with screen sharing needs a screen/window picker first.
+ * Desktop lists its windows; Android captures the whole screen after the
+ * MediaProjection consent, so there is nothing to pick.
+ */
+expect fun screenShareUsesPicker(): Boolean
+
+/** Keeps a 1:1 screen-share capture alive in the background (Android foreground service). */
+expect fun startCallScreenShareForeground(title: String? = null)
+
+/** Ends the 1:1 screen-share foreground state. */
+expect fun stopCallScreenShareForeground()
+
 /** Human-readable background-push status for settings; null on platforms without push. */
 expect suspend fun pushServiceStatusText(): String?
 

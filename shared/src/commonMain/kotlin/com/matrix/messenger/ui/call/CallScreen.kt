@@ -68,6 +68,7 @@ fun CallScreen(
     val localTrack by viewModel.localVideoTrack.collectAsState(initial = null)
 
     val isVideo = session?.isVideo == true
+    val isScreenShare = session?.hasScreenShare == true
     val peerName = when (val state = callState) {
         is CallState.Incoming -> state.callerName
         is CallState.Outgoing -> state.calleeName
@@ -123,7 +124,7 @@ fun CallScreen(
                     .padding(16.dp)
                     .size(width = 96.dp, height = 160.dp)
                     .clip(RoundedCornerShape(12.dp)),
-                mirror = true
+                mirror = !isScreenShare
             )
         }
 
@@ -140,7 +141,9 @@ fun CallScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = when (val state = callState) {
-                    is CallState.Connected -> viewModel.formatDuration(callDuration)
+                    is CallState.Connected ->
+                        if (isScreenShare) "Демонстрация экрана · ${viewModel.formatDuration(callDuration)}"
+                        else viewModel.formatDuration(callDuration)
                     is CallState.Incoming ->
                         if (isVideo) "Входящий видеозвонок" else "Входящий аудиозвонок"
                     is CallState.Outgoing -> "Вызов..."
@@ -184,7 +187,8 @@ fun CallScreen(
                         background = if (isMuted) Color(0xFFEF4444) else Color.White.copy(alpha = 0.1f),
                         onClick = { viewModel.toggleMute() }
                     )
-                    if (isVideo) {
+                    // A screen share stream has no camera to toggle or switch.
+                    if (isVideo && !isScreenShare) {
                         CallButton(
                             icon = if (isVideoEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
                             description = "Камера",

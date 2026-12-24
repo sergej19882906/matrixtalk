@@ -153,7 +153,8 @@ class CallRepository(
         currentCall = CallSession(
             callId = callId, roomId = roomId, peerUserId = peerUserId,
             peerDisplayName = peerName, isVideo = isVideo,
-            startTime = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+            startTime = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+            hasScreenShare = screenShareSourceId != null
         )
         _currentCall.value = currentCall
         _callState.value = CallState.Outgoing(peerUserId, peerName)
@@ -214,6 +215,7 @@ class CallRepository(
     }
 
     private fun reset() {
+        runCatching { com.matrix.messenger.platform.stopCallScreenShareForeground() }
         currentCall = null
         _currentCall.value = null
         _callState.value = CallState.Idle

@@ -229,6 +229,7 @@ class CallRepositoryTest {
 
     private class FakeWebRtcEngine : WebRtcEngine {
         val eventsFlow = MutableSharedFlow<WebRtcEvent>(replay = 16)
+        val started = CopyOnWriteArrayList<Triple<String, Boolean, Long?>>()
         val accepted = CopyOnWriteArrayList<Triple<String, String, Boolean>>()
         val hangups = CopyOnWriteArrayList<String>()
         val mutedStates = CopyOnWriteArrayList<Boolean>()
@@ -242,6 +243,7 @@ override var preferredVideoDevice: String? = null
 
         override fun initialize() = Unit
         override suspend fun startCall(callId: String, isVideo: Boolean, screenShareSourceId: Long?) {
+            started.add(Triple(callId, isVideo, screenShareSourceId))
             eventsFlow.tryEmit(WebRtcEvent.Offer(callId, testSdp))
         }
         override suspend fun acceptCall(callId: String, offerSdp: String, isVideo: Boolean) {
@@ -380,6 +382,40 @@ override var preferredVideoDevice: String? = null
         engine.eventsFlow.emit(WebRtcEvent.ConnectionFailed(callId!!))
         assertTrue(waitFor { repository.callState.value is CallState.Ended })
         assertTrue(matrix.sentCommands.any { it.second is CallSignalingCommand.Hangup })
+    }
+
+    @Test
+    fun outgoingScreenShareCallCarriesSourceAndFlagsSession() = runBlocking {
+        val matrix = FakeMatrixRepository()
+        val engine = FakeWebRtcEngine()
+        val repository = CallRepository(matrix, engine, mediaPreferences = { null to null })
+
+        repository.startCall(
+            "!room:test", "@peer:test", "Peer",
+            isVideo = true,
+            screenShareSourceId = 1L
+        )
+        assertTrue(waitFor { repository.callState.value is CallState.Outgoing })
+        assertEquals(1L, engine.started.single().third)
+        assertEquals(true, engine.started.single().second)
+        assertEquals(true, repository.currentCallSession.value?.hasScreenShare)
+
+        repository.endCall()
+        assertTrue(waitFor { repository.callState.value is CallState.Idle })
+        assertNull(repository.currentCallSession.value)
+    }
+
+    @Test
+    fun cameraCallIsNotMarkedAsScreenShare() = runBlocking {
+        val matrix = FakeMatrixRepository()
+        val engine = FakeWebRtcEngine()
+        val repository = CallRepository(matrix, engine, mediaPreferences = { null to null })
+
+        repository.startCall("!room:test", "@peer:test", "Peer", isVideo = true)
+        assertTrue(waitFor { repository.callState.value is CallState.Outgoing })
+        assertNull(engine.started.single().third)
+        assertEquals(false, repository.currentCallSession.value?.hasScreenShare)
+        repository.endCall()
     }
 
     @Test

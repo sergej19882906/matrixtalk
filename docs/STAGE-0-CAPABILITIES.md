@@ -15,7 +15,7 @@
 | Регистрация через UIA | Да: `register(...)` возвращает `Result<UIA<Register.Response>>`, есть `uia.AuthenticationRequest` (password, email, msisdn, recaptcha, registration token, fallback, dummy, SSO), request-token эндпоинты для email/msisdn | Да: мастер регистрации с UIA-этапами dummy, terms, email identity, registration token; recaptcha/неизвестные этапы уходят в веб-fallback | Внешняя регистрация в Element Web остаётся запасным путём (кнопка на экране). Для recaptcha нужен WebView, поэтому нативно она не решается. |
 | Сброс пароля | Частично: есть `getEmailRequestTokenForPassword`, `getMsisdnRequestTokenForPassword`, `changePassword(...): UIA<Unit>`; готовой оркестрации «забыл пароль» нет | Да: экран «Забыли пароль?» — письмо-подтверждение, затем новый пароль через UIA с email identity | Оркестрация UIA живёт в `AuthRepositoryImpl`/`ForgotPasswordViewModel`, SDK не даёт её готовой. |
 | Демонстрация экрана | Desktop: `ScreenSource`, `listScreenSources()` (JNI `dev.onvoid.webrtc...ScreenCapturer`), `startCall(..., screenShareSourceId)`, `DesktopWebRtcEngine.addScreenShare`, `DesktopLiveKitRtc` | Desktop: да (личные звонки и групповые через LiveKit) | Ограничение ОС: на macOS нужно разрешение Screen Recording, на Wayland — portal (через X11/fallback). |
-| Демонстрация экрана | Android: `ScreenCapturerAndroid` в Stream WebRTC 1.3.10, MediaProjection | Android (групповые звонки): да — согласие MediaProjection, FGS типа `mediaProjection`, кадры уходят в LiveKit как видео-трек, остановка при сворачивании/завершении | Личные 1:1 звонки на Android по-прежнему без шаринга (`listScreenSources()` пуст). Нужен `MediaProjection` + foreground service с `foregroundServiceType="mediaProjection"` и захват экрана в WebRTC-трек. |
+| Демонстрация экрана | Android: `ScreenCapturerAndroid` в Stream WebRTC 1.3.10, MediaProjection | Android: да — личные 1:1 звонки (`ScreenCapturerAndroid` в `AndroidWebRtcEngine`, `CallScreenShareService` с типом `mediaProjection`) и групповые через LiveKit; согласие MediaProjection расходуется один раз, кадры идут видео-треком с `isScreencast`, захват завершается при завершении звонка | Личные 1:1 на Android захватывают весь экран без выбора окна (`screenShareUsesPicker() = false`); Desktop по-прежнему выбирает источник. |
 
 ## Матрица совместимости
 
@@ -152,8 +152,18 @@ Deep link: Android-манифест принимает `matrixtalk://sso` (inten
 - Шаринг останавливается при сворачивании приложения (`GroupCallScreen`, Lifecycle ON_STOP)
   и при завершении звонка (`LiveKitRoom.close` освобождает трек).
 
-Не реализовано: шаринг в личных 1:1 звонках на Android (`listScreenSources()` по-прежнему пуст,
-`AndroidWebRtcEngine` не создаёт screen-трек).
+Личные 1:1 звонки на Android:
+
+- Меню чата «Демонстрация экрана» сначала запрашивает согласие MediaProjection
+  (`rememberScreenSharePermission()`), затем запускает `CallScreenShareService`
+  (foreground service типа `mediaProjection`) и разрешения только на микрофон.
+- `AndroidWebRtcEngine.startCall(..., screenShareSourceId != null)` забирает согласие
+  `ScreenCapturePermission.consume()`, создаёт `ScreenCapturerAndroid` с
+  `factory.createVideoSource(true)` (`isScreencast`) и добавляет видео-трек в
+  `PeerConnection` вместо камеры.
+- `CallSession.hasScreenShare` помечает такой звонок; UI не зеркалит превью экрана и
+  скрывает кнопки камеры/смены камеры. Завершение звонка освобождает захват и
+  останавливает foreground-сервис.
 
 ### 2. MSC4354 sticky events
 

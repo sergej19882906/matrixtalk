@@ -203,6 +203,18 @@ actual fun setMessageNotificationsEnabled(enabled: Boolean) {
 
 actual suspend fun listScreenSources(): List<ScreenSource> = emptyList()
 
+actual fun screenShareUsesPicker(): Boolean = false
+
+actual fun startCallScreenShareForeground(title: String?) {
+    val context = appContext ?: return
+    com.matrix.messenger.service.CallScreenShareService.start(context, title)
+}
+
+actual fun stopCallScreenShareForeground() {
+    val context = appContext ?: return
+    com.matrix.messenger.service.CallScreenShareService.stop(context)
+}
+
 fun resolveFileInfo(context: Context, uri: Uri): FileResult? {
     var name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
     var size = -1L

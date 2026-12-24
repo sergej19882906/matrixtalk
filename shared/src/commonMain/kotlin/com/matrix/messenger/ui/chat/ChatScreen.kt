@@ -133,6 +133,11 @@ import com.matrix.messenger.media.MatrixMedia
 import com.matrix.messenger.platform.ScreenSource
 import com.matrix.messenger.platform.listScreenSources
 import com.matrix.messenger.platform.rememberCallPermissionRequester
+import com.matrix.messenger.platform.rememberScreenSharePermission
+import com.matrix.messenger.platform.screenShareUsesPicker
+import com.matrix.messenger.platform.screenSharingSupported
+import com.matrix.messenger.platform.startCallScreenShareForeground
+import com.matrix.messenger.platform.stopCallScreenShareForeground
 import com.matrix.messenger.platform.openUrl
 import com.matrix.messenger.platform.rememberLocationRequester
 import com.matrix.messenger.platform.rememberVideoRecorder
@@ -148,6 +153,9 @@ import com.matrix.messenger.ui.components.buildTimeline
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+
+/** Sentinel source id for platforms that capture the whole screen after a consent dialog. */
+private const val SCREEN_SHARE_CONSENT_SOURCE_ID = 1L
 
 internal fun unreadMessageIndex(messages: List<Message>, eventId: String?): Int =
     if (eventId == null) -1 else messages.indexOfFirst { it.eventId == eventId }
@@ -305,6 +313,8 @@ fun ChatScreen(
     var screenSources by remember { mutableStateOf<List<ScreenSource>?>(null) }
     val requestCallPermissions = rememberCallPermissionRequester { granted ->
         if (!granted) {
+            pendingScreenShareId = null
+            stopCallScreenShareForeground()
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(strings.micNoAccessCall)
             }
@@ -318,11 +328,31 @@ fun ChatScreen(
                         isVideo = pendingVideoCall,
                         screenShareSourceId = pendingScreenShareId
                     )
-                }.onSuccess { onStartCall() }
+                }.onSuccess {
+                    pendingScreenShareId = null
+                    onStartCall()
+                }
                     .onFailure {
+                        pendingScreenShareId = null
+                        stopCallScreenShareForeground()
                         snackbarHostState.showSnackbar(strings.callStartFailed(it.message.orEmpty()))
                     }
             }
+        }
+    }
+    val requestScreenShareConsent = rememberScreenSharePermission { granted ->
+        if (!granted) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(strings.screenShareDenied)
+            }
+        } else {
+            pendingVideoCall = true
+            // Any non-null id tells the engine to capture the screen instead of the camera.
+            pendingScreenShareId = SCREEN_SHARE_CONSENT_SOURCE_ID
+            // Android needs the mediaProjection foreground service before getMediaProjection().
+            startCallScreenShareForeground(uiState.roomName)
+            // Screen capture needs only the microphone, not the camera permission.
+            requestCallPermissions(false)
         }
     }
 
@@ -608,12 +638,20 @@ fun ChatScreen(
                                     leadingIcon = { Icon(Icons.Default.PresentToAll, contentDescription = null) },
                                     onClick = {
                                         roomMenuExpanded = false
-                                        coroutineScope.launch {
-                                            val sources = listScreenSources()
-                                            if (sources.isEmpty()) {
+                                        if (screenShareUsesPicker()) {
+                                            coroutineScope.launch {
+                                                val sources = listScreenSources()
+                                                if (sources.isEmpty()) {
+                                                    snackbarHostState.showSnackbar(strings.screenShareUnavailable)
+                                                } else {
+                                                    screenSources = sources
+                                                }
+                                            }
+                                        } else if (screenSharingSupported()) {
+                                            requestScreenShareConsent()
+                                        } else {
+                                            coroutineScope.launch {
                                                 snackbarHostState.showSnackbar(strings.screenShareUnavailable)
-                                            } else {
-                                                screenSources = sources
                                             }
                                         }
                                     }
@@ -950,7 +988,8 @@ fun ChatScreen(
         )
     }
 
-    screenSources?.let { sources ->        AlertDialog(
+    screenSources?.let { sources ->
+        AlertDialog(
             onDismissRequest = { screenSources = null },
             title = { Text(strings.whatToShare) },
             text = {
