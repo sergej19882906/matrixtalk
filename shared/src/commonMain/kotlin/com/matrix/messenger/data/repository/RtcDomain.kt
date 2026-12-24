@@ -5,63 +5,65 @@ import com.matrix.messenger.call.rtc.EVENT_STICKY_MEMBER
 import com.matrix.messenger.call.rtc.MatrixRtcApi
 import com.matrix.messenger.call.rtc.MatrixRtcSession
 import com.matrix.messenger.call.rtc.RtcMember
+import com.matrix.messenger.call.rtc.RtcTransport
 import com.matrix.messenger.call.rtc.STICKY_DURATION_MS
 import com.matrix.messenger.call.rtc.StickyMemberMap
 import com.matrix.messenger.call.rtc.TRANSPORT_LIVEKIT
 import com.matrix.messenger.call.rtc.TRANSPORT_M_LIVEKIT
 import com.matrix.messenger.data.call.StickyMemberEventContent
 import com.matrix.messenger.data.model.IceServer
-import com.matrix.messenger.data.model.RtcTransportInfo
+import net.folivo.trixnity.client.store.TimelineEvent
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import net.folivo.trixnity.client.MatrixClient
 import net.folivo.trixnity.client.room.toFlowList
 import net.folivo.trixnity.core.model.RoomId
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * MatrixRTC domain of [MatrixRepositoryImpl], extracted as part of the god-class
- * decomposition: TURN discovery, session member reading (legacy + MSC4143
- * sticky) and transport resolution. All client access goes through the
- * [client] provider so the delegate follows account switches automatically.
+ * decomposition: TURN discovery, the focus HTTP client, session member reading
+ * (legacy + MSC4143 sticky) and transport resolution. All client access goes
+ * through the [client] provider so the delegate follows account switches; the
+ * repository keeps owning the live session itself (join/leave bookkeeping).
  */
 internal class RtcDomain(
     private val client: () -> MatrixClient?,
-    private val pageSizeFor: (String) -> kotlinx.coroutines.flow.MutableStateFlow<Int>,
+    private val pageSizeFor: (String) -> MutableStateFlow<Int>,
 ) {
 
     private var turnServersCache: Pair<Long, List<IceServer>>? = null
 
-    /** The focus: it is not the homeserver and must not see the access token. */
-    private var focusHttpClient: io.ktor.client.HttpClient? = null
+    /** The client of the focus: it is not the homeserver and must not see the access token. */
+    private var focusHttpClient: HttpClient? = null
 
+    /** Trixnity 4.9.2 has no VoIP API client; baseClient already carries base URL and auth. */
     suspend fun getTurnServers(): List<IceServer> {
         val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-        turnServersCache?.let { (expiry, servers) -> if (now < expiry) return servers }
-        val c = client() ?: return emptyList()
-        // Trixnity does not model /turn yet; ask the homeserver directly.
-        val response: TurnServerResponse =
-            runCatching {
-                val apiJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-                apiJson.decodeFromString(
-                    c.api.httpClient.baseClient
-                        .get("${c.homeserverUrl.toString().trimEnd('/')}/_matrix/client/v1/turn") {
-                            bearerAuth(c.authenticatedApiClient.accessToken.value)
-                        }.body()
-                )
-            }.getOrNull() ?: return emptyList()
-        val servers = if (response.uris.isEmpty()) {
-            emptyList()
-        } else {
-            listOf(IceServer(urls = response.uris, username = response.username, credential = response.password))
+        turnServersCache?.let { (expiresAt, servers) ->
+            if (now < expiresAt) return servers
         }
-        val ttlMs = (if (response.ttl > 0) response.ttl else DEFAULT_TURN_TTL_SECONDS) * 1000
-        turnServersCache = (now + ttlMs - TURN_REFRESH_MARGIN_MS) to servers
-        return servers
+        val c = client() ?: return emptyList()
+        return runCatching {
+            val response: TurnServerResponse =
+                c.api.httpClient.baseClient.get("/_matrix/client/v3/voip/turnServer").body()
+            val servers = if (response.uris.isEmpty()) {
+                emptyList()
+            } else {
+                listOf(IceServer(response.uris, response.username, response.password))
+            }
+            val ttlMs = (if (response.ttl > 0) response.ttl else DEFAULT_TURN_TTL_SECONDS) * 1000
+            turnServersCache = (now + ttlMs) to servers
+            servers
+        }.getOrDefault(emptyList())
     }
 
-    suspend fun rtcApi(c: MatrixClient): MatrixRtcApi {
+    /** The requests of a MatrixRTC session, for the running account. */
+    suspend fun api(c: MatrixClient): MatrixRtcApi {
         val focus = focusHttpClient ?: run {
             val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
             createProxyHttpClientFactory(proxy).invoke {}.also { focusHttpClient = it }
@@ -69,9 +71,8 @@ internal class RtcDomain(
         return MatrixRtcApi(c.api.httpClient.baseClient, focus)
     }
 
-    fun closeFocusClient() {
-        runCatching { focusHttpClient?.close() }
-        focusHttpClient = null
+    fun clearCaches() {
+        turnServersCache = null
     }
 
     /** The transport the session uses: the one of the homeserver, else the one of the members. */
@@ -79,10 +80,10 @@ internal class RtcDomain(
         api: MatrixRtcApi,
         roomId: String,
         c: MatrixClient,
-    ): RtcTransportInfo? {
-        MatrixRtcSession.preferredTransport(api.transports())?.let { return it.published().toInfo() }
+    ): RtcTransport? {
+        MatrixRtcSession.preferredTransport(api.transports())?.let { return it }
         val fromMembers = readRtcMembers(api, roomId, c).flatMap { it.transports }
-        return MatrixRtcSession.preferredTransport(fromMembers)?.published()?.toInfo()
+        return MatrixRtcSession.preferredTransport(fromMembers)
     }
 
     /** The members of the room call, from the room state and the sticky map. */
@@ -116,7 +117,7 @@ internal class RtcDomain(
         now: Long,
     ): List<RtcMember> {
         val rId = RoomId(roomId)
-        val events = runCatching {
+        val events: List<TimelineEvent> = runCatching {
             c.room.getLastTimelineEvents(rId)
                 .toFlowList(pageSizeFor(roomId)).firstOrNull().orEmpty()
                 .mapNotNull { it.firstOrNull() }
@@ -147,16 +148,5 @@ internal class RtcDomain(
 
     companion object {
         const val DEFAULT_TURN_TTL_SECONDS = 300L
-        const val TURN_REFRESH_MARGIN_MS = 15_000L
     }
 }
-
-/** Re-throws cancellation, keeps everything else as a failed [Result]. */
-internal inline fun <T> attempt(block: () -> T): Result<T> =
-    try {
-        Result.success(block())
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (throwable: Throwable) {
-        Result.failure(throwable)
-    }

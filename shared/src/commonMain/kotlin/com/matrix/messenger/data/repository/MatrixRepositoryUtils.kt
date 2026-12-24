@@ -6,9 +6,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.Serializable
 import net.folivo.trixnity.client.MatrixClient
-import net.folivo.trixnity.client.room.toFlowList
+import net.folivo.trixnity.client.room.RoomService
 import net.folivo.trixnity.client.serverDiscovery
-import net.folivo.trixnity.client.user
+import net.folivo.trixnity.client.user.UserService
 import net.folivo.trixnity.core.model.RoomId
 import net.folivo.trixnity.core.model.events.RoomEventContent
 import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContent
