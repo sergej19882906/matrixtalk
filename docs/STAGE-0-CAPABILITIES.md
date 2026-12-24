@@ -231,16 +231,25 @@ Deep link: Android-манифест принимает `matrixtalk://sso` (inten
   заголовок, описание, сайт; показывается для первого http(s)-URL текстового сообщения.
 - Тесты: `UrlPreviewTest` (поиск ссылок, разбор OpenGraph, пустые ответы).
 
-### 2. Matrix Widgets (частично)
+### 2. Matrix Widgets (Android — встроенный WebView, Desktop — браузер)
 
 - Ядро `data/widget/Widgets.kt`: чтение `m.widgets`/`im.vector.modular.widgets`,
   widget URL с параметрами MSC1236 (`widgetId`, `parentUrl`, `room_id`, `userId`,
   `deviceId`, `baseUrl`, `theme`, `language`), разбор/сборка postMessage-сообщений
-  widget API и список поддерживаемых версий.
-- Тесты: `WidgetsTest` (разбор списка, параметры URL, ответы на запросы).
-- Не реализовано: экран виджетов комнаты, WebView-мост, встраивание Jitsi.
-  Встроенный браузер на Desktop требует JCEF (нет в офлайн-зависимостях), там
-  остаётся системный браузер. Полный widget API Element не обещается.
+  widget API и список поддерживаемых версий. `RoomWidgetsEventContent` и его
+  сериализатор зарегистрированы в `customEventContentSerializerMappings`.
+- Репозиторий: `getRoomWidgets(roomId)` читает `m.widgets`, при отсутствии —
+  legacy `im.vector.modular.widgets`.
+- UI: пункт «Виджеты» в меню чата (`FeatureFlag.WIDGETS`) открывает
+  `WidgetScreen` со списком виджетов комнаты. Android загружает выбранный виджет
+  в `WebView` (только HTTPS, JS-мост отвечает на `supported_api_versions` и
+  `get_widget_config`); Desktop открывает URL в системном браузере (встроенный
+  браузер требует JCEF, которого нет в офлайн-зависимостях).
+- Тесты: `WidgetsTest` (разбор списка, сериализация account data, параметры URL,
+  ответы на запросы).
+- Ограничение: полный widget API Element не обещается; виджеты, требующие
+  произвольного обмена через виджет-API (создание/изменение состояния комнаты и
+  т. п.), поддерживаются частично.
 
 ### 3. Мультиаккаунтные ограничения (частично)
 

@@ -378,6 +378,9 @@ interface AppStrings {
     val selectChatPlaceholder: String
     val callWidgetSessionError: String
     val callWidgetLoginRequired: String
+    val widgets: String
+    val noWidgets: String
+    val widgetsLoadFailed: String
     val deepLinkJoinTitle: String
     val deepLinkOpenTitle: String
     val deepLinkOpen: String
@@ -809,6 +812,9 @@ object RuStrings : AppStrings {
     override val selectChatPlaceholder = "Выберите чат слева"
     override val callWidgetSessionError = "Не удалось загрузить данные сессии"
     override val callWidgetLoginRequired = "Для звонка необходимо войти в аккаунт"
+    override val widgets = "Виджеты"
+    override val noWidgets = "В этой комнате нет виджетов"
+    override val widgetsLoadFailed = "Не удалось загрузить виджеты комнаты"
     override val deepLinkJoinTitle = "Присоединиться к комнате?"
     override val deepLinkOpenTitle = "Открыть ссылку Matrix?"
     override val deepLinkOpen = "Открыть"
@@ -1234,6 +1240,9 @@ object EnStrings : AppStrings {
     override val selectChatPlaceholder = "Select a chat on the left"
     override val callWidgetSessionError = "Failed to load session data"
     override val callWidgetLoginRequired = "You need to sign in to start a call"
+    override val widgets = "Widgets"
+    override val noWidgets = "This room has no widgets"
+    override val widgetsLoadFailed = "Failed to load the room widgets"
     override val deepLinkJoinTitle = "Join room?"
     override val deepLinkOpenTitle = "Open Matrix link?"
     override val deepLinkOpen = "Open"

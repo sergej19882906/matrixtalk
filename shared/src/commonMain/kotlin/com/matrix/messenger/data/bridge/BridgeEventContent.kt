@@ -98,6 +98,8 @@ val customEventContentSerializerMappings: EventContentSerializerMappings =
             voiceBroadcastEventContentSerializerMappings.state.filter { it.type == "m.voice_broadcast_info" }
         override val globalAccountData = DefaultEventContentSerializerMappings.globalAccountData +
             emoteEventContentSerializerMappings.globalAccountData.filter { it.type.startsWith("im.ponies.") }
+        override val roomAccountData = DefaultEventContentSerializerMappings.roomAccountData +
+            com.matrix.messenger.data.widget.widgetRoomAccountDataMappings
     }
 
 /** One Koin binding registers all content mappings used by MatrixClient and its stores. */

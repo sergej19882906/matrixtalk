@@ -22,6 +22,9 @@ sealed class Screen(val route: String) {
     object CallWidget : Screen("call_widget/{roomId}") {
         fun createRoute(roomId: String): String = "call_widget/$roomId"
     }
+    object Widgets : Screen("room/{roomId}/widgets") {
+        fun createRoute(roomId: String): String = "room/$roomId/widgets"
+    }
     object Settings : Screen("settings")
     object Devices : Screen("devices")
     object Search : Screen("search")

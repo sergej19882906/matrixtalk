@@ -1,18 +1,73 @@
 package com.matrix.messenger.data.widget
 
 import io.ktor.http.encodeURLParameter
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import net.folivo.trixnity.core.model.events.RoomAccountDataEventContent
+import net.folivo.trixnity.core.serialization.events.EventContentSerializerMapping
+import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappingImpl
 
 /** The account-data event type of the room widget list (MSC1236). */
 const val WIDGETS_EVENT_TYPE = "m.widgets"
 
 /** The legacy Element event type of the same list. */
 const val WIDGETS_EVENT_TYPE_LEGACY = "im.vector.modular.widgets"
+
+/**
+ * Room account data `m.widgets`: the content itself is the map of widget id to
+ * widget object, so it needs a root-object serializer rather than a data class field.
+ */
+@Serializable(with = RoomWidgetsEventContentSerializer::class)
+data class RoomWidgetsEventContent(
+    val widgets: JsonObject = JsonObject(emptyMap()),
+) : RoomAccountDataEventContent {
+    companion object {
+        const val TYPE = WIDGETS_EVENT_TYPE
+    }
+}
+
+object RoomWidgetsEventContentSerializer : KSerializer<RoomWidgetsEventContent> {
+    override val descriptor = JsonObject.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): RoomWidgetsEventContent {
+        val jsonDecoder = decoder as? JsonDecoder
+            ?: throw SerializationException("Widgets account data requires JSON")
+        val raw = jsonDecoder.decodeJsonElement() as? JsonObject
+            ?: throw SerializationException("Widgets account data must be an object")
+        return RoomWidgetsEventContent(raw)
+    }
+
+    override fun serialize(encoder: Encoder, value: RoomWidgetsEventContent) {
+        val jsonEncoder = encoder as? JsonEncoder
+            ?: throw SerializationException("Widgets account data requires JSON")
+        jsonEncoder.encodeJsonElement(value.widgets)
+    }
+}
+
+/** Registered in [com.matrix.messenger.data.bridge.customEventContentSerializerMappings]. */
+val widgetRoomAccountDataMappings: Set<EventContentSerializerMapping<RoomAccountDataEventContent>> = setOf(
+    EventContentSerializerMappingImpl<RoomAccountDataEventContent>(
+        RoomWidgetsEventContent.TYPE,
+        RoomWidgetsEventContent::class,
+        RoomWidgetsEventContent.serializer(),
+    ),
+    EventContentSerializerMappingImpl<RoomAccountDataEventContent>(
+        WIDGETS_EVENT_TYPE_LEGACY,
+        RoomWidgetsEventContent::class,
+        RoomWidgetsEventContent.serializer(),
+    ),
+)
 
 /** A widget of a room, as the room account data holds it. */
 data class RoomWidget(

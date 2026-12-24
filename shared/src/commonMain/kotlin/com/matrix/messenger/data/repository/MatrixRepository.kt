@@ -31,6 +31,7 @@ import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.model.SearchResultItem
 import com.matrix.messenger.data.model.UrlPreview
 import com.matrix.messenger.data.model.VerificationUiState
+import com.matrix.messenger.data.widget.RoomWidget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -223,6 +224,9 @@ interface MatrixRepository {
     )
 
     suspend fun getRoomInfo(roomId: String): ChatRoom?
+
+    /** Widgets embedded into the room from its `m.widgets` account data. */
+    suspend fun getRoomWidgets(roomId: String): List<RoomWidget>
 
     /** Room state for the room settings screen (reactive). */
     fun getRoomSettingsFlow(roomId: String): Flow<RoomSettingsInfo>

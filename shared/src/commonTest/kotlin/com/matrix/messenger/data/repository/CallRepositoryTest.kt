@@ -161,6 +161,7 @@ class CallRepositoryTest {
         override suspend fun replyToMessage(roomId: String, eventId: String, text: String, threadRootId: String?) = Unit
         override suspend fun sendFileMessage(roomId: String, filePath: String, mimeType: String, caption: String?) = Unit
         override suspend fun getRoomInfo(roomId: String): ChatRoom? = null
+        override suspend fun getRoomWidgets(roomId: String): List<com.matrix.messenger.data.widget.RoomWidget> = emptyList()
         override suspend fun createRoom(
             name: String?,
             topic: String?,

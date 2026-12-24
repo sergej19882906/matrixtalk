@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Forward
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.HowToVote
@@ -185,6 +186,7 @@ fun ChatScreen(
     onOpenRoomSettings: () -> Unit = {},
     onStartGroupCall: () -> Unit = {},
     onStartNativeGroupCall: () -> Unit = {},
+    onOpenWidgets: () -> Unit = {},
     onOpenThread: (String) -> Unit = {},
     viewModel: ChatViewModel = koinViewModel()
 ) {
@@ -664,6 +666,14 @@ fun ChatScreen(
                                     onClick = {
                                         roomMenuExpanded = false
                                         onStartGroupCall()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.widgets) },
+                                    leadingIcon = { Icon(Icons.Default.Extension, contentDescription = null) },
+                                    onClick = {
+                                        roomMenuExpanded = false
+                                        onOpenWidgets()
                                     }
                                 )
                             }

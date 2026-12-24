@@ -77,6 +77,30 @@ class WidgetsTest {
     }
 
     @Test
+    fun widgetsAccountDataRoundTripsThroughItsSerializer() {
+        val content = buildJsonObject {
+            put(
+                "w1",
+                buildJsonObject {
+                    put("type", "m.jitsi")
+                    put("name", "Jitsi")
+                    put("url", "https://meet.element.io/room")
+                },
+            )
+        }
+        val json = kotlinx.serialization.json.Json.encodeToString(
+            RoomWidgetsEventContent.serializer(),
+            RoomWidgetsEventContent(content),
+        )
+        assertEquals(content, kotlinx.serialization.json.Json.parseToJsonElement(json))
+        val decoded = kotlinx.serialization.json.Json.decodeFromString(
+            RoomWidgetsEventContent.serializer(),
+            json,
+        )
+        assertEquals(1, parseRoomWidgets(decoded.widgets).size)
+    }
+
+    @Test
     fun parsesWidgetMessagesAndBuildsTheReply() {
         val request = parseWidgetMessage(
             """{"api":"fromWidget","widgetId":"w1","requestId":"42","action":"supported_api_versions"}"""

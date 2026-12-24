@@ -3514,6 +3514,24 @@ class MatrixRepositoryImpl : MatrixRepository {
         return "https://matrix.to/#/${alias?.full ?: roomId}"
     }
 
+    override suspend fun getRoomWidgets(roomId: String): List<com.matrix.messenger.data.widget.RoomWidget> {
+        val c = requireClient()
+        val rId = RoomId(roomId)
+        val content = runCatching {
+            c.api.room.getAccountData<com.matrix.messenger.data.widget.RoomWidgetsEventContent>(
+                roomId = rId,
+                userId = c.userId,
+            ).getOrNull()
+        }.getOrNull() ?: runCatching {
+            c.api.room.getAccountData(
+                type = com.matrix.messenger.data.widget.WIDGETS_EVENT_TYPE_LEGACY,
+                roomId = rId,
+                userId = c.userId,
+            ).getOrNull() as? com.matrix.messenger.data.widget.RoomWidgetsEventContent
+        }.getOrNull() ?: return emptyList()
+        return com.matrix.messenger.data.widget.parseRoomWidgets(content.widgets)
+    }
+
     private suspend fun Room.toChatRoom(c: MatrixClient): ChatRoom {
         val lastMsg = lastRelevantEventId?.let { eventId ->
             withTimeoutOrNull(LAST_EVENT_TIMEOUT_MS) {

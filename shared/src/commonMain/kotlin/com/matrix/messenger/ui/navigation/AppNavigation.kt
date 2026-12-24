@@ -221,7 +221,8 @@ fun AppNavigation(
                 onOpenRoomSettings = { navController.navigate(Screen.RoomSettings.createRoute(roomId)) },
                 onOpenThread = { rootId -> navController.navigate(Screen.Thread.createRoute(roomId, rootId)) },
                 onStartGroupCall = { navController.navigate(Screen.CallWidget.createRoute(roomId)) },
-                            onStartNativeGroupCall = { navController.navigate(Screen.GroupCall.createRoute(roomId)) }
+                onStartNativeGroupCall = { navController.navigate(Screen.GroupCall.createRoute(roomId)) },
+                onOpenWidgets = { navController.navigate(Screen.Widgets.createRoute(roomId)) }
             )
         }
 
@@ -292,6 +293,19 @@ fun AppNavigation(
         ) { backStackEntry ->
             val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
             com.matrix.messenger.ui.room.RoomMediaScreen(
+                roomId = roomId,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Screen.Widgets.route,
+            arguments = listOf(
+                navArgument("roomId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            com.matrix.messenger.ui.widgets.WidgetScreen(
                 roomId = roomId,
                 onNavigateBack = { navController.popBackStack() }
             )
@@ -613,7 +627,8 @@ private fun TwoPaneHome(
                             onOpenRoomSettings = { navController.navigate(Screen.RoomSettings.createRoute(roomId)) },
                             onOpenThread = { rootId -> navController.navigate(Screen.Thread.createRoute(roomId, rootId)) },
                             onStartGroupCall = { navController.navigate(Screen.CallWidget.createRoute(roomId)) },
-                            onStartNativeGroupCall = { navController.navigate(Screen.GroupCall.createRoute(roomId)) }
+                            onStartNativeGroupCall = { navController.navigate(Screen.GroupCall.createRoute(roomId)) },
+                            onOpenWidgets = { navController.navigate(Screen.Widgets.createRoute(roomId)) }
                         )
                     }
                 }
