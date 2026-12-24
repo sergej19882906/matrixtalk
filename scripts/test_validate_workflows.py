@@ -181,6 +181,32 @@ class WorkflowTests(unittest.TestCase):
             with self.assertRaises(validator.WorkflowValidationError):
                 validator.validate_directory(directory)
 
+    def test_lint_workflow_gate_is_fail_closed(self):
+        def lint_fixture(step):
+            return {"on": "pull_request", "jobs": {"ktlint": {"steps": [step]}}}
+
+        good = lint_fixture({"name": "ktlint check", "run": "./gradlew ktlintCheck --no-configuration-cache"})
+        self.assertIsNone(validator.validate_lint(good))
+        for bad in (
+            {"run": "./gradlew ktlintFormat"},  # rewrites sources instead of gating
+            {"run": "./gradlew ktlintCheck", "continue-on-error": True},  # silently green
+            {"if": "github.event_name == 'pull_request'", "run": "./gradlew ktlintCheck"},  # conditional gate
+            {"run": "echo no lint here"},  # missing gate
+        ):
+            with self.assertRaises(validator.WorkflowValidationError, msg=json.dumps(bad)):
+                validator.validate_lint(lint_fixture(bad))
+
+    def test_lint_workflow_validated_in_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "release.yml").write_text(json.dumps(release_fixture()), encoding="utf-8")
+            lint = directory / "lint.yml"
+            lint.write_text("on: pull_request\njobs:\n  ktlint:\n    steps:\n      - run: ./gradlew ktlintCheck\n", encoding="utf-8")
+            self.assertEqual(2, validator.validate_directory(directory))
+            lint.write_text("on: pull_request\njobs:\n  ktlint:\n    steps:\n      - run: ./gradlew ktlintCheck\n        continue-on-error: true\n", encoding="utf-8")
+            with self.assertRaises(validator.WorkflowValidationError):
+                validator.validate_directory(directory)
+
     def test_cli_clean_failure(self):
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
