@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Link
@@ -47,14 +48,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -63,7 +63,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -75,6 +78,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.ChatRoom
@@ -170,7 +175,16 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (selectedTab == 0) strings.chats else strings.contactsTab) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface
+                ),
+                title = {
+                    Text(
+                        text = if (selectedTab == 0) strings.chats else strings.contactsTab,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
                 actions = {
                     IconButton(onClick = onSearch) {
                         Icon(Icons.Default.Search, contentDescription = strings.searchMessagesAction)
@@ -318,18 +332,30 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp
+            ) {
+                val itemColors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Default.ChatBubbleOutline, contentDescription = null) },
-                    label = { Text(strings.chats) }
+                    label = { Text(strings.chats) },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Default.People, contentDescription = null) },
-                    label = { Text(strings.contactsTab) }
+                    label = { Text(strings.contactsTab) },
+                    colors = itemColors
                 )
             }
         },
@@ -337,6 +363,9 @@ fun HomeScreen(
             if (selectedTab == 0) {
                 ExtendedFloatingActionButton(
                     onClick = { showCreateChatDialog = true },
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text(strings.newChat) }
                 )
@@ -347,14 +376,10 @@ fun HomeScreen(
         Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
             when (selectedTab) {
                 0 -> {
-                    OutlinedTextField(
+                    ModernSearchField(
                         value = uiState.searchQuery,
                         onValueChange = viewModel::onSearchQueryChange,
-                        placeholder = { Text(strings.searchChats) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.extraLarge
+                        placeholder = strings.searchChats
                     )
                     FilterChipsRow(
                         selected = selectedFilter,
@@ -383,7 +408,25 @@ fun HomeScreen(
                         }
                         filteredRooms.isEmpty() -> {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(32.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(72.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Default.ChatBubbleOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(32.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(16.dp))
                                     Text(
                                         text = when {
                                             uiState.searchQuery.isNotBlank() -> strings.chatsNotFound
@@ -397,7 +440,10 @@ fun HomeScreen(
                             }
                         }
                         else -> {
-                            LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                            LazyColumn(
+                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 items(filteredRooms, key = { it.roomId }) { room ->
                                     RoomItem(
                                         room = room,
@@ -415,14 +461,10 @@ fun HomeScreen(
                     }
                 }
                 else -> {
-                    OutlinedTextField(
+                    ModernSearchField(
                         value = uiState.contactSearchQuery,
                         onValueChange = viewModel::onContactSearchQueryChange,
-                        placeholder = { Text(strings.searchContactsPlaceholder) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.extraLarge
+                        placeholder = strings.searchContactsPlaceholder
                     )
                     when {
                         uiState.contactSearchQuery.trim().length < 2 -> ContactSearchMessage(
@@ -437,7 +479,10 @@ fun HomeScreen(
                             text = uiState.contactSearchError ?: strings.contactSearchFailed
                         )
                         uiState.contacts.isEmpty() -> ContactSearchMessage(text = strings.contactsNotFound)
-                        else -> LazyColumn {
+                        else -> LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             items(uiState.contacts, key = { it.userId }) { user ->
                                 ContactItem(
                                     user = user,
@@ -664,6 +709,51 @@ private fun AccountMenuItem(account: StoredAccount, onClick: () -> Unit, onRemov
 }
 
 @Composable
+private fun ModernSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    val strings = rememberAppStrings()
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(placeholder) },
+        leadingIcon = {
+            Icon(
+                Icons.Default.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = strings.cancel,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        } else null,
+        singleLine = true,
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            cursorColor = MaterialTheme.colorScheme.primary
+        ),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
 private fun FilterChipsRow(
     selected: RoomFilter,
     onSelect: (RoomFilter) -> Unit
@@ -677,26 +767,29 @@ private fun FilterChipsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         RoomFilter.entries.forEach { filter ->
-            FilterChip(
-                selected = selected == filter,
-                onClick = { onSelect(filter) },
-                label = {
-                    Text(
-                        when (filter) {
-                            RoomFilter.ALL -> strings.filterAll
-                            RoomFilter.DIRECT -> strings.filterDirect
-                            RoomFilter.GROUPS -> strings.filterGroups
-                            RoomFilter.FAVORITES -> strings.filterFavorites
-                            RoomFilter.UNREAD -> strings.filterUnread
-                        }
-                    )
-                },
+            val isSelected = selected == filter
+            Surface(
                 shape = MaterialTheme.shapes.extraLarge,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                color = if (isSelected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .clickable { onSelect(filter) }
+            ) {
+                Text(
+                    text = when (filter) {
+                        RoomFilter.ALL -> strings.filterAll
+                        RoomFilter.DIRECT -> strings.filterDirect
+                        RoomFilter.GROUPS -> strings.filterGroups
+                        RoomFilter.FAVORITES -> strings.filterFavorites
+                        RoomFilter.UNREAD -> strings.filterUnread
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                 )
-            )
+            }
         }
     }
 }
@@ -737,32 +830,31 @@ private fun SpacesRow(
         ) { space ->
             val isSelected = selectedSpaceId == space.roomId
             Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = when {
-                    isSelected -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.primaryContainer
-                },
+                shape = MaterialTheme.shapes.extraLarge,
+                color = if (isSelected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.combinedClickable(
                     onClick = { onSpaceClick(space.roomId) },
                     onLongClick = { onSpaceLongClick(space.roomId) }
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         Icons.Default.Workspaces,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = space.name ?: space.roomId,
                         style = MaterialTheme.typography.labelLarge,
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                        else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
                     )
                 }
@@ -778,8 +870,12 @@ private fun InvitesSection(
     onDecline: (String) -> Unit
 ) {
     val strings = rememberAppStrings()
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             Text(
                 text = strings.invitesCount(invites.size),
                 style = MaterialTheme.typography.labelLarge,
@@ -787,7 +883,7 @@ private fun InvitesSection(
             )
             invites.forEach { invite ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -797,25 +893,35 @@ private fun InvitesSection(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = strings.accept,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge,
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)
                             .clickable { onAccept(invite.roomId) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = strings.decline,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelLarge,
+                    ) {
+                        Text(
+                            text = strings.accept,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)
                             .clickable { onDecline(invite.roomId) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    ) {
+                        Text(
+                            text = strings.decline,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -836,19 +942,20 @@ private fun ContactSearchMessage(text: String) {
 @Composable
 private fun ContactItem(user: MatrixUser, onClick: () -> Unit) {
     Surface(
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surface
+        color = Color.Transparent
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MatrixAvatar(
                 name = user.displayName ?: user.userId,
                 avatarUrl = user.avatarUrl,
-                size = 48.dp
+                size = 50.dp
             )
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Column {
                 Text(
                     text = user.displayName ?: user.userId,
@@ -860,7 +967,9 @@ private fun ContactItem(user: MatrixUser, onClick: () -> Unit) {
                     Text(
                         text = user.userId,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -882,25 +991,27 @@ private fun RoomItem(
     val strings = rememberAppStrings()
     var menuExpanded by remember { mutableStateOf(false) }
     val hasUnread = room.unreadCount > 0
+    val highlighted = hasUnread || room.isMarkedUnread
     Surface(
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest
-        else MaterialTheme.colorScheme.surface
+        else Color.Transparent
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .heightIn(min = 76.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box {
                 MatrixAvatar(
                     name = room.name ?: room.roomId,
                     avatarUrl = room.avatarUrl,
-                    size = 48.dp
+                    size = 52.dp
                 )
                 if (isPeerOnline) {
                     Box(
@@ -927,6 +1038,7 @@ private fun RoomItem(
                     Text(
                         text = room.name ?: strings.titleUntitled,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -955,7 +1067,8 @@ private fun RoomItem(
                         Text(
                             text = TimeFormat.listLabel(ts),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (hasUnread) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -975,7 +1088,8 @@ private fun RoomItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (hasUnread) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     if (isMuted) {

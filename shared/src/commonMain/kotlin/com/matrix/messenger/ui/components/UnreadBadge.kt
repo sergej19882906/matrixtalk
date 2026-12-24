@@ -2,7 +2,7 @@ package com.matrix.messenger.ui.components
 
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,7 +20,7 @@ fun UnreadBadge(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
         color = if (muted) MaterialTheme.colorScheme.outlineVariant
         else MaterialTheme.colorScheme.primary
     ) {
@@ -28,8 +28,8 @@ fun UnreadBadge(
             text = if (count > 99) "99+" else count.toString(),
             modifier = Modifier
                 .defaultMinSize(minWidth = 22.dp)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelMedium,
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall,
             color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant
             else MaterialTheme.colorScheme.onPrimary,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center

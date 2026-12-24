@@ -90,8 +90,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -457,12 +460,16 @@ fun ChatScreen(
                 )
             } else {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         MatrixAvatar(
                             name = uiState.roomName ?: roomId,
                             avatarUrl = uiState.roomAvatarUrl,
-                            size = 36.dp,
+                            size = 40.dp,
                             shape = CircleShape
                         )
                         val trust = uiState.roomTrust
@@ -1540,11 +1547,11 @@ internal fun MessageItem(
                                     val mediaModifier = when (message.messageType) {
                                         MessageType.STICKER -> Modifier
                                             .widthIn(max = 160.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(16.dp))
                                             .clickable(enabled = onOpenImage != null) { onOpenImage?.invoke() }
                                         else -> Modifier
                                             .widthIn(max = 280.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(16.dp))
                                             .clickable(enabled = onOpenImage != null) { onOpenImage?.invoke() }
                                     }
                                     AsyncImage(
@@ -1600,28 +1607,20 @@ internal fun MessageItem(
                         }
                         Surface(
                             shape = RoundedCornerShape(
-                                topStart = if (!message.isMine && groupedWithPrevious) 4.dp else 16.dp,
-                                topEnd = if (message.isMine && groupedWithPrevious) 4.dp else 16.dp,
-                                bottomStart = if (message.isMine) {
-                                    if (groupedWithNext) 4.dp else 16.dp
-                                } else {
-                                    4.dp
-                                },
-                                bottomEnd = if (message.isMine) {
-                                    4.dp
-                                } else {
-                                    if (groupedWithNext) 4.dp else 16.dp
-                                }
+                                topStart = if (!message.isMine && groupedWithPrevious) 6.dp else 20.dp,
+                                topEnd = if (message.isMine && groupedWithPrevious) 6.dp else 20.dp,
+                                bottomStart = if (groupedWithNext) 6.dp else 20.dp,
+                                bottomEnd = if (groupedWithNext) 6.dp else 20.dp
                             ),
                             color = bubbleColor,
                             contentColor = bubbleContentColor,
                             modifier = Modifier.clickable(enabled = itemClickEnabled) { itemClick() }
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 val replyTo = message.replyTo
                                 if (replyTo != null && !message.isDeleted) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = if (message.isMine) {
                                             MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.15f)
                                         } else {
@@ -1736,7 +1735,7 @@ internal fun MessageItem(
                                                         contentDescription = message.body,
                                                         modifier = Modifier
                                                             .widthIn(max = 280.dp)
-                                                            .clip(RoundedCornerShape(12.dp)),
+                                                            .clip(RoundedCornerShape(16.dp)),
                                                         contentScale = ContentScale.Crop
                                                     )
                                                 } else {
@@ -1745,7 +1744,7 @@ internal fun MessageItem(
                                                             .widthIn(max = 280.dp)
                                                             .height(140.dp)
                                                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                                            .clip(RoundedCornerShape(12.dp)),
+                                                            .clip(RoundedCornerShape(16.dp)),
                                                         contentAlignment = Alignment.Center
                                                     ) {
                                                         Icon(
@@ -2392,24 +2391,25 @@ private fun MessageInputBar(
     val hasText = value.isNotBlank()
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp)) {
             if (replyingTo != null) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.replyLabel(replyingTo.senderName?.substringBefore(":").orEmpty()),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
@@ -2421,39 +2421,82 @@ private fun MessageInputBar(
                             )
                         }
                         IconButton(onClick = onCancelReply) {
-                            Icon(Icons.Default.Close, contentDescription = strings.cancel)
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = strings.cancel,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom
             ) {
                 if (isRecordingVoice) {
-                    OutlinedTextField(
-                        value = strings.voiceMessageDraft(recordingSeconds),
-                        onValueChange = { },
-                        readOnly = true,
-                        modifier = Modifier.weight(1f),
+                    Surface(
                         shape = MaterialTheme.shapes.extraLarge,
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(onClick = { onStopVoice(false) }) {
-                        Icon(Icons.Default.Close, contentDescription = strings.cancelRecording)
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.weight(1f).height(52.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = strings.voiceMessageDraft(recordingSeconds),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 1
+                            )
+                        }
                     }
-                    IconButton(onClick = { onStopVoice(true) }) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(
+                        onClick = { onStopVoice(false) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = strings.cancelRecording,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable { onStopVoice(true) },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             Icons.Default.Send,
                             contentDescription = strings.sendVoice,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 } else {
                     Box {
-                        IconButton(onClick = { emojiVisible = !emojiVisible }) {
+                        IconButton(
+                            onClick = { emojiVisible = !emojiVisible },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        ) {
                             Icon(
                                 Icons.Default.EmojiEmotions,
                                 contentDescription = strings.emoji,
@@ -2469,110 +2512,133 @@ private fun MessageInputBar(
                             }
                         )
                     }
-                    OutlinedTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        placeholder = { Text(strings.messagePlaceholder) },
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        maxLines = 4
-                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(onClick = onToggleMarkdown) {
-                        Icon(
-                            Icons.Default.TextFormat,
-                            contentDescription = "Markdown",
-                            tint = if (markdownEnabled) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { attachMenuVisible = !attachMenuVisible }) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = strings.attach,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextField(
+                                value = value,
+                                onValueChange = onValueChange,
+                                placeholder = { Text(strings.messagePlaceholder) },
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.extraLarge,
+                                maxLines = 4,
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
+                                    cursorColor = MaterialTheme.colorScheme.primary
+                                )
                             )
-                        }
-                        DropdownMenu(
-                            expanded = attachMenuVisible,
-                            onDismissRequest = { attachMenuVisible = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(strings.file) },
-                                leadingIcon = { Icon(Icons.Default.AttachFile, contentDescription = null) },
-                                onClick = {
-                                    attachMenuVisible = false
-                                    onFileSelected()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.location) },
-                                leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
-                                onClick = {
-                                    attachMenuVisible = false
-                                    onPickLocation()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.liveLocation) },
-                                leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
-                                onClick = {
-                                    attachMenuVisible = false
-                                    onPickLiveLocation()
-                                }
-                            )
-                            if (activeBeaconCount > 0) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.activeBroadcasts) },
-                                    leadingIcon = { Icon(Icons.Default.ShareLocation, contentDescription = null) },
-                                    onClick = {
-                                        attachMenuVisible = false
-                                        onShowActiveBeacons()
-                                    }
+                            IconButton(onClick = onToggleMarkdown, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    Icons.Default.TextFormat,
+                                    contentDescription = "Markdown",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (markdownEnabled) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (canStartBroadcast) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.voiceBroadcast) },
-                                    leadingIcon = { Icon(Icons.Default.Mic, contentDescription = null) },
-                                    onClick = {
-                                        attachMenuVisible = false
-                                        onStartBroadcast()
+                            Box {
+                                IconButton(
+                                    onClick = { attachMenuVisible = !attachMenuVisible },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = strings.attach,
+                                        modifier = Modifier.size(22.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = attachMenuVisible,
+                                    onDismissRequest = { attachMenuVisible = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.file) },
+                                        leadingIcon = { Icon(Icons.Default.AttachFile, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuVisible = false
+                                            onFileSelected()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(strings.location) },
+                                        leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuVisible = false
+                                            onPickLocation()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(strings.liveLocation) },
+                                        leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuVisible = false
+                                            onPickLiveLocation()
+                                        }
+                                    )
+                                    if (activeBeaconCount > 0) {
+                                        DropdownMenuItem(
+                                            text = { Text(strings.activeBroadcasts) },
+                                            leadingIcon = { Icon(Icons.Default.ShareLocation, contentDescription = null) },
+                                            onClick = {
+                                                attachMenuVisible = false
+                                                onShowActiveBeacons()
+                                            }
+                                        )
                                     }
-                                )
+                                    if (canStartBroadcast) {
+                                        DropdownMenuItem(
+                                            text = { Text(strings.voiceBroadcast) },
+                                            leadingIcon = { Icon(Icons.Default.Mic, contentDescription = null) },
+                                            onClick = {
+                                                attachMenuVisible = false
+                                                onStartBroadcast()
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(strings.video) },
+                                        leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuVisible = false
+                                            onPickVideo()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(strings.sticker) },
+                                        leadingIcon = { Icon(Icons.Default.EmojiEmotions, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuVisible = false
+                                            onPickSticker()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(strings.poll) },
+                                        leadingIcon = { Icon(Icons.Default.HowToVote, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuVisible = false
+                                            onCreatePoll()
+                                        }
+                                    )
+                                }
                             }
-                            DropdownMenuItem(
-                                text = { Text(strings.video) },
-                                leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null) },
-                                onClick = {
-                                    attachMenuVisible = false
-                                    onPickVideo()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.sticker) },
-                                leadingIcon = { Icon(Icons.Default.EmojiEmotions, contentDescription = null) },
-                                onClick = {
-                                    attachMenuVisible = false
-                                    onPickSticker()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.poll) },
-                                leadingIcon = { Icon(Icons.Default.HowToVote, contentDescription = null) },
-                                onClick = {
-                                    attachMenuVisible = false
-                                    onCreatePoll()
-                                }
-                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                         }
                     }
                     if (hasText) {
-                        // Element X: the mic becomes a filled circular send button once there is text
+                        // Modern send button: filled circle that appears once there is text.
                         Box(
                             modifier = Modifier
-                                .padding(start = 4.dp)
+                                .padding(start = 8.dp)
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
@@ -2589,9 +2655,17 @@ private fun MessageInputBar(
                     } else {
                         IconButton(
                             onClick = onStartVoice,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         ) {
-                            Icon(Icons.Default.Mic, contentDescription = strings.voiceMessage)
+                            Icon(
+                                Icons.Default.Mic,
+                                contentDescription = strings.voiceMessage,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }

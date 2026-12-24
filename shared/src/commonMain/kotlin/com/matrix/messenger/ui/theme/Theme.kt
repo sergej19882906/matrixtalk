@@ -15,7 +15,7 @@ private val DarkColorScheme = darkColorScheme(
     primary = MatrixGreen,
     onPrimary = MatrixBlack,
     primaryContainer = ElementDarkPrimaryContainer,
-    onPrimaryContainer = MatrixGreen,
+    onPrimaryContainer = Color(0xFF7FE8C6),
     secondary = ElementDarkOnSurfaceVariant,
     onSecondary = MatrixBlack,
     secondaryContainer = ElementDarkSecondaryContainer,
@@ -79,13 +79,13 @@ private val LightColorScheme = lightColorScheme(
     scrim = Color(0xFF000000)
 )
 
-// Element X corners: moderately rounded everywhere
+// Modern rounded scale: tight controls, soft cards and capsules.
 private val ElementShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
