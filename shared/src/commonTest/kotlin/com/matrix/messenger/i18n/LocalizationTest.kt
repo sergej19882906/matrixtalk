@@ -1,8 +1,11 @@
 package com.matrix.messenger.i18n
 
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class LocalizationTest {
@@ -27,6 +30,34 @@ class LocalizationTest {
             assertTrue(ru.isNotBlank())
             assertTrue(en.isNotBlank())
             assertNotEquals(ru, en)
+        }
+    }
+
+    @Test
+    fun appLanguageBelarusianCodeIsBe() {
+        assertEquals("be", AppLanguage.BY.code)
+    }
+
+    @Test
+    fun stringsForBelarusianIsDistinctAndComplete() {
+        val by = Localization.stringsFor(AppLanguage.BY)
+        val ru = Localization.stringsFor(AppLanguage.RU)
+        val en = Localization.stringsFor(AppLanguage.EN)
+        assertNotSame(ru, by)
+        assertNotSame(en, by)
+        // Key labels are translated, and the language picker shows the native name.
+        assertEquals("Беларуская", by.languageBelarusian)
+        assertEquals("Пацвердзіць", by.confirm)
+    }
+
+    @Test
+    fun setBelarusianLanguageUpdatesStrings() {
+        try {
+            Localization.setLanguageForTests(AppLanguage.BY)
+            assertEquals(AppLanguage.BY, Localization.language.value)
+            assertEquals("Беларуская", Localization.strings.value.languageBelarusian)
+        } finally {
+            Localization.setLanguageForTests(AppLanguage.RU)
         }
     }
 }
