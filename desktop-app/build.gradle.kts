@@ -24,7 +24,7 @@ kotlin {
                 // SLF4J binding: without it Trixnity's internal logs (sync, outbox
                 // sender, crypto) are silently discarded ("Defaulting to no-operation"),
                 // hiding exactly the errors needed for error.log diagnostics.
-                implementation("org.slf4j:slf4j-simple:2.0.13")
+                implementation("org.slf4j:slf4j-simple:2.0.20")
             }
         }
     }
