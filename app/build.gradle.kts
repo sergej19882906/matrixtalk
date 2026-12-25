@@ -75,7 +75,7 @@ android {
 dependencies {
     implementation(project(":shared"))
 
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.20.0")
 
     // UnifiedPush: instant push without Google services (ntfy / NextPush distributors)
     implementation("com.github.UnifiedPush:android-connector:2.4.0")
