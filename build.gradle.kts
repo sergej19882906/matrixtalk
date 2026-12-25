@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.20" apply false
     id("org.jetbrains.kotlin.plugin.serialization") version "2.1.20" apply false
     id("org.jetbrains.compose") version "1.7.1" apply false
-    id("com.google.devtools.ksp") version "2.3.16" apply false
+    id("com.google.devtools.ksp") version "2.0.21-1.0.28" apply false
     // Code-style gate (ktlint). Version pinned deliberately: bumping it lands
     // new rules as a separate, reviewable cleanup commit instead of silently
     // breaking CI. Tasks run only on demand / in the Lint workflow.
