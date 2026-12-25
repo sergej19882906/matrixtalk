@@ -78,7 +78,7 @@ kotlin {
             implementation("io.ktor:ktor-resources:2.3.13")
 
             // Coil 3 (KMP image loading)
-            implementation("io.coil-kt.coil3:coil-compose:3.0.4")
+            implementation("io.coil-kt.coil3:coil-compose:3.6.3")
             implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
 
             // DataStore Preferences (KMP)
