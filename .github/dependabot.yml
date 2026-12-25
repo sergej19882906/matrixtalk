@@ -30,8 +30,8 @@ updates:
       #   - Trixnity 4.10+ needs a source-level migration of the SDK usage
       #   - Kotlin 2.2+ / Compose 1.8+ need a matching KSP and Compose compiler
       #   - KSP 2.1+ pulls the Kotlin 2.3 analysis API and breaks the Android lint
-      #   - koin 4.1+, coil 3.7, navigation 2.9+ and lifecycle 2.9+ are compiled with
-      #     Kotlin 2.2+, which the Kotlin 2.1.20 compiler cannot read
+      #   - koin 4.1+, coil 3.6.3+, navigation 2.9+ and lifecycle 2.9+ are compiled
+      #     with Kotlin 2.2+, which the Kotlin 2.1.20 compiler cannot read
       #   - the Compose BOM of 2025+ pulls the same Kotlin 2.2+ artefacts
       #   - Gradle 9.4+ breaks the configuration cache of the Kotlin Gradle plugin
       - dependency-name: "androidx.core:core-ktx"
@@ -68,7 +68,7 @@ updates:
         versions: [">=0.9.0"]
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
         versions: [">=1.13.0"]
-      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-core"
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-*"
         versions: [">=1.11.0"]
       # androidx.navigation 2.10 needs Android Gradle Plugin 9.1+
       - dependency-name: "androidx.navigation:navigation-compose"
@@ -78,7 +78,7 @@ updates:
       - dependency-name: "io.insert-koin:koin-compose-viewmodel"
         versions: [">=4.0.4"]
       - dependency-name: "io.coil-kt.coil3:*"
-        versions: [">=3.7.0"]
+        versions: [">=3.6.3"]
       - dependency-name: "androidx.compose:compose-bom"
         versions: [">=2025.01.00"]
       - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
@@ -86,7 +86,7 @@ updates:
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose"
         versions: [">=2.9.0"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose"
-        versions: [">=2.11.0"]
+        versions: [">=2.9.0"]
 
   - package-ecosystem: github-actions
     directory: "/"

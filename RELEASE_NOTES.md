@@ -8,7 +8,7 @@
 - **KSP откачен** — KSP 2.3.16 тянул Kotlin 2.3 analysis API и ломал и lint, и совместимость с Kotlin 2.1.20
 - **ktlint вынесен из релизного classpath** — плагин подключается только с `-Pktlint` (workflow Lint), поэтому релизная сборка не видит новый Kotlin-компилятор в buildscript-класспате; стиль остаётся advisory-режимом, отчёт публикуется артефактом
 - **Зависимости** — слиты и проверены CI: AGP-экшены (checkout/setup-java/setup-python/setup-qemu/setup-buildx/upload-artifact), ktlint 15.0.1, ktor-resources 2.3.13, koin-android 4.0.4, accompanist-permissions 0.37.3, core-splashscreen 1.2.0, work-runtime-ktx 2.12.0; Gradle 9.9.4 был объединён в 1.58.1, но после релиза откачен на 9.3.1 (ломает configuration cache с Kotlin 2.1.20); KSP откачен
-- **Припарковано в dependabot** — обновления с доказанной поломкой сборки: androidx.core 1.20 (нужен AGP 9.1+), ktor 3.x, vorbis-java-core 0.10, Trixnity 4.10+, coil 3.7, kotlinx-datetime 0.9+, kotlinx-serialization 1.13+, kotlinx-coroutines 1.11+, Kotlin 2.2+/Compose 1.8+/Compose BOM 2025+, koin 4.1+, navigation 2.9+/2.8.0-alpha11, lifecycle-runtime-compose 2.9+/viewmodel 2.11+, AGP 8.12+, Gradle 9.4+, KSP 2.1+
+- **Припарковано в dependabot** — обновления с доказанной поломкой сборки: androidx.core 1.20 (нужен AGP 9.1+), ktor 3.x, vorbis-java-core 0.10, Trixnity 4.10+, coil 3.6.3+, kotlinx-datetime 0.9+, kotlinx-serialization 1.13+, kotlinx-coroutines 1.11+, Kotlin 2.2+/Compose 1.8+/Compose BOM 2025+, koin 4.1+, navigation 2.9+/2.8.0-alpha11, lifecycle-runtime-compose 2.9+/viewmodel 2.11+, AGP 8.12+, Gradle 9.4+, KSP 2.1+
 
 ### Сборка
 - `versionCode`: 83, `versionName`: 1.58.1, Desktop `packageVersion`: 1.58.1
