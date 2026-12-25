@@ -19,7 +19,7 @@ kotlin {
                 implementation("io.insert-koin:koin-core:4.0.0")
                 implementation("io.insert-koin:koin-compose:4.0.0")
                 implementation("org.jetbrains.androidx.navigation:navigation-compose:2.8.0-alpha10")
-                implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
+                implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
                 implementation("io.coil-kt.coil3:coil-compose:3.0.4")
                 // SLF4J binding: without it Trixnity's internal logs (sync, outbox
                 // sender, crypto) are silently discarded ("Defaulting to no-operation"),

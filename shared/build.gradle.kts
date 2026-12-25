@@ -57,7 +57,7 @@ kotlin {
             implementation("org.jetbrains.androidx.navigation:navigation-compose:2.8.0-alpha10")
 
             // Lifecycle ViewModel Compose (KMP)
-            implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
 
             // Koin
