@@ -10,7 +10,7 @@ plugins {
     // Code-style gate (ktlint). Version pinned deliberately: bumping it lands
     // new rules as a separate, reviewable cleanup commit instead of silently
     // breaking CI. Tasks run only on demand / in the Lint workflow.
-    id("org.jlleitschuh.gradle.ktlint") version "12.1.2" apply false
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.1" apply false
 }
 
 // Wire ktlint into every module that owns Kotlin sources.
