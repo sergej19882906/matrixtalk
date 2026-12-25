@@ -79,7 +79,7 @@ updates:
       - dependency-name: "androidx.compose:compose-bom"
         versions: [">=2025.01.00"]
       - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
-        versions: [">=2.9.0"]
+        versions: [">=2.9.0", "2.9.0-rc02", ">=2.9.0-alpha11"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose"
         versions: [">=2.11.0"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose"
