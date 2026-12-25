@@ -15,7 +15,7 @@ kotlin {
                 implementation(project(":shared"))
                 implementation(compose.runtime)
                 implementation(compose.desktop.currentOs)
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
                 implementation("io.insert-koin:koin-core:4.0.0")
                 implementation("io.insert-koin:koin-compose:4.0.0")
                 implementation("org.jetbrains.androidx.navigation:navigation-compose:2.8.0-alpha10")

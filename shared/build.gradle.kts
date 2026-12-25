@@ -49,9 +49,9 @@ kotlin {
             implementation(compose.components.resources)
             implementation(compose.ui)
 
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.9.0")
 
             // Navigation Compose (KMP)
             implementation("org.jetbrains.androidx.navigation:navigation-compose:2.8.0-alpha10")
@@ -109,7 +109,7 @@ kotlin {
                 implementation("io.github.jaredmdobson:concentus:1.0.2")
 
                 // Dispatchers.Main provider on JVM (viewModelScope, UI events)
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
 
                 // WebRTC engine (VoIP calls on Desktop): JNI bindings + per-platform natives
                 implementation("dev.onvoid.webrtc:webrtc-java:0.20.0")
@@ -122,7 +122,7 @@ kotlin {
 
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
         }
     }
 }
