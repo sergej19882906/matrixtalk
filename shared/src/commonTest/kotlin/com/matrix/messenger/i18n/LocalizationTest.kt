@@ -49,6 +49,46 @@ class LocalizationTest {
     }
 
     @Test
+    fun belarusianLabelsAreTranslatedAndUseBelarusianOrthography() {
+        val values =
+            listOf(
+                ByStrings.search,
+                ByStrings.cancel,
+                ByStrings.chats,
+                ByStrings.newChat,
+                ByStrings.settingsTitle,
+                ByStrings.actionLogin,
+                ByStrings.actionReply,
+                ByStrings.roomsCount(3),
+                ByStrings.threadTitle,
+                ByStrings.threadReply(2),
+                ByStrings.weekdayName(1),
+                ByStrings.monthName(1),
+                ByStrings.errorUnknown,
+                ByStrings.pushStatusUnavailable,
+                ByStrings.crossSigningNotConfigured,
+                ByStrings.verifyMatch,
+                ByStrings.leaveRoomAction,
+                ByStrings.bridgeCategory("messengers"),
+            )
+        values.forEach { value ->
+            assertTrue(value.isNotBlank())
+            listOf('и', 'щ', 'ъ', 'И', 'Щ', 'Ъ').forEach { letter ->
+                assertTrue(!value.contains(letter), "Belarusian string contains Russian-only letter '$letter': $value")
+            }
+        }
+        assertEquals("Пошук", ByStrings.search)
+        assertEquals("Новы чат", ByStrings.newChat)
+        assertEquals("Налады", ByStrings.settingsTitle)
+        assertEquals("Адказаць", ByStrings.actionReply)
+        assertEquals("Панядзелак", ByStrings.weekdayName(1))
+        assertEquals("студзеня", ByStrings.monthName(1))
+        assertEquals("Нітка", ByStrings.threadTitle)
+        assertNotEquals(RuStrings.search, ByStrings.search)
+        assertNotEquals(RuStrings.errorUnknown, ByStrings.errorUnknown)
+    }
+
+    @Test
     fun setBelarusianLanguageUpdatesStrings() {
         try {
             Localization.setLanguageForTests(AppLanguage.BY)

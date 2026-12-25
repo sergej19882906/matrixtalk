@@ -23,17 +23,21 @@ updates:
       # request; the reason is recorded next to the rule so that the next
       # update can be judged in context.
       #
-      #   - androidx.core 1.20 needs Android Gradle Plugin 9.1+, the project is on 8.7.3
+      #   - androidx.core 1.20 needs Android Gradle Plugin 9.1+, the project is on 8.11.2
       #   - AGP 8.12+ needs a newer Gradle and a source-level migration
       #   - ktor 3.x is a major jump for the transitive dependencies of the Matrix SDK
       #   - vorbis-java-core 0.10 breaks the desktop audio decoder tests
       #   - Trixnity 4.10+ needs a source-level migration of the SDK usage
       #   - Kotlin 2.2+ / Compose 1.8+ need a matching KSP and Compose compiler
       #   - KSP 2.1+ pulls the Kotlin 2.3 analysis API and breaks the Android lint
-      #   - koin 4.1+, coil 3.6.3+, navigation 2.9+ and lifecycle 2.9+ are compiled
+      #   - koin 4.1+, navigation 2.9+ and lifecycle 2.9+ are compiled
       #     with Kotlin 2.2+, which the Kotlin 2.1.20 compiler cannot read
+      #   - kotlinx-serialization-json 1.12+ is built with Kotlin 2.4 metadata,
+      #     which the Kotlin 2.1.20 compiler cannot read
+      #   - coil 3.6.2+ requires compileSdk 37 and also ships Kotlin 2.4 metadata
       #   - the Compose BOM of 2025+ pulls the same Kotlin 2.2+ artefacts
       #   - Gradle 9.4+ breaks the configuration cache of the Kotlin Gradle plugin
+      #     and Gradle 9.9 breaks AGP 8.11.2 metadata creation
       - dependency-name: "androidx.core:core-ktx"
         versions: ["1.20.0"]
       - dependency-name: "androidx.core:core"
@@ -67,7 +71,7 @@ updates:
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-datetime"
         versions: [">=0.9.0"]
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
-        versions: [">=1.13.0"]
+        versions: [">=1.12.0"]
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-*"
         versions: [">=1.11.0"]
       # androidx.navigation 2.10 needs Android Gradle Plugin 9.1+
@@ -78,7 +82,7 @@ updates:
       - dependency-name: "io.insert-koin:koin-compose-viewmodel"
         versions: [">=4.0.4"]
       - dependency-name: "io.coil-kt.coil3:*"
-        versions: [">=3.6.3"]
+        versions: [">=3.6.2"]
       - dependency-name: "androidx.compose:compose-bom"
         versions: [">=2025.01.00"]
       - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
@@ -87,6 +91,9 @@ updates:
         versions: [">=2.9.0"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose"
         versions: [">=2.9.0"]
+      # The wrapper stays on 9.3.1 until Kotlin and AGP are upgraded together.
+      - dependency-name: "gradle-wrapper"
+        versions: [">=9.4.0"]
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -94,10 +101,4 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
-    ignore:
-      # Gradle 9.4+ breaks the Kotlin Gradle plugin 2.1.20 configuration cache
-      # (the classpath snapshot of a KotlinCompile task cannot be serialized),
-      # so local builds fail. The wrapper stays on 9.3.1 until Kotlin is upgraded.
-      - dependency-name: "gradle"
-        versions: [">=9.4.0"]
 
