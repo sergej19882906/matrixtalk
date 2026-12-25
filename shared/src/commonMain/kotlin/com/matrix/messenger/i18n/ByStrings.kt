@@ -522,7 +522,6 @@ object ByStrings : AppStrings {
     override val mediaTab = "Медыа"
     override val filesTab = "Файлы"
     override val noAttachmentsYet = "Пакўль няма вложеный"
-    override val fileDownloadComingSoon = "Скачываные файлов в панелы — скоро"
     override val failedToLoadAttachments = "Не удалось запампаваць вложеныя"
     override val failedToLoadMoreAttachments = "Не удалось запампаваць яшчэ вложеныя"
     override val proxySavedRestart = "Проксы сохранён — прыменытся пасля перезапўска прыложеныя"

@@ -107,10 +107,9 @@ class RegisterPusherWorker(context: Context, params: WorkerParameters) : Corouti
     companion object {
         const val KEY_GENERATION = "generation"
         const val DEVICE_DISPLAY_NAME = "MatrixTalk Android"
-        // Compatibility for callers that previously read an unconfirmed endpoint.
+        // Legacy UnifiedPush preferences read once for migration in PushLifecycle.
         const val PREFS = "unified_push"
         const val KEY_ENDPOINT = "endpoint"
-        fun endpoint(context: Context): String? = null
     }
 }
 

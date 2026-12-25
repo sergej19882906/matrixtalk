@@ -8,8 +8,6 @@ import com.matrix.messenger.data.model.SpaceChildState
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.i18n.withDetail
-import com.matrix.messenger.i18n.currentStrings
-import com.matrix.messenger.i18n.withDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow

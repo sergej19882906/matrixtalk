@@ -518,7 +518,6 @@ object EnStrings : AppStrings {
     override val mediaTab = "Media"
     override val filesTab = "Files"
     override val noAttachmentsYet = "No attachments yet"
-    override val fileDownloadComingSoon = "File downloads in this panel are coming soon"
     override val failedToLoadAttachments = "Failed to load attachments"
     override val failedToLoadMoreAttachments = "Failed to load more attachments"
     override val proxySavedRestart = "Proxy saved — will apply after restarting the app"

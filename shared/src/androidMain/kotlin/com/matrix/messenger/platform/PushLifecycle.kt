@@ -14,6 +14,7 @@ import com.matrix.messenger.data.repository.AccountsDisk
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.StoredAccount
 import com.matrix.messenger.service.REGISTER_PUSHER_WORK
+import com.matrix.messenger.service.RegisterPusherWorker
 import com.matrix.messenger.service.cancelMessageNotifications
 import com.matrix.messenger.service.enqueueMessageNotifications
 import com.matrix.messenger.service.enqueuePusherRegistration
@@ -64,11 +65,11 @@ actual suspend fun reconcilePushRegistration() {
         state = state.copy(registeredUserIds = if (state.activeEndpoint == null) emptyList()
             else state.registeredUserIds.filter { it in users })
         // Migrate the previous unconfirmed pusher key for deletion, never to ACTIVE.
-        val legacyPrefs = context.getSharedPreferences("unified_push", Context.MODE_PRIVATE)
-        legacyPrefs.getString("endpoint", null)?.let { legacyEndpoint ->
+        val legacyPrefs = context.getSharedPreferences(RegisterPusherWorker.PREFS, Context.MODE_PRIVATE)
+        legacyPrefs.getString(RegisterPusherWorker.KEY_ENDPOINT, null)?.let { legacyEndpoint ->
             state = state.copy(removals = (state.removals + legacyEndpoint).distinct())
             AndroidPushStateStore.save(context, state)
-            legacyPrefs.edit().remove("endpoint").apply()
+            legacyPrefs.edit().remove(RegisterPusherWorker.KEY_ENDPOINT).apply()
             runCatching { UnifiedPush.unregisterApp(context) } // Old SDK default instance.
         }
         val configured = configuredNtfyBaseUrl(context)

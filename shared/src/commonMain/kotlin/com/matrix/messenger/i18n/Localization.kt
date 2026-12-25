@@ -541,7 +541,6 @@ interface AppStrings {
     val mediaTab: String
     val filesTab: String
     val noAttachmentsYet: String
-    val fileDownloadComingSoon: String
     val failedToLoadAttachments: String
     val failedToLoadMoreAttachments: String
     val proxySavedRestart: String

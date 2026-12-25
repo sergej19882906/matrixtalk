@@ -522,7 +522,6 @@ object RuStrings : AppStrings {
     override val mediaTab = "Медиа"
     override val filesTab = "Файлы"
     override val noAttachmentsYet = "Пока нет вложений"
-    override val fileDownloadComingSoon = "Скачивание файлов в панели — скоро"
     override val failedToLoadAttachments = "Не удалось загрузить вложения"
     override val failedToLoadMoreAttachments = "Не удалось загрузить ещё вложения"
     override val proxySavedRestart = "Прокси сохранён — применится после перезапуска приложения"

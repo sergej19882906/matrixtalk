@@ -44,7 +44,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -187,7 +186,6 @@ fun RoomMediaScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
     val strings = rememberAppStrings()
 
     var currentTab by remember { mutableStateOf(0) } // 0 = Медиа, 1 = Файлы
@@ -232,10 +230,10 @@ fun RoomMediaScreen(
                 images = viewerImages,
                 startMessageId = startId,
                 onDismiss = { viewerStartId = null },
-                onDownload = { _ ->
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar(strings.fileDownloadComingSoon)
-                    }
+                onDownload = { message ->
+                    uiState.mediaItems
+                        .firstOrNull { it.eventId == message.eventId }
+                        ?.let(viewModel::openItem)
                 }
             )
         }
