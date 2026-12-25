@@ -1,0 +1,137 @@
+package com.matrix.messenger.data.repository
+
+import com.matrix.messenger.data.model.MessageType
+import com.matrix.messenger.data.model.PublicRoomItem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.serialization.Serializable
+import net.folivo.trixnity.client.MatrixClient
+import net.folivo.trixnity.client.room
+import net.folivo.trixnity.client.serverDiscovery
+import net.folivo.trixnity.client.store.RoomUser
+import net.folivo.trixnity.client.user
+import net.folivo.trixnity.core.model.RoomId
+import net.folivo.trixnity.core.model.UserId
+import net.folivo.trixnity.core.model.events.RoomEventContent
+import net.folivo.trixnity.core.model.events.m.room.Membership
+import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContent
+
+/**
+ * Pure helpers extracted from [MatrixRepositoryImpl] as part of the god-class
+ * decomposition. Nothing here touches repository state, so every helper is
+ * independently testable and reusable by the per-domain delegations.
+ */
+
+/** Raw API DTOs for endpoints Trixnity does not model yet. */
+@Serializable
+internal data class TurnServerResponse(
+    val username: String? = null,
+    val password: String? = null,
+    val uris: List<String> = emptyList(),
+    val ttl: Long = 0,
+)
+
+@Serializable
+internal data class UserDirectorySearchRequest(
+    val search_term: String,
+    val limit: Int = 20
+)
+
+@Serializable
+internal data class UserDirectorySearchResponse(
+    val results: List<UserDirectoryEntry> = emptyList()
+)
+
+@Serializable
+internal data class UserDirectoryEntry(
+    val user_id: String,
+    val display_name: String? = null,
+    val avatar_url: String? = null
+)
+
+internal fun net.folivo.trixnity.clientserverapi.model.rooms.GetHierarchy.Response.PublicRoomsChunk.toPublicRoomItem() =
+    PublicRoomItem(
+        roomId = roomId.full,
+        name = name,
+        alias = canonicalAlias?.full,
+        topic = topic,
+        avatarUrl = avatarUrl,
+        joinedMembers = joinedMembersCount,
+        joinRule = joinRule.toString()
+    )
+
+internal fun net.folivo.trixnity.clientserverapi.model.rooms.GetPublicRoomsResponse.PublicRoomsChunk.toPublicRoomItem() =
+    PublicRoomItem(
+        roomId = roomId.full,
+        name = name,
+        alias = canonicalAlias?.full,
+        topic = topic,
+        avatarUrl = avatarUrl,
+        joinedMembers = joinedMembersCount,
+        joinRule = joinRule.toString()
+    )
+
+/** A random id for the sticky map: it names us on the SFU and is never reused. */
+internal fun randomMemberId(): String =
+    net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(16)
+        .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+internal fun rtcTxnId(): String = "mtx" + net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(12)
+    .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+/** The users that are in the room; the membership of somebody else does not count. */
+internal suspend fun joinedUserIds(c: MatrixClient, roomId: String): Set<String> {
+    val rId = RoomId(roomId)
+    runCatching { c.user.loadMembers(rId, wait = false) }
+    val members: Map<UserId, Flow<RoomUser?>> =
+        runCatching { c.user.getAll(rId).first() }.getOrNull() ?: return emptySet()
+    return members.mapNotNull { (userId, flow) ->
+        val membership = runCatching { flow.first()?.event?.content?.membership }.getOrNull()
+        if (membership == Membership.JOIN) userId.full else null
+    }.toSet()
+}
+
+/** The version of the room, which decides how the state key of a membership looks. */
+internal suspend fun roomVersionOf(c: MatrixClient, roomId: String): String {
+    val room = runCatching { c.room.getById(RoomId(roomId)).firstOrNull() }.getOrNull()
+    return room?.createEventContent?.roomVersion ?: "1"
+}
+
+/** Rich replies carry a "> <@user> quoted" fallback above the real body; keep only the real part. */
+internal fun String.stripReplyFallback(): String =
+    if (startsWith("> ")) substringAfter("\n\n", missingDelimiterValue = this) else this
+
+internal fun RoomEventContent.toMessageType(): MessageType = when (this) {
+    is RoomMessageEventContent.TextBased.Emote -> MessageType.EMOTE
+    is RoomMessageEventContent.VerificationRequest -> MessageType.VERIFICATION_REQUEST
+    is RoomMessageEventContent.FileBased.Image -> MessageType.IMAGE
+    is RoomMessageEventContent.FileBased.Video -> MessageType.VIDEO
+    is RoomMessageEventContent.FileBased.Audio -> MessageType.AUDIO
+    is RoomMessageEventContent.FileBased.File -> MessageType.FILE
+    is RoomMessageEventContent.Location -> MessageType.LOCATION
+    is RoomMessageEventContent -> MessageType.TEXT
+    else -> MessageType.UNKNOWN
+}
+
+/**
+ * Resolves the homeserver base URL. A bare domain or user ID goes through
+ * Matrix server discovery (.well-known) first; explicit http(s) URLs and
+ * discovery failures fall back to https://<domain>.
+ */
+internal suspend fun normalizeHomeServer(homeServer: String): String {
+    val input = homeServer.trim().trimEnd('/')
+    if (!input.startsWith("http://") && !input.startsWith("https://")) {
+        val domain = input.removePrefix("@").substringBefore(":")
+        val discovered = runCatching {
+            val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
+            domain.serverDiscovery(createProxyHttpClientFactory(proxy)).getOrNull()
+        }.getOrNull()
+        if (discovered != null) return discovered.toString().trimEnd('/')
+    }
+    var url = input
+    if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        url = "https://$url"
+    }
+    return url
+}

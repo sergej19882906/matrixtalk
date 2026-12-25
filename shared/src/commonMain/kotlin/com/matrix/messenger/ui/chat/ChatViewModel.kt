@@ -300,53 +300,23 @@ class ChatViewModel(
 
     /**
      * Element-style slash commands. Returns true when the input was a command
-     * and must not be sent as a message.
+     * and must not be sent as a message. The grammar itself lives in
+     * [SlashCommandHandler] so it can be unit tested without a ViewModel.
      */
-    private suspend fun handleSlashCommand(raw: String): Boolean {
-        if (!raw.startsWith("/")) return false
-        val parts = raw.substring(1).split(' ').filter { it.isNotBlank() }
-        val command = parts.firstOrNull()?.lowercase() ?: return false
-        val args = parts.drop(1)
-        val roomId = _uiState.value.roomId
+    private suspend fun handleSlashCommand(raw: String): Boolean =
+        slashCommands.handle(raw, _uiState.value.roomId)
 
-        suspend fun requireUser(): String =
-            args.firstOrNull()?.takeIf { it.startsWith("@") && it.contains(":") }
-                ?: throw IllegalArgumentException(currentStrings.specifyUserId)
-
-        when (command) {
-            "me" -> matrixRepository.sendEmoteMessage(roomId, args.joinToString(" "))
-            "join" -> {
-                val target = args.firstOrNull()
-                    ?: throw IllegalArgumentException(currentStrings.specifyAliasOrRoomId)
-                matrixRepository.joinRoom(target)
-                _events.send(UiEvent.ShowSnackbar(currentStrings.joinedTarget(target)))
-            }
-            "leave" -> {
-                matrixRepository.leaveRoom(roomId)
-                _events.send(UiEvent.ShowSnackbar(currentStrings.leftRoom))
-            }
-            "invite" -> {
-                matrixRepository.inviteUserToRoom(roomId, requireUser())
-                _events.send(UiEvent.ShowSnackbar(currentStrings.invitationSent))
-            }
-            "kick" -> {
-                matrixRepository.kickUser(roomId, requireUser())
-                _events.send(UiEvent.ShowSnackbar(currentStrings.memberKicked))
-            }
-            "ban" -> {
-                matrixRepository.banUser(roomId, requireUser(), args.drop(1).joinToString(" ").ifBlank { null })
-                _events.send(UiEvent.ShowSnackbar(currentStrings.memberBanned))
-            }
-            "unban" -> {
-                matrixRepository.unbanUser(roomId, requireUser())
-                _events.send(UiEvent.ShowSnackbar(currentStrings.memberUnbanned))
-            }
-            "help" -> _events.send(
-                UiEvent.ShowSnackbar(currentStrings.helpCommands)
-            )
-            else -> throw IllegalArgumentException(currentStrings.unknownCommand(command))
-        }
-        return true
+    private val slashCommands by lazy {
+        SlashCommandHandler(
+            send = { _events.send(it) },
+            emote = { roomId, text -> matrixRepository.sendEmoteMessage(roomId, text) },
+            join = { matrixRepository.joinRoom(it) },
+            leave = { matrixRepository.leaveRoom(it) },
+            invite = matrixRepository::inviteUserToRoom,
+            kick = matrixRepository::kickUser,
+            ban = { roomId, userId, reason -> matrixRepository.banUser(roomId, userId, reason) },
+            unban = matrixRepository::unbanUser,
+        )
     }
 
     fun sendMessage() {

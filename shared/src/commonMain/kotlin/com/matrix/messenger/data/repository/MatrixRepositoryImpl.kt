@@ -275,8 +275,8 @@ class MatrixRepositoryImpl : MatrixRepository {
     /** Ends the native group call (media room, membership, foreground service) on detach. */
     internal var stopGroupCall: (suspend () -> Unit)? = null
 
-    /** The client of the focus: it is not the homeserver and must not see the access token. */
-    private var focusHttpClient: io.ktor.client.HttpClient? = null
+    /** MatrixRTC domain (TURN discovery, focus client, member reading): extracted from this god class. */
+    private val rtc = RtcDomain(client = { client }, pageSizeFor = ::pageSizeFor)
 
     /** Ignored users (m.ignored_user_list): their messages are hidden everywhere. */
     private val ignoredUsers = MutableStateFlow<Set<String>>(emptySet())
@@ -471,82 +471,13 @@ class MatrixRepositoryImpl : MatrixRepository {
         return result.values.toList()
     }
 
-    private fun net.folivo.trixnity.clientserverapi.model.rooms.GetHierarchy.Response.PublicRoomsChunk.toPublicRoomItem() =
-        PublicRoomItem(
-            roomId = roomId.full,
-            name = name,
-            alias = canonicalAlias?.full,
-            topic = topic,
-            avatarUrl = avatarUrl,
-            joinedMembers = joinedMembersCount,
-            joinRule = joinRule.toString()
-        )
-
-    private fun net.folivo.trixnity.clientserverapi.model.rooms.GetPublicRoomsResponse.PublicRoomsChunk.toPublicRoomItem() =
-        PublicRoomItem(
-            roomId = roomId.full,
-            name = name,
-            alias = canonicalAlias?.full,
-            topic = topic,
-            avatarUrl = avatarUrl,
-            joinedMembers = joinedMembersCount,
-            joinRule = joinRule.toString()
-        )
-
-    @Serializable
-    private data class TurnServerResponse(
-        val username: String? = null,
-        val password: String? = null,
-        val uris: List<String> = emptyList(),
-        val ttl: Long = 0,
-    )
-
-    @Serializable
-    private data class UserDirectorySearchRequest(
-        val search_term: String,
-        val limit: Int = 20
-    )
-
-    @Serializable
-    private data class UserDirectorySearchResponse(
-        val results: List<UserDirectoryEntry> = emptyList()
-    )
-
-    @Serializable
-    private data class UserDirectoryEntry(
-        val user_id: String,
-        val display_name: String? = null,
-        val avatar_url: String? = null
-    )
-
-    private var turnServersCache: Pair<Long, List<IceServer>>? = null
-
-    override suspend fun getTurnServers(): List<IceServer> {
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-        turnServersCache?.let { (expiresAt, servers) ->
-            if (now < expiresAt) return servers
-        }
-        val c = client ?: return emptyList()
-        return runCatching {
-            // Trixnity 4.9.2 has no VoIP API client; baseClient already carries base URL and auth.
-            val response: TurnServerResponse =
-                c.api.httpClient.baseClient.get("/_matrix/client/v3/voip/turnServer").body()
-            val servers = if (response.uris.isEmpty()) {
-                emptyList()
-            } else {
-                listOf(IceServer(response.uris, response.username, response.password))
-            }
-            val ttlMs = (if (response.ttl > 0) response.ttl else DEFAULT_TURN_TTL_SECONDS) * 1000
-            turnServersCache = (now + ttlMs) to servers
-            servers
-        }.getOrDefault(emptyList())
-    }
+    override suspend fun getTurnServers(): List<IceServer> = rtc.getTurnServers()
 
     // ---- MatrixRTC (group calls) ----
 
     override suspend fun getRtcMembers(roomId: String): List<RtcMemberInfo> {
         val c = client ?: return emptyList()
-        val members = runCatching { readRtcMembers(rtcApi(c), roomId, c) }
+        val members = runCatching { rtc.readRtcMembers(rtcApi(c), roomId, c) }
             .onFailure { logError("Rtc", "Could not read the members of the call", it) }
             .getOrDefault(emptyList())
         return members.map { member -> member.toInfo() }
@@ -588,7 +519,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 }
             }
             merge(fromTimeline, ticker)
-                .map { readRtcMembers(rtcApi(c), roomId, c).map { member -> member.toInfo() } }
+                .map { rtc.readRtcMembers(rtcApi(c), roomId, c).map { member -> member.toInfo() } }
 
                 .flowOn(Dispatchers.IO)
         }
@@ -609,7 +540,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     ): Result<RtcSessionAccess> = runCatching {
         val c = requireClient()
         val api = rtcApi(c)
-        val transport = resolveRtcTransport(api, roomId, c)
+        val transport = rtc.resolveRtcTransport(api, roomId, c)
             ?: error("The homeserver offers no LiveKit transport for MatrixRTC sessions")
         val deviceId = c.deviceId
         // MSC4143 members are named by a random id; the legacy state event keeps
@@ -662,7 +593,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         rtcExpiryRefreshJob?.cancel()
         rtcExpiryRefreshJob = null
         rtcSession?.let { previous -> runCatching { previous.leave() } }
-        manager.join(publishedTransport(transport), intent.eventValue, stickyMemberId = stickyMemberId)
+        manager.join(rtc.publishedTransport(transport), intent.eventValue, stickyMemberId = stickyMemberId)
         rtcSession = manager
         rtcSessionRoomId = roomId
         // A call in a personal chat rings; a call in a room only shows a notification.
@@ -671,7 +602,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         rtcKeepAliveJob = manager.startKeepingAlive(repositoryScope)
         rtcExpiryRefreshJob = manager.startExpiryRefresh(repositoryScope)
         // The first member of a call tells the others about it.
-        val others = readRtcMembers(api, roomId, c)
+        val others = rtc.readRtcMembers(api, roomId, c)
             .filter { it.userId != c.userId.full || it.deviceId != deviceId }
         manager.sendNotificationIfFirst(others, notificationType)
         access
@@ -694,7 +625,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun sendRtcNotification(roomId: String): Result<String> = runCatching {
         val session = rtcSession ?: error("We are not in a call")
         val c = requireClient()
-        val others = readRtcMembers(rtcApi(c), roomId, c)
+        val others = rtc.readRtcMembers(rtcApi(c), roomId, c)
             .filter { it.userId != c.userId.full || it.deviceId != c.deviceId }
         session.sendNotificationIfFirst(others, rtcNotificationType)
             ?: error("The notification could not be sent")
@@ -707,109 +638,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     }.onFailure { logError("Rtc", "Could not decline the call", it) }
 
     /** The requests of a MatrixRTC session, for the running account. */
-    private suspend fun rtcApi(c: MatrixClient): MatrixRtcApi {
-        val focus = focusHttpClient ?: run {
-            val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
-            createProxyHttpClientFactory(proxy).invoke {}.also { focusHttpClient = it }
-        }
-        return MatrixRtcApi(c.api.httpClient.baseClient, focus)
-    }
-
-    /** The transport the session uses: the one of the homeserver, else the one of the members. */
-    private suspend fun resolveRtcTransport(
-        api: MatrixRtcApi,
-        roomId: String,
-        c: MatrixClient,
-    ): RtcTransport? {
-        MatrixRtcSession.preferredTransport(api.transports())?.let { return it }
-        val fromMembers = readRtcMembers(api, roomId, c).flatMap { it.transports }
-        return MatrixRtcSession.preferredTransport(fromMembers)
-    }
-
-    /** The members of the room call, from the room state and the sticky map. */
-    private suspend fun readRtcMembers(api: MatrixRtcApi, roomId: String, c: MatrixClient): List<RtcMember> {
-        val joined = joinedUserIds(c, roomId)
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-        val legacy = MatrixRtcSession.collectMembers(
-            events = api.stateEvents(roomId, EVENT_MEMBERSHIP),
-            joinedUserIds = joined,
-            now = now,
-        )
-        val sticky = readStickyMembers(c, roomId, joined, now)
-        // One device may be listed by both forms: the newer event wins.
-        return (legacy + sticky)
-            .groupBy { it.userId to it.deviceId }
-            .map { (_, sameDevice) -> sameDevice.maxBy { it.originServerTs } }
-            .sortedBy { it.createdTs }
-    }
-
-    /**
-     * The sticky memberships (MSC4143) found in the room timeline.
-     *
-     * Trixnity 4.9.2 does not expose the sticky section of the sync response, so
-     * only events that reached the timeline are seen; the sticky object is not part
-     * of the event model either, hence the recommended one-hour lifetime is assumed.
-     */
-    private suspend fun readStickyMembers(
-        c: MatrixClient,
-        roomId: String,
-        joined: Set<String>,
-        now: Long,
-    ): List<RtcMember> {
-        val rId = RoomId(roomId)
-        val events = runCatching {
-            c.room.getLastTimelineEvents(rId)
-                .toFlowList(pageSizeFor(roomId)).firstOrNull().orEmpty()
-                .mapNotNull { it.firstOrNull() }
-        }.getOrNull() ?: return emptyList()
-        val raw = events.mapNotNull { timelineEvent ->
-            val content = timelineEvent.content?.getOrNull() as? StickyMemberEventContent
-                ?: return@mapNotNull null
-            buildJsonObject {
-                put("event_id", timelineEvent.event.id.full)
-                put("sender", timelineEvent.event.sender.full)
-                put("type", EVENT_STICKY_MEMBER)
-                put("origin_server_ts", timelineEvent.event.originTimestamp)
-                put("content", content.raw)
-                put("sticky", buildJsonObject { put("duration_ms", STICKY_DURATION_MS) })
-            }
-        }
-        return StickyMemberMap.members(raw, joined, now)
-    }
-
-    /** A random id for the sticky map: it names us on the SFU and is never reused. */
-    private fun randomMemberId(): String =
-        net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(16)
-            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-
-    /** The users that are in the room; the membership of somebody else does not count. */
-    private suspend fun joinedUserIds(c: MatrixClient, roomId: String): Set<String> {
-        val rId = RoomId(roomId)
-        runCatching { c.user.loadMembers(rId, wait = false) }
-        val members = runCatching { c.user.getAll(rId).first() }.getOrNull() ?: return emptySet()
-        return members.mapNotNull { (userId, flow) ->
-            val user = runCatching { flow.first() }.getOrNull()
-            if (user?.event?.content?.membership?.value == "join") userId.full else null
-        }.toSet()
-    }
-
-    /** The version of the room, which decides how the state key of a membership looks. */
-    private suspend fun roomVersionOf(c: MatrixClient, roomId: String): String {
-        val room = runCatching { c.room.getById(RoomId(roomId)).firstOrNull() }.getOrNull()
-        return room?.createEventContent?.roomVersion ?: "1"
-    }
-
-    /**
-     * The transport as it goes into our membership.
-     *
-     * The LiveKit transports are published under the legacy type, so that the clients
-     * that only know it can read our membership.
-     */
-    private fun publishedTransport(transport: RtcTransport): RtcTransport =
-        if (transport.type == TRANSPORT_M_LIVEKIT) transport.copy(type = TRANSPORT_LIVEKIT) else transport
-
-    private fun rtcTxnId(): String = "mtx" + net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(12)
-        .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+    private suspend fun rtcApi(c: MatrixClient): MatrixRtcApi = rtc.api(c)
 
     override suspend fun initialize() = lifecycleMutex.withLock {
         if (!accountsReady) initializeAccountsLocked()
@@ -3377,7 +3206,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         knownRoomIds.clear()
         defaultLevelApplied = false
         ignoredUsers.value = emptySet()
-        turnServersCache = null
+        rtc.clearCaches()
         userVerificationState.value = VerificationUiState.Idle
         activeUserVerification = null
         lastActiveVerification = null
@@ -3968,22 +3797,6 @@ class MatrixRepositoryImpl : MatrixRepository {
         }
     }
 
-    /** Rich replies carry a "> <@user> quoted" fallback above the real body; keep only the real part. */
-    private fun String.stripReplyFallback(): String =
-        if (startsWith("> ")) substringAfter("\n\n", missingDelimiterValue = this) else this
-
-    private fun RoomEventContent.toMessageType(): MessageType = when (this) {
-        is RoomMessageEventContent.TextBased.Emote -> MessageType.EMOTE
-        is RoomMessageEventContent.VerificationRequest -> MessageType.VERIFICATION_REQUEST
-        is RoomMessageEventContent.FileBased.Image -> MessageType.IMAGE
-        is RoomMessageEventContent.FileBased.Video -> MessageType.VIDEO
-        is RoomMessageEventContent.FileBased.Audio -> MessageType.AUDIO
-        is RoomMessageEventContent.FileBased.File -> MessageType.FILE
-        is RoomMessageEventContent.Location -> MessageType.LOCATION
-        is RoomMessageEventContent -> MessageType.TEXT
-        else -> MessageType.UNKNOWN
-    }
-
     private suspend fun MatrixClient.resolveSenderName(roomId: RoomId, userId: UserId): String? {
         val key = "${roomId.full}|${userId.full}"
         userNameCache[key]?.let { return it }
@@ -4002,28 +3815,6 @@ class MatrixRepositoryImpl : MatrixRepository {
         } ?: return null
         userAvatarCache[key] = mxc
         return mxc
-    }
-
-    /**
-     * Resolves the homeserver base URL. A bare domain or user ID goes through
-     * Matrix server discovery (.well-known) first; explicit http(s) URLs and
-     * discovery failures fall back to https://<domain>.
-     */
-    private suspend fun normalizeHomeServer(homeServer: String): String {
-        val input = homeServer.trim().trimEnd('/')
-        if (!input.startsWith("http://") && !input.startsWith("https://")) {
-            val domain = input.removePrefix("@").substringBefore(":")
-            val discovered = runCatching {
-                val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
-                domain.serverDiscovery(createProxyHttpClientFactory(proxy)).getOrNull()
-            }.getOrNull()
-            if (discovered != null) return discovered.toString().trimEnd('/')
-        }
-        var url = input
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            url = "https://$url"
-        }
-        return url
     }
 
     override suspend fun getAccountNotificationMode(): AccountNotificationMode {

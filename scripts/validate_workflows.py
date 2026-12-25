@@ -176,6 +176,23 @@ def validate_release(workflow):
         require(publish_steps[index].get("continue-on-error") not in (True, "true"), "publish validation may not ignore failures")
 
 
+def validate_lint(workflow):
+    """The Lint workflow is a fail-closed style gate: ktlintCheck must run
+    unconditionally and never be allowed to report green while failing."""
+    jobs = workflow.get("jobs")
+    require(isinstance(jobs, dict) and jobs, "lint jobs must be a nonempty mapping")
+    for name, job in jobs.items():
+        steps = _steps(job, f"lint/{name}")
+        checks = [step for step in steps if re.search(r"\bktlint(?:Check|Format)\b", step.get("run", ""))]
+        require(checks, f"lint/{name}: must run a ktlint task")
+        for step in checks:
+            require(re.search(r"\bktlintCheck\b", step["run"]),
+                    f"lint/{name}: the gate must run ktlintCheck, not rewrite sources")
+            require("if" not in step, f"lint/{name}: ktlint check must be unconditional")
+            require(step.get("continue-on-error") not in (True, "true"),
+                    f"lint/{name}: ktlint check may not ignore failures")
+
+
 def validate_directory(directory):
     directory = Path(directory)
     require(directory.is_dir(), f"workflow directory does not exist: {directory}")
@@ -193,6 +210,8 @@ def validate_directory(directory):
         elif path.stem == "linux-appimage":
             job = workflow["jobs"].get("appimage")
             _build_guards(_steps(job, "appimage"), "appimage")
+        elif path.stem == "lint":
+            validate_lint(workflow)
     require(len(releases) == 1, "exactly one release.yml or release.yaml is required")
     return len(paths)
 
