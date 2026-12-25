@@ -61,7 +61,7 @@ kotlin {
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.2")
 
             // Koin
-            implementation("io.insert-koin:koin-core:4.0.0")
+            implementation("io.insert-koin:koin-core:4.0.4")
             implementation("io.insert-koin:koin-compose:4.0.0")
             implementation("io.insert-koin:koin-compose-viewmodel:4.0.0")
             implementation("io.insert-koin:koin-compose-viewmodel-navigation:4.0.0")
