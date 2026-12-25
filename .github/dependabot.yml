@@ -57,6 +57,11 @@ updates:
         versions: [">=2.2.0"]
       - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
         versions: [">=2.2.0"]
+      # KSP must match the Kotlin compiler version, and the newer KSP pulls the
+      # Kotlin 2.3 analysis API, which breaks the Android lint of AGP 8.7
+      # (`lintVitalAnalyzeRelease` dies with IncompatibleClassChangeError).
+      - dependency-name: "com.google.devtools.ksp"
+        versions: [">=2.1.0"]
       # These Compose/Koin artefacts are compiled with Kotlin 2.3 (metadata 2.3.0),
       # which the Kotlin 2.1.20 compiler of this project cannot read. They become
       # mergeable together with the Kotlin 2.3+ upgrade.
