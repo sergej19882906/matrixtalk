@@ -18,26 +18,31 @@ updates:
       livekit:
         patterns:
           - "*livekit*"
-    # Updates that are known to break this project are parked here until the
-    # corresponding migration is done on purpose (each entry was proven broken
-    # by the CI of the dependabot pull request):
-    #   - androidx.core 1.20 needs Android Gradle Plugin 9.1+, the project is on 8.7.3
-    #   - io.ktor 3.x is a major jump for a transitive dependency of the Matrix SDK
-    #   - vorbis-java-core 0.10 breaks the desktop audio decoder tests
-    #   - Trixnity 4.11+/4.22 needs a source-level migration of the SDK usage
-    #   - Kotlin 2.5 / Compose 1.13 need a matching KSP and Compose compiler
     ignore:
+      # Every entry below was proven broken by the CI of the dependabot pull
+      # request; the reason is recorded next to the rule so that the next
+      # update can be judged in context.
+      #
+      #   - androidx.core 1.20 needs Android Gradle Plugin 9.1+, the project is on 8.7.3
+      #   - AGP 8.12+ needs a newer Gradle and a source-level migration
+      #   - ktor 3.x is a major jump for the transitive dependencies of the Matrix SDK
+      #   - vorbis-java-core 0.10 breaks the desktop audio decoder tests
+      #   - Trixnity 4.11+/4.22 needs a source-level migration of the SDK usage
+      #   - Kotlin 2.2+ / Compose 1.8+ need a matching KSP and Compose compiler
+      #   - KSP 2.1+ pulls the Kotlin 2.3 analysis API and breaks the Android lint
+      #   - koin 4.1+, coil 3.7, navigation 2.9+ and lifecycle 2.9+ are compiled with
+      #     Kotlin 2.2+, which the Kotlin 2.1.20 compiler cannot read
+      #   - the Compose BOM of 2025+ pulls the same Kotlin 2.2+ artefacts
+      #   - Gradle 9.4+ breaks the configuration cache of the Kotlin Gradle plugin
       - dependency-name: "androidx.core:core-ktx"
         versions: ["1.20.0"]
       - dependency-name: "androidx.core:core"
         versions: ["1.20.0"]
-      # Android Gradle Plugin 8.12+ needs a newer Gradle and a source-level
-      # migration of the Android modules: it is a separate, planned upgrade.
       - dependency-name: "com.android.application"
         versions: [">=8.12.0"]
       - dependency-name: "com.android.library"
         versions: [">=8.12.0"]
-      - dependency-name: "io.ktor:ktor-resources"
+      - dependency-name: "io.ktor:*"
         versions: [">=3.0.0"]
       - dependency-name: "org.gagravarr:vorbis-java-core"
         versions: ["0.10.0"]
@@ -51,44 +56,28 @@ updates:
         versions: [">=2.2.0"]
       - dependency-name: "org.jetbrains.kotlin.multiplatform"
         versions: [">=2.2.0"]
-      - dependency-name: "org.jetbrains.compose"
-        versions: [">=1.8.0"]
       - dependency-name: "org.jetbrains.kotlin.plugin.compose"
         versions: [">=2.2.0"]
       - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
         versions: [">=2.2.0"]
-      # KSP must match the Kotlin compiler version, and the newer KSP pulls the
-      # Kotlin 2.3 analysis API, which breaks the Android lint of AGP 8.7
-      # (`lintVitalAnalyzeRelease` dies with IncompatibleClassChangeError).
+      - dependency-name: "org.jetbrains.compose"
+        versions: [">=1.8.0"]
       - dependency-name: "com.google.devtools.ksp"
         versions: [">=2.1.0"]
-      # These Compose/Koin artefacts are compiled with Kotlin 2.3 (metadata 2.3.0),
-      # which the Kotlin 2.1.20 compiler of this project cannot read. They become
-      # mergeable together with the Kotlin 2.3+ upgrade.
       - dependency-name: "io.insert-koin:*"
         versions: [">=4.1.0"]
       - dependency-name: "io.insert-koin:koin-compose-viewmodel"
         versions: [">=4.0.4"]
-      # coil 3.7 is compiled with Kotlin 2.3 (metadata 2.3.0) and drags
-      # kotlin-stdlib 2.5, which the Kotlin 2.1.20 compiler cannot read.
       - dependency-name: "io.coil-kt.coil3:coil-compose"
         versions: [">=3.7.0"]
-      # The Compose BOM of 2026 pulls Compose libraries built with Kotlin 2.3,
-      # and navigation 2.9+ is built with Kotlin 2.2+: neither can be read by
-      # the Kotlin 2.1.20 compiler of this project.
       - dependency-name: "androidx.compose:compose-bom"
         versions: [">=2025.01.00"]
       - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
-        versions: [">=2.9.0", "2.9.0-rc02", ">=2.9.0-alpha11"]
+        versions: [">=2.9.0-alpha11"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose"
-        versions: [">=2.11.0"]
+        versions: [">=2.9.0"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose"
         versions: [">=2.11.0"]
-      - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
-        versions: [">=2.9.0"]
-      # ktor 3.x is a major jump for the transitive Matrix SDK dependencies.
-      - dependency-name: "io.ktor:*"
-        versions: [">=3.0.0"]
 
   - package-ecosystem: github-actions
     directory: "/"
