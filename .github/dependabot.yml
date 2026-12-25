@@ -47,11 +47,11 @@ updates:
       - dependency-name: "org.gagravarr:vorbis-java-core"
         versions: ["0.10.0"]
       - dependency-name: "net.folivo:trixnity-client"
-        versions: [">=4.11.0"]
+        versions: [">=4.10.0"]
       - dependency-name: "net.folivo:trixnity-core"
-        versions: [">=4.11.0"]
+        versions: [">=4.10.0"]
       - dependency-name: "net.folivo:trixnity-client-repository-realm"
-        versions: [">=4.11.0"]
+        versions: [">=4.10.0"]
       - dependency-name: "org.jetbrains.kotlin.android"
         versions: [">=2.2.0"]
       - dependency-name: "org.jetbrains.kotlin.multiplatform"
@@ -64,11 +64,20 @@ updates:
         versions: [">=1.8.0"]
       - dependency-name: "com.google.devtools.ksp"
         versions: [">=2.1.0"]
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-datetime"
+        versions: [">=0.9.0"]
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
+        versions: [">=1.13.0"]
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-core"
+        versions: [">=1.11.0"]
+      # androidx.navigation 2.10 needs Android Gradle Plugin 9.1+
+      - dependency-name: "androidx.navigation:navigation-compose"
+        versions: [">=2.9.0"]
       - dependency-name: "io.insert-koin:*"
         versions: [">=4.1.0"]
       - dependency-name: "io.insert-koin:koin-compose-viewmodel"
         versions: [">=4.0.4"]
-      - dependency-name: "io.coil-kt.coil3:coil-compose"
+      - dependency-name: "io.coil-kt.coil3:*"
         versions: [">=3.7.0"]
       - dependency-name: "androidx.compose:compose-bom"
         versions: [">=2025.01.00"]
