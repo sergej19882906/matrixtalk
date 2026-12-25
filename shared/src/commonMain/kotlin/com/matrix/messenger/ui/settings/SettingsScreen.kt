@@ -549,6 +549,7 @@ fun SettingsScreen(
                         text = when (language) {
                             AppLanguage.RU -> strings.languageRussian
                             AppLanguage.EN -> strings.languageEnglish
+                            AppLanguage.BY -> strings.languageBelarusian
                         },
                         style = MaterialTheme.typography.bodyMedium
                     )
