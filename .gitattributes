@@ -7,4 +7,6 @@
 *.yaml text eol=lf
 *.sh text eol=lf
 gradlew text eol=lf
-gradlew.bat text eol=crlf
+# The Windows wrapper is a CRLF batch file and is stored as-is: normalizing
+# it to LF would rewrite the whole file on every checkout.
+gradlew.bat -text
