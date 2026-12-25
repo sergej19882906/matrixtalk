@@ -18,6 +18,39 @@ updates:
       livekit:
         patterns:
           - "*livekit*"
+    # Updates that are known to break this project are parked here until the
+    # corresponding migration is done on purpose (each entry was proven broken
+    # by the CI of the dependabot pull request):
+    #   - androidx.core 1.20 needs Android Gradle Plugin 9.1+, the project is on 8.7.3
+    #   - io.ktor 3.x is a major jump for a transitive dependency of the Matrix SDK
+    #   - vorbis-java-core 0.10 breaks the desktop audio decoder tests
+    #   - Trixnity 4.11+/4.22 needs a source-level migration of the SDK usage
+    #   - Kotlin 2.5 / Compose 1.13 need a matching KSP and Compose compiler
+    ignore:
+      - dependency-name: "androidx.core:core-ktx"
+        versions: ["1.20.0"]
+      - dependency-name: "androidx.core:core"
+        versions: ["1.20.0"]
+      - dependency-name: "io.ktor:ktor-resources"
+        versions: [">=3.0.0"]
+      - dependency-name: "org.gagravarr:vorbis-java-core"
+        versions: ["0.10.0"]
+      - dependency-name: "net.folivo:trixnity-client"
+        versions: [">=4.11.0"]
+      - dependency-name: "net.folivo:trixnity-core"
+        versions: [">=4.11.0"]
+      - dependency-name: "net.folivo:trixnity-client-repository-realm"
+        versions: [">=4.11.0"]
+      - dependency-name: "org.jetbrains.kotlin.android"
+        versions: [">=2.2.0"]
+      - dependency-name: "org.jetbrains.kotlin.multiplatform"
+        versions: [">=2.2.0"]
+      - dependency-name: "org.jetbrains.compose"
+        versions: [">=1.8.0"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+        versions: [">=2.2.0"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
+        versions: [">=2.2.0"]
 
   - package-ecosystem: github-actions
     directory: "/"
