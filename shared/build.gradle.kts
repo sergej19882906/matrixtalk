@@ -62,7 +62,7 @@ kotlin {
 
             // Koin
             implementation("io.insert-koin:koin-core:4.0.0")
-            implementation("io.insert-koin:koin-compose:4.0.0")
+            implementation("io.insert-koin:koin-compose:4.1.1")
             implementation("io.insert-koin:koin-compose-viewmodel:4.0.0")
             implementation("io.insert-koin:koin-compose-viewmodel-navigation:4.0.0")
 
