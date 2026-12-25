@@ -93,7 +93,7 @@ kotlin {
             implementation("io.insert-koin:koin-androidx-compose:4.0.0")
             implementation("androidx.activity:activity-compose:1.9.3")
             implementation("androidx.core:core-ktx:1.15.0")
-            implementation("androidx.work:work-runtime-ktx:2.9.1")
+            implementation("androidx.work:work-runtime-ktx:2.12.0")
             implementation("com.github.UnifiedPush:android-connector:2.4.0")
 
             // WebRTC engine (Stream fork of Google WebRTC) for VoIP calls
