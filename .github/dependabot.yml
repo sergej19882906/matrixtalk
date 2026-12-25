@@ -89,3 +89,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # Gradle 9.4+ breaks the Kotlin Gradle plugin 2.1.20 configuration cache
+      # (the classpath snapshot of a KotlinCompile task cannot be serialized),
+      # so local builds fail. The wrapper stays on 9.3.1 until Kotlin is upgraded.
+      - dependency-name: "gradle"
+        versions: [">=9.4.0"]
+
