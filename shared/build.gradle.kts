@@ -73,7 +73,7 @@ kotlin {
 
             // Ktor (required by Trixnity)
             implementation("io.ktor:ktor-client-core:2.3.12")
-            implementation("io.ktor:ktor-client-okhttp:2.3.12")
+            implementation("io.ktor:ktor-client-okhttp:3.6.3")
             // @Resource endpoint annotations for custom Matrix endpoints (user reports)
             implementation("io.ktor:ktor-resources:2.3.13")
 
