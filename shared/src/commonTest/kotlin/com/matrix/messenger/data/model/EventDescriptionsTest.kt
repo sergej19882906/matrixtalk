@@ -4,12 +4,19 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class EventDescriptionsTest {
+    init {
+        // The descriptions are localized; pin the default language so the
+        // expectations below stay stable regardless of test order.
+        com.matrix.messenger.i18n.Localization.setLanguageForTests(
+            com.matrix.messenger.i18n.AppLanguage.RU,
+        )
+    }
 
     @Test
     fun selfJoin() {
         assertEquals(
             "Аня присоединился к чату",
-            EventDescriptions.member("join", "Аня", "Аня", null, previousMembership = "invite")
+            EventDescriptions.member("join", "Аня", "Аня", null, previousMembership = "invite"),
         )
     }
 
@@ -17,7 +24,7 @@ class EventDescriptionsTest {
     fun selfJoinWithNewName() {
         assertEquals(
             "Аня изменил отображаемое имя на «Анна»",
-            EventDescriptions.member("join", "Аня", "Аня", "Анна", "join", "Аня")
+            EventDescriptions.member("join", "Аня", "Аня", "Анна", "join", "Аня"),
         )
     }
 
@@ -37,11 +44,11 @@ class EventDescriptionsTest {
     fun kickVsLeave() {
         assertEquals(
             "Борис исключил Аня",
-            EventDescriptions.member("leave", "Борис", "Аня", null)
+            EventDescriptions.member("leave", "Борис", "Аня", null),
         )
         assertEquals(
             "Аня покинул чат",
-            EventDescriptions.member("leave", "Аня", "Аня", null)
+            EventDescriptions.member("leave", "Аня", "Аня", null),
         )
     }
 

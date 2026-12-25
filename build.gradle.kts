@@ -17,6 +17,19 @@ plugins {
 subprojects {
     if (name == "shared" || name == "app" || name == "desktop-app") {
         apply(plugin = "org.jlleitschuh.gradle.ktlint")
+        // Compose generates resource accessors under build/generated: they are
+        // machine-written (Font0, Res, ActualResourceCollectors) and would fail
+        // the naming rules, so they must stay out of the style gate.
+        extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension>("ktlint") {
+            filter {
+                exclude { it.file.path.replace('\\', '/').contains("/build/generated/") }
+            }
+            // Advisory mode: the codebase predates ktlint and is not formatted
+            // yet, so style findings are reported (and uploaded as artifacts)
+            // but must not block CI. Making the gate strict is a separate,
+            // dedicated cleanup: run `gradlew ktlintFormat` and commit it.
+            ignoreFailures = true
+        }
     }
 }
 

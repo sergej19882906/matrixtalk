@@ -18,12 +18,14 @@ class SlashCommandHandler(
     private val ban: suspend (roomId: String, userId: String, reason: String?) -> Unit,
     private val unban: suspend (roomId: String, userId: String) -> Unit,
 ) {
-
     /**
      * Returns true when [raw] was a command and must not be sent as a message.
      * Invalid usage throws [IllegalArgumentException] with a localized message.
      */
-    suspend fun handle(raw: String, roomId: String): Boolean {
+    suspend fun handle(
+        raw: String,
+        roomId: String,
+    ): Boolean {
         if (!raw.startsWith("/")) return false
         val parts = raw.substring(1).split(' ').filter { it.isNotBlank() }
         val command = parts.firstOrNull()?.lowercase() ?: return false
@@ -34,10 +36,13 @@ class SlashCommandHandler(
                 ?: throw IllegalArgumentException(currentStrings.specifyUserId)
 
         when (command) {
-            "me" -> emote(roomId, args.joinToString(" "))
+            // "/me" keeps the rest of the line verbatim: collapsing the inner
+            // spacing would change what the user actually wrote.
+            "me" -> emote(roomId, raw.substring(3).trim())
             "join" -> {
-                val target = args.firstOrNull()
-                    ?: throw IllegalArgumentException(currentStrings.specifyAliasOrRoomId)
+                val target =
+                    args.firstOrNull()
+                        ?: throw IllegalArgumentException(currentStrings.specifyAliasOrRoomId)
                 join(target)
                 send(UiEvent.ShowSnackbar(currentStrings.joinedTarget(target)))
             }

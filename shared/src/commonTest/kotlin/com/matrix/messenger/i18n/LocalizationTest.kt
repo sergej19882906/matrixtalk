@@ -1,11 +1,8 @@
 package com.matrix.messenger.i18n
 
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class LocalizationTest {
@@ -19,13 +16,14 @@ class LocalizationTest {
 
     @Test
     fun bothLanguagesAreCompleteAndDistinct() {
-        val pairs = listOf(
-            RuStrings.languageName to EnStrings.languageName,
-            RuStrings.chats to EnStrings.chats,
-            RuStrings.settingsTitle to EnStrings.settingsTitle,
-            RuStrings.actionReply to EnStrings.actionReply,
-            RuStrings.deepLinkJoinTitle to EnStrings.deepLinkJoinTitle,
-        )
+        val pairs =
+            listOf(
+                RuStrings.languageName to EnStrings.languageName,
+                RuStrings.chats to EnStrings.chats,
+                RuStrings.settingsTitle to EnStrings.settingsTitle,
+                RuStrings.actionReply to EnStrings.actionReply,
+                RuStrings.deepLinkJoinTitle to EnStrings.deepLinkJoinTitle,
+            )
         pairs.forEach { (ru, en) ->
             assertTrue(ru.isNotBlank())
             assertTrue(en.isNotBlank())
@@ -43,8 +41,8 @@ class LocalizationTest {
         val by = Localization.stringsFor(AppLanguage.BY)
         val ru = Localization.stringsFor(AppLanguage.RU)
         val en = Localization.stringsFor(AppLanguage.EN)
-        assertNotSame(ru, by)
-        assertNotSame(en, by)
+        assertTrue(ru !== by)
+        assertTrue(en !== by)
         // Key labels are translated, and the language picker shows the native name.
         assertEquals("Беларуская", by.languageBelarusian)
         assertEquals("Пацвердзіць", by.confirm)
