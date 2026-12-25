@@ -99,7 +99,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // Koin for Android
-    implementation("io.insert-koin:koin-android:4.0.0")
+    implementation("io.insert-koin:koin-android:4.0.4")
     implementation("io.insert-koin:koin-androidx-compose:4.0.0")
 
     // Accompanist Permissions (for CallActivity)
