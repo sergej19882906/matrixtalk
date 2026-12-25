@@ -85,7 +85,7 @@ kotlin {
             implementation("androidx.datastore:datastore-preferences:1.1.1")
 
             // Logging
-            implementation("io.github.oshai:kotlin-logging:7.0.3")
+            implementation("io.github.oshai:kotlin-logging:8.0.7")
         }
 
         androidMain.dependencies {
