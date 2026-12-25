@@ -57,6 +57,17 @@ updates:
         versions: [">=2.2.0"]
       - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
         versions: [">=2.2.0"]
+      # These Compose/Koin artefacts are compiled with Kotlin 2.3 (metadata 2.3.0),
+      # which the Kotlin 2.1.20 compiler of this project cannot read. They become
+      # mergeable together with the Kotlin 2.3+ upgrade.
+      - dependency-name: "io.insert-koin:koin-compose"
+        versions: [">=4.2.0"]
+      - dependency-name: "io.insert-koin:koin-compose-viewmodel-navigation"
+        versions: [">=4.2.0"]
+      - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose"
+        versions: [">=2.11.0"]
+      - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
+        versions: [">=2.10.0"]
 
   - package-ecosystem: github-actions
     directory: "/"
