@@ -1,5 +1,20 @@
 # Matrix Talk — История версий
 
+## 1.58.1
+**Дата:** 2026-12-25 — починка релизной сборки Android после слияния dependabot-обновлений.
+
+### 🛠️ Что исправлено
+- **Релизный APK снова собирается** — `androidx.lifecycle:lifecycle-runtime-compose` 2.10.0 собран на Kotlin 2.2+, и lint из AGP 8.7 не может прочитать его lint-jar: `lintVitalAnalyzeRelease` падал с `IncompatibleClassChangeError` (KaCallableMemberCall). Версия откачена на 2.8.2, обновление ��ировано в `.github/dependabot.yml`
+- **KSP откачен** — KSP 2.3.16 тянул Kotlin 2.3 analysis API и ломал и lint, и совместимость с Kotlin 2.1.20
+- **ktlint вынесен из релизного classpath** — плагин подключается только с `-Pktlint` (workflow Lint), поэтому релизная сборка не видит новый Kotlin-компилятор в buildscript-класспате; стиль остаётся advisory-режимом, отчёт публикуется артефактом
+- **Зависимости** — слиты и проверены CI: AGP-экшены (checkout/setup-java/setup-python/setup-qemu/setup-buildx/upload-artifact), ktlint 15.0.1, Gradle 9.9.4, ktor-resources 2.3.13, koin-android 4.0.4, koin-androidx-compose 4.0.4, accompanist-permissions 0.37.3, core-splashscreen 1.2.0, work-runtime-ktx 2.12.0, KSP откачен
+- **Припарковано в dependabot** — обновления с доказанной поломкой сборки: androidx.core 1.20 (нужен AGP 9.1+), ktor 3.x, vorbis-java-core 0.10, Trixnity 4.11+/4.22, Kotlin 2.2+/Compose 1.8+, koin 4.1+, navigation 2.9+/lifecycle 2.9+, AGP 8.12+, KSP 2.1+
+
+### Сборка
+- `versionCode`: 83, `versionName`: 1.58.1, Desktop `packageVersion`: 1.58.1
+
+---
+
 ## 1.58.0
 **Дата:** 2026-12-25 — белорусская локализация, качество кода и инфраструктура CI.
 

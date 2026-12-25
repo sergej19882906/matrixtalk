@@ -58,7 +58,7 @@ kotlin {
 
             // Lifecycle ViewModel Compose (KMP)
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
-            implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.2")
 
             // Koin
             implementation("io.insert-koin:koin-core:4.0.0")
@@ -89,11 +89,11 @@ kotlin {
         }
 
         androidMain.dependencies {
-            implementation("io.insert-koin:koin-android:4.0.4")
+            implementation("io.insert-koin:koin-android:4.0.0")
             implementation("io.insert-koin:koin-androidx-compose:4.0.0")
             implementation("androidx.activity:activity-compose:1.9.3")
             implementation("androidx.core:core-ktx:1.15.0")
-            implementation("androidx.work:work-runtime-ktx:2.12.0")
+            implementation("androidx.work:work-runtime-ktx:2.9.1")
             implementation("com.github.UnifiedPush:android-connector:2.4.0")
 
             // WebRTC engine (Stream fork of Google WebRTC) for VoIP calls

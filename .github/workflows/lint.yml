@@ -29,7 +29,7 @@ jobs:
       # codebase is reformatted, so the step reports findings instead of
       # blocking every pull request.
       - name: ktlint check
-        run: ./gradlew ktlintCheck --no-configuration-cache
+        run: ./gradlew ktlintCheck -Pktlint --no-configuration-cache
 
       - name: Upload ktlint reports
         if: always()

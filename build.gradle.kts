@@ -14,21 +14,28 @@ plugins {
 }
 
 // Wire ktlint into every module that owns Kotlin sources.
+//
+// The plugin is opt-in (`-Pktlint`, used by the Lint workflow): it drags a
+// newer Kotlin compiler into the buildscript classpath, and the Android lint
+// of AGP 8.7 is built against the older analysis API, so the release build
+// must not see it.
 subprojects {
     if (name == "shared" || name == "app" || name == "desktop-app") {
-        apply(plugin = "org.jlleitschuh.gradle.ktlint")
-        // Compose generates resource accessors under build/generated: they are
-        // machine-written (Font0, Res, ActualResourceCollectors) and would fail
-        // the naming rules, so they must stay out of the style gate.
-        extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension>("ktlint") {
-            filter {
-                exclude { it.file.path.replace('\\', '/').contains("/build/generated/") }
+        if (providers.gradleProperty("ktlint").isPresent) {
+            apply(plugin = "org.jlleitschuh.gradle.ktlint")
+            // Compose generates resource accessors under build/generated: they are
+            // machine-written (Font0, Res, ActualResourceCollectors) and would fail
+            // the naming rules, so they must stay out of the style gate.
+            extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension>("ktlint") {
+                filter {
+                    exclude { it.file.path.replace('\\', '/').contains("/build/generated/") }
+                }
+                // Advisory mode: the codebase predates ktlint and is not formatted
+                // yet, so style findings are reported (and uploaded as artifacts)
+                // but must not block CI. Making the gate strict is a separate,
+                // dedicated cleanup: run `gradlew ktlintFormat -Pktlint` and commit it.
+                ignoreFailures = true
             }
-            // Advisory mode: the codebase predates ktlint and is not formatted
-            // yet, so style findings are reported (and uploaded as artifacts)
-            // but must not block CI. Making the gate strict is a separate,
-            // dedicated cleanup: run `gradlew ktlintFormat` and commit it.
-            ignoreFailures = true
         }
     }
 }
