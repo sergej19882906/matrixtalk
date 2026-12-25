@@ -1,5 +1,6 @@
 package com.matrix.messenger.call.livekit
 
+import com.matrix.messenger.data.model.RtcMediaKeyState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -121,6 +122,16 @@ internal class LiveKitRoom(
 
     suspend fun join(url: String, token: String) {
         localIdentity = engine.join(url, token).participant.identity
+    }
+
+    /**
+     * The media keys of the call; null when the call is not encrypted.
+     *
+     * The keys arrive over the course of the call, so they are handed over again
+     * whenever they change: the media layer encrypts with the current key.
+     */
+    fun setMediaKeys(keys: RtcMediaKeyState?) {
+        sessionScope.launch { engine.setMediaKeys(keys) }
     }
 
     /** Leaves the room, releases the media and the native factory. */

@@ -127,7 +127,7 @@ val rtcEventContentSerializerMappings = object : EventContentSerializerMappings 
     override val ephemeral = emptySet<EventContentSerializerMapping<net.folivo.trixnity.core.model.events.EphemeralEventContent>>()
     override val ephemeralDataUnit =
         emptySet<EventContentSerializerMapping<net.folivo.trixnity.core.model.events.EphemeralDataUnitContent>>()
-    override val toDevice = emptySet<EventContentSerializerMapping<net.folivo.trixnity.core.model.events.ToDeviceEventContent>>()
+    override val toDevice = rtcEncryptionKeyMappings
     override val globalAccountData =
         emptySet<EventContentSerializerMapping<net.folivo.trixnity.core.model.events.GlobalAccountDataEventContent>>()
     override val roomAccountData =

@@ -1,6 +1,7 @@
 package com.matrix.messenger.call.livekit
 
 import android.media.AudioManager
+import com.matrix.messenger.call.e2ee.RtcMediaKeySource
 import com.matrix.messenger.platform.appContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,11 @@ import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
+import org.webrtc.FrameCryptor
+import org.webrtc.FrameCryptorAlgorithm
+import org.webrtc.FrameCryptorFactory
+import org.webrtc.FrameCryptorKeyDerivationAlgorithm
+import org.webrtc.FrameCryptorKeyProvider
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
@@ -24,6 +30,7 @@ import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpParameters
 import org.webrtc.RtpReceiver
+import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
@@ -38,6 +45,18 @@ import kotlin.coroutines.resumeWithException
  * 1:1 engine uses. Every peer connection call runs on the main thread, as libwebrtc expects.
  */
 internal actual fun createLiveKitRtcPlatform(): RtcPlatform = AndroidRtcPlatform()
+
+/** The salt of the key derivation of the media keys (MSC4195 names it). */
+private const val RATCHET_SALT = "LKFrameEncryptionKey"
+
+/** The marker of a frame that was not encrypted; LiveKit's SDKs use the same one. */
+private const val MAGIC_BYTES = "LK-ROCKS"
+
+/** The size of the key ring: the index of a media key is one byte (MSC4195). */
+private const val KEY_RING_SIZE = 256
+
+/** The size of a frame key; it is the size every LiveKit SDK supports. */
+private const val KEY_SIZE_BITS = 128
 
 private class AndroidTrack(
     val nativeTrack: MediaStreamTrack,
@@ -74,7 +93,10 @@ private class AndroidDataChannel(private val channel: DataChannel) : RtcDataChan
     }
 }
 
-private class AndroidPeerConnection(private val pc: PeerConnection) : RtcPeerConnection {
+private class AndroidPeerConnection(
+    private val pc: PeerConnection,
+    private val factory: PeerConnectionFactory,
+) : RtcPeerConnection {
     private val state = MutableStateFlow(RtcConnectionState.NEW)
     override val connectionState: StateFlow<RtcConnectionState> = state.asStateFlow()
     override val signalingState: RtcSignalingState
@@ -95,6 +117,51 @@ private class AndroidPeerConnection(private val pc: PeerConnection) : RtcPeerCon
         get() = pc.remoteDescription?.let { SessionDescriptionInfo(it.type.canonicalForm(), it.description) }
     private var remoteDescriptionSet = false
     private val pendingCandidates = mutableListOf<IceCandidate>()
+
+    /**
+     * The key provider of the native cryptors.
+     *
+     * The keys are the media keys of the participants (MSC4195); the native
+     * cryptor derives the frame key of every participant from them with HKDF,
+     * exactly as the LiveKit SDKs do.
+     */
+    private val keyProvider: FrameCryptorKeyProvider = FrameCryptorFactory.createFrameCryptorKeyProvider(
+        // The keys belong to the participants, not to the room.
+        false,
+        RATCHET_SALT.toByteArray(),
+        // MSC4195 rotates the key with its index; a ratchet would only make the
+        // two sides disagree about the key.
+        0,
+        MAGIC_BYTES.toByteArray(),
+        // A key is never dropped because a few frames failed to decrypt.
+        -1,
+        // The index of a media key is one byte.
+        KEY_RING_SIZE,
+        // A frame without a key is dropped, not sent in the clear.
+        true,
+        // The derivation MSC4195 asks for.
+        FrameCryptorKeyDerivationAlgorithm.HKDF,
+        // The key size every LiveKit SDK supports.
+        KEY_SIZE_BITS,
+    )
+
+    /** The keys of the call; null while the call is not encrypted. */
+    private var mediaKeys: RtcMediaKeySource? = null
+
+    /** The identities of the participants, by the id the server gave them. */
+    private val participantIdentities = mutableMapOf<String, String>()
+
+    /** The receivers of the call, by the id of the receiver. */
+    private val receivers = mutableMapOf<String, RtpReceiver>()
+
+    /** The participant of a receiver, by the id of the receiver. */
+    private val receiverParticipants = mutableMapOf<String, String>()
+
+    /** The cryptors of the tracks we receive, by the id of the receiver. */
+    private val receiveCryptors = mutableMapOf<String, FrameCryptor>()
+
+    /** The cryptors of the tracks we send, by the id of the sender. */
+    private val sendCryptors = mutableMapOf<String, FrameCryptor>()
 
     override fun createDataChannel(label: String, ordered: Boolean, maxRetransmits: Int?): RtcDataChannel? =
         pc.createDataChannel(
@@ -121,6 +188,82 @@ private class AndroidPeerConnection(private val pc: PeerConnection) : RtcPeerCon
                 },
             ),
         )
+        // The frames we send are sealed with the key of the call.
+        val sender = pc.senders.firstOrNull { it.track()?.id() == native.id() } ?: return
+        installSenderCryptor(sender)
+    }
+
+    /**
+     * The keys of the call.
+     *
+     * The keys arrive over the course of the call, so they are handed over again
+     * whenever they change: the media is always sealed with the current key.
+     */
+    override fun setMediaKeys(keys: RtcMediaKeySource?) {
+        mediaKeys = keys
+        // Our own key: the frames we send are sealed with it.
+        keys?.localKey?.let { keyProvider.setKey(keys.localIdentity, keys.localKeyIndex, it) }
+        // The keys of the participants: their frames are opened with them.
+        keys?.keys?.forEach { (identity, byIndex) ->
+            byIndex.forEach { (index, material) -> keyProvider.setKey(identity, index, material) }
+        }
+        // The cryptors seal with the index of our own key.
+        val index = keys?.localKeyIndex ?: 0
+        sendCryptors.values.forEach { it.setKeyIndex(index) }
+        installReceiverCryptors()
+    }
+
+    /** The identity of a participant, by the id the server gave it. */
+    override fun setParticipantIdentity(participantSid: String, identity: String) {
+        participantIdentities[participantSid] = identity
+        installReceiverCryptors()
+    }
+
+    /**
+     * A track of another participant arrived.
+     *
+     * The cryptor of the receiver needs the identity of the participant, so it is
+     * installed as soon as the identity is known.
+     */
+    fun onRemoteTrackAdded(receiver: RtpReceiver, streamIds: List<String>) {
+        val participantSid = streamIds.firstOrNull().orEmpty().substringBefore('|')
+        receivers[receiver.id()] = receiver
+        receiverParticipants[receiver.id()] = participantSid
+        installReceiverCryptors()
+    }
+
+    /** Seals the frames of a track we send with the key of the call. */
+    private fun installSenderCryptor(sender: RtpSender) {
+        val identity = mediaKeys?.localIdentity?.takeIf { it.isNotEmpty() } ?: return
+        if (sendCryptors.containsKey(sender.id())) return
+        val cryptor = FrameCryptorFactory.createFrameCryptorForRtpSender(
+            factory,
+            sender,
+            identity,
+            FrameCryptorAlgorithm.AES_GCM,
+            keyProvider,
+        )
+        cryptor.setKeyIndex(mediaKeys?.localKeyIndex ?: 0)
+        cryptor.setEnabled(true)
+        sendCryptors[sender.id()] = cryptor
+    }
+
+    /** Opens the frames of the participants with the key of each of them. */
+    private fun installReceiverCryptors() {
+        for ((receiverId, receiver) in receivers) {
+            if (receiveCryptors.containsKey(receiverId)) continue
+            val participantSid = receiverParticipants[receiverId] ?: continue
+            val identity = participantIdentities[participantSid] ?: continue
+            val cryptor = FrameCryptorFactory.createFrameCryptorForRtpReceiver(
+                factory,
+                receiver,
+                identity,
+                FrameCryptorAlgorithm.AES_GCM,
+                keyProvider,
+            )
+            cryptor.setEnabled(true)
+            receiveCryptors[receiverId] = cryptor
+        }
     }
 
     override fun removeTrack(track: RtcTrack) {
@@ -165,6 +308,11 @@ private class AndroidPeerConnection(private val pc: PeerConnection) : RtcPeerCon
     }
 
     override fun close() {
+        sendCryptors.values.forEach { runCatching { it.dispose() } }
+        sendCryptors.clear()
+        receiveCryptors.values.forEach { runCatching { it.dispose() } }
+        receiveCryptors.clear()
+        runCatching { keyProvider.dispose() }
         runCatching { pc.close() }
     }
 
@@ -295,12 +443,16 @@ private class AndroidRtcPlatform : RtcPlatform {
                 override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
                     val track = receiver?.track() ?: return
                     val kind = if (track is VideoTrack) RtcTrackKind.VIDEO else RtcTrackKind.AUDIO
+                    val streamIds = streams?.map { it.id }.orEmpty()
+                    // The cryptor of the receiver is installed as soon as the identity
+                    // of the participant is known.
+                    session?.onRemoteTrackAdded(receiver, streamIds)
                     // The track is not released here: it stays alive for as long as the connection.
-                    observer.onTrack(AndroidTrack(track, kind), streams?.map { it.id }.orEmpty())
+                    observer.onTrack(AndroidTrack(track, kind), streamIds)
                 }
             },
         ) ?: error("PeerConnection could not be created")
-        return AndroidPeerConnection(connection).also { session = it }
+        return AndroidPeerConnection(connection, factory).also { session = it }
     }
 
     private fun requireFactory(): PeerConnectionFactory {

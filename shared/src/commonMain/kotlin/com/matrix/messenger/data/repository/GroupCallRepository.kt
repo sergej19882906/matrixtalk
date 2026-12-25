@@ -270,6 +270,10 @@ class GroupCallRepository(
             launch {
                 liveRoom.participants.collect { publishParticipants(liveRoom, members, names) }
             }
+            // The media keys of the call: the media layer needs them to encrypt the frames.
+            launch {
+                matrixRepository.rtcMediaKeys.collect { keys -> liveRoom.setMediaKeys(keys) }
+            }
             launch {
                 liveRoom.remoteTracks.collect { publishTiles(liveRoom) }
             }

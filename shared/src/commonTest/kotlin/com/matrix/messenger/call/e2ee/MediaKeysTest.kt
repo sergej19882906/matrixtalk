@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class MediaKeysTest {
 
@@ -50,6 +51,17 @@ class MediaKeysTest {
         assertContentEquals(key, MediaKeyDerivation.frameKey(secret))
         assertFalse(key.contentEquals(MediaKeyDerivation.frameKey(secret, "OtherSalt".encodeToByteArray())))
         assertEquals(32, MediaKeyDerivation.ratchet(secret).size)
+    }
+
+    /**
+     * The frame key has to be the one LiveKit's SDKs derive, or the media of the
+     * call cannot be read by Element Call. The values come from the JavaScript
+     * SDK of LiveKit (HKDF-SHA256 over the salt `LKFrameEncryptionKey`).
+     */
+    @Test
+    fun frameKeyMatchesTheLiveKitDerivation() {
+        val secret = hex("030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc")
+        assertEquals("f857fcb20990f07a1f0f41bee7f659f0", MediaKeyDerivation.frameKey(secret).toHex())
     }
 
     @Test
@@ -95,22 +107,72 @@ class MediaKeysTest {
     }
 
     @Test
-    fun frameCipherRoundTripsAndRejectsTampering() {
+    fun frameIvCarriesTheSourceTheTimestampAndTheCounter() {
+        val iv = LiveKitFrame.iv(0x11223344, 0x55667788, 0x1234)
+        assertEquals("112233445566778855666554", iv.toHex())
+    }
+
+    /**
+     * The frame has to be the one LiveKit's SDKs build, or Element Call cannot
+     * read our media. The sealed frame comes from the JavaScript SDK.
+     */
+    @Test
+    fun sealedFrameMatchesTheLiveKitFormat() {
+        val secret = hex("030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc")
+        val key = MediaKeyDerivation.frameKey(secret)
+        val payload = ByteArray(64) { ((it * 11 + 5) and 0xff).toByte() }
+        val iv = hex("112233445566778855666554")
+        val sealed = LiveKitFrame.seal(
+            payload = payload,
+            unencryptedBytes = LiveKitFrame.UNENCRYPTED_KEY_FRAME_BYTES,
+            key = key,
+            keyIndex = 7,
+            iv = iv,
+        )
+        assertEquals(
+            "05101b26313c47525d68f5fa61a485acb8d88843d278586b99bd25d7a04aeeb2e3af75ef0c5d6a4792354" +
+                "30f1fd285287196a37661fbdd334145e23e97744e31a9c78f8ec2f6bfad408af275d5b6e77a11223344" +
+                "55667788556665540c07",
+            sealed.toHex(),
+        )
+        // The trailer names the key and the length of the IV.
+        assertEquals(LiveKitFrame.IV_LENGTH, sealed[sealed.size - 2].toInt())
+        assertEquals(7, sealed[sealed.size - 1].toInt())
+        assertEquals(7, LiveKitFrame.keyIndexOf(sealed))
+    }
+
+    @Test
+    fun frameRoundTripsAndRejectsTampering() {
         val key = ByteArray(16) { it.toByte() }
-        val frame = "a video frame".encodeToByteArray()
-        val sealed = FrameCipher.seal(frame, keyId = 5, counter = 42, key = key)
+        val frame = "a video frame of the call".encodeToByteArray()
+        val iv = LiveKitFrame.iv(1, 2, 3)
+        val sealed = LiveKitFrame.seal(frame, 3, key, 5, iv)
 
-        assertEquals(5, FrameCipher.keyIdOf(sealed))
-        assertEquals(42L, FrameCipher.counterOf(sealed))
-        assertContentEquals(frame, FrameCipher.open(sealed, key))
+        val opened = assertNotNull(LiveKitFrame.open(sealed, 3, key))
+        assertContentEquals(frame, opened.payload)
+        assertEquals(5, opened.keyIndex)
 
-        // Any changed byte breaks the authentication tag.
-        val tampered = sealed.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
-        assertNull(FrameCipher.open(tampered, key))
+        // A changed byte of the cipher text breaks the authentication tag.
+        val tampered = sealed.copyOf().also { it[3] = (it[3] + 1).toByte() }
+        assertNull(LiveKitFrame.open(tampered, 3, key))
+        // The index of the key travels in the clear; it is not part of the cipher text.
+        val reindexed = sealed.copyOf().also { it[it.size - 1] = 6 }
+        assertEquals(6, assertNotNull(LiveKitFrame.open(reindexed, 3, key)).keyIndex)
         // A wrong key does not decrypt.
-        assertNull(FrameCipher.open(sealed, ByteArray(16) { 9 }))
-        // A different counter gives a different ciphertext: no nonce reuse.
-        assertFalse(sealed.contentEquals(FrameCipher.seal(frame, 5, 43, key)))
+        assertNull(LiveKitFrame.open(sealed, 3, ByteArray(16) { 9 }))
+        // A different IV gives a different ciphertext: no nonce reuse.
+        assertFalse(sealed.contentEquals(LiveKitFrame.seal(frame, 3, key, 5, LiveKitFrame.iv(1, 2, 4))))
+        // The header of the frame stays readable.
+        assertContentEquals(frame.copyOfRange(0, 3), sealed.copyOfRange(0, 3))
+    }
+
+    @Test
+    fun unencryptedBytesFollowTheCodec() {
+        assertEquals(1, LiveKitFrame.unencryptedBytes("audio/opus", false))
+        assertEquals(10, LiveKitFrame.unencryptedBytes("video/VP8", true))
+        assertEquals(3, LiveKitFrame.unencryptedBytes("video/VP8", false))
+        assertEquals(0, LiveKitFrame.unencryptedBytes("video/VP9", true))
+        assertEquals(0, LiveKitFrame.unencryptedBytes(null, true))
     }
 
     @Test
@@ -123,5 +185,6 @@ class MediaKeysTest {
         assertContentEquals("foo".encodeToByteArray(), base64Decode("Zm9v"))
         assertContentEquals(byteArrayOf(0xfb.toByte(), 0xff.toByte()), base64Decode("+/8"))
         assertNull(base64Decode("!!"))
+        assertTrue(assertNotNull(base64Decode("")).isEmpty())
     }
 }

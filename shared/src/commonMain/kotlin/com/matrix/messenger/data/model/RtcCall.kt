@@ -20,6 +20,22 @@ data class RtcMemberInfo(
     val memberId: String,
     val intent: String?,
     val expiresAt: Long,
+    /** Whether the membership is of the MSC4143 form (a sticky member event). */
+    val isSticky: Boolean = false,
+)
+
+/**
+ * The media keys of a call (MSC4143 over MSC4195).
+ *
+ * [localIndex] is the index our own media is encrypted with, [keys] holds the
+ * key material of every participant, named by the identity the media backend
+ * knows it by and by the index of the key.
+ */
+class RtcMediaKeyState(
+    val localIndex: Int,
+    /** The key material of our own media, with the index it is used under. */
+    val localKey: Pair<Int, ByteArray>?,
+    val keys: Map<String, Map<Int, ByteArray>>,
 )
 
 /** The way to the media of a MatrixRTC session: the address of the SFU and the token. */

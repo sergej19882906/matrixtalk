@@ -4,7 +4,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import javax.crypto.Cipher
@@ -69,13 +68,140 @@ internal object MediaKeyDerivation {
 
     private val INFO = ByteArray(128)
 
-    /** The AES key of one media key; the index is carried in the frame header, not derived. */
+    /** The AES key of one media key; the index is carried in the frame, not derived. */
     fun frameKey(secret: ByteArray, salt: ByteArray = RATCHET_SALT): ByteArray =
         Hkdf.derive(secret, salt, INFO, FRAME_KEY_BITS / 8)
 
     /** The next chain key of the ratchet. */
     fun ratchet(secret: ByteArray, salt: ByteArray = RATCHET_SALT): ByteArray =
         Hkdf.derive(secret, salt, INFO, 32)
+}
+
+/**
+ * The frame format of LiveKit's frame cryptor.
+ *
+ * Element Call encrypts its media with exactly this format, so a client that
+ * wants to interoperate with it has to produce the same bytes:
+ *
+ * ```
+ * | unencrypted header | AES-GCM ciphertext | IV (12 bytes) | IV length | key index |
+ * ```
+ *
+ * The header is the part of the frame that must stay readable (the VP8 payload
+ * descriptor, the Opus TOC byte); it is authenticated as additional data. The
+ * IV and the key index travel in the clear: the receiver needs them to pick the
+ * key and to check the frame.
+ */
+internal object LiveKitFrame {
+    /** The length of the IV: 96 bits, as AES-GCM wants it. */
+    const val IV_LENGTH = 12
+
+    /** The trailer: the IV length and the index of the key the frame was sealed with. */
+    const val TRAILER_LENGTH = 2
+
+    /** The bytes of a frame that stay unencrypted, by codec and frame type. */
+    const val UNENCRYPTED_KEY_FRAME_BYTES = 10
+    const val UNENCRYPTED_DELTA_FRAME_BYTES = 3
+    const val UNENCRYPTED_AUDIO_BYTES = 1
+
+    /** The number of bytes that stay unencrypted for a frame of the given codec. */
+    fun unencryptedBytes(mimeType: String?, isKeyFrame: Boolean): Int = when {
+        mimeType == null -> 0
+        mimeType.startsWith("audio/") -> UNENCRYPTED_AUDIO_BYTES
+        mimeType.contains("VP9", ignoreCase = true) -> 0
+        else -> if (isKeyFrame) UNENCRYPTED_KEY_FRAME_BYTES else UNENCRYPTED_DELTA_FRAME_BYTES
+    }
+
+    /**
+     * The IV of a frame: the synchronization source, the timestamp and a counter
+     * that keeps it unique under one key (as LiveKit's SDKs build it).
+     */
+    fun iv(synchronizationSource: Long, timestamp: Long, sendCount: Int): ByteArray {
+        val iv = ByteArray(IV_LENGTH)
+        writeUInt32(iv, 0, synchronizationSource)
+        writeUInt32(iv, 4, timestamp)
+        writeUInt32(iv, 8, timestamp - (sendCount % 0xffff))
+        return iv
+    }
+
+    /**
+     * Seals a frame: the header stays readable, the rest is encrypted with
+     * [key] under [iv] and the key index is written into the trailer.
+     */
+    fun seal(
+        payload: ByteArray,
+        unencryptedBytes: Int,
+        key: ByteArray,
+        keyIndex: Int,
+        iv: ByteArray,
+    ): ByteArray {
+        val headerLength = minOf(unencryptedBytes, payload.size)
+        val header = payload.copyOfRange(0, headerLength)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            SecretKeySpec(key, "AES"),
+            GCMParameterSpec(128, iv),
+        )
+        cipher.updateAAD(header)
+        val ciphertext = cipher.doFinal(payload, headerLength, payload.size - headerLength)
+        val out = ByteArray(headerLength + ciphertext.size + IV_LENGTH + TRAILER_LENGTH)
+        header.copyInto(out, 0)
+        ciphertext.copyInto(out, headerLength)
+        iv.copyInto(out, headerLength + ciphertext.size)
+        out[out.size - 2] = IV_LENGTH.toByte()
+        out[out.size - 1] = keyIndex.toByte()
+        return out
+    }
+
+    /** The result of opening a frame. */
+    internal data class Opened(
+        val payload: ByteArray,
+        val keyIndex: Int,
+    )
+
+    /**
+     * Opens a frame: the trailer names the key and the IV, the header is the
+     * additional data of the authentication. Null when the frame was tampered
+     * with or the key is the wrong one.
+     */
+    fun open(frame: ByteArray, unencryptedBytes: Int, key: ByteArray): Opened? {
+        if (frame.size <= TRAILER_LENGTH + IV_LENGTH) return null
+        val ivLength = frame[frame.size - 2].toInt() and 0xff
+        if (ivLength != IV_LENGTH || frame.size <= TRAILER_LENGTH + ivLength) return null
+        val keyIndex = frame[frame.size - 1].toInt() and 0xff
+        val ivStart = frame.size - TRAILER_LENGTH - ivLength
+        val headerLength = minOf(unencryptedBytes, frame.size)
+        val ciphertextLength = ivStart - headerLength
+        if (ciphertextLength <= 16) return null
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        return runCatching {
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                SecretKeySpec(key, "AES"),
+                // The IV is copied out: the constructor that takes an offset is newer than API 24.
+                GCMParameterSpec(128, frame.copyOfRange(ivStart, ivStart + ivLength)),
+            )
+            cipher.updateAAD(frame, 0, headerLength)
+            val plaintext = cipher.doFinal(frame, headerLength, ciphertextLength)
+            Opened(ByteArray(headerLength + plaintext.size).also { out ->
+                frame.copyInto(out, 0, 0, headerLength)
+                plaintext.copyInto(out, headerLength)
+            }, keyIndex)
+        }.getOrNull()
+    }
+
+    /** The index of the key a frame was sealed with. */
+    fun keyIndexOf(frame: ByteArray): Int? =
+        if (frame.size <= TRAILER_LENGTH) null else frame[frame.size - 1].toInt() and 0xff
+
+    private fun writeUInt32(target: ByteArray, offset: Int, value: Long) {
+        val number = value.toInt()
+        target[offset] = (number ushr 24).toByte()
+        target[offset + 1] = (number ushr 16).toByte()
+        target[offset + 2] = (number ushr 8).toByte()
+        target[offset + 3] = number.toByte()
+    }
 }
 
 /**
@@ -98,26 +224,30 @@ internal class MediaKeyring {
     /** The frame key at [index], null when that key never arrived. */
     fun keyAt(index: Int): ByteArray? = keys[index.mod(MediaKeyDerivation.KEYRING_SIZE)]
 
+    /** The indices that hold a frame key. */
+    fun indices(): List<Int> = keys.indices.filter { keys[it] != null }
+
     fun clear() {
         for (i in keys.indices) keys[i] = null
     }
 }
 
 /**
- * One `m.rtc.encryption_key` to-device message (MSC4143): the sender's media key of a slot.
+ * One `m.rtc.encryption_key` to-device message (MSC4143): the sender's media key.
  *
  * The reference implementation still sends the unstable type
  * `io.element.call.encryption_keys` with extra fields; both shapes are read here.
  * A message MUST only be trusted when it arrived Olm-encrypted AND its [memberId]
  * matches the member event of the sending device - the caller checks the latter.
  */
-internal data class RtcEncryptionKeyMessage(
+data class RtcEncryptionKeyMessage(
     val roomId: String,
     val memberId: String,
     val keyIndex: Int,
     val key: ByteArray,
     val claimedDeviceId: String? = null,
 ) {
+    /** The stable content (MSC4143): only the media key and the claimed device. */
     fun toJson(): JsonObject = kotlinx.serialization.json.buildJsonObject {
         put("room_id", roomId)
         put("member_id", memberId)
@@ -128,7 +258,32 @@ internal data class RtcEncryptionKeyMessage(
                 put("key", base64Encode(key))
             },
         )
-        claimedDeviceId?.let { put("claimed_device_id", it) }
+        put(
+            "member",
+            kotlinx.serialization.json.buildJsonObject {
+                claimedDeviceId?.let { put("claimed_device_id", it) }
+            },
+        )
+    }
+
+    /** The legacy content (`io.element.call.encryption_keys`): the key is named twice. */
+    fun toLegacyJson(): JsonObject = kotlinx.serialization.json.buildJsonObject {
+        put("room_id", roomId)
+        put("member_id", memberId)
+        val mediaKey = kotlinx.serialization.json.buildJsonObject {
+            put("index", keyIndex)
+            put("key", base64Encode(key))
+        }
+        put("media_key", mediaKey)
+        // Deprecated, but still sent for the clients of the compatibility mode.
+        put("keys", mediaKey)
+        put(
+            "member",
+            kotlinx.serialization.json.buildJsonObject {
+                claimedDeviceId?.let { put("claimed_device_id", it) }
+                put("id", memberId)
+            },
+        )
     }
 
     override fun equals(other: Any?): Boolean =
@@ -149,11 +304,15 @@ internal data class RtcEncryptionKeyMessage(
             val memberId = (content["member_id"] as? JsonPrimitive)?.contentOrNull
                 ?: ((content["member"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
                 ?: return null
-            val mediaKey = (content["media_key"] as? JsonObject) ?: return null
+            // The legacy form names the key `keys` as well.
+            val mediaKey = (content["media_key"] as? JsonObject)
+                ?: (content["keys"] as? JsonObject)
+                ?: return null
             val index = mediaKey["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: return null
             val key = mediaKey["key"]?.jsonPrimitive?.contentOrNull?.let { base64Decode(it) } ?: return null
-            val claimed = (content["claimed_device_id"] as? JsonPrimitive)?.contentOrNull
-                ?: ((content["member"] as? JsonObject)?.get("claimed_device_id") as? JsonPrimitive)?.contentOrNull
+            val claimed = (content["member"] as? JsonObject)?.get("claimed_device_id")
+                ?.let { (it as? JsonPrimitive)?.contentOrNull }
+                ?: (content["claimed_device_id"] as? JsonPrimitive)?.contentOrNull
             return RtcEncryptionKeyMessage(roomId, memberId, index, key, claimed)
         }
     }
@@ -209,69 +368,4 @@ internal fun base64Decode(text: String): ByteArray? {
         }
     }
     return out.copyOf(index)
-}
-
-/**
- * Frame-level encryption proof of concept.
- *
- * A frame is sealed with AES-GCM under the frame key of its key id; the header
- * (key id and a per-sender counter) is authenticated as additional data. This is
- * the shape of an SFrame frame, but NOT yet the exact SFrame wire format, so it is
- * not interoperable with Element Call - see docs/STAGE-0-CAPABILITIES.md.
- */
-internal object FrameCipher {
-    const val HEADER_BYTES = 9
-    private const val TAG_BITS = 128
-
-    /** Encrypts one frame; the counter must never repeat under the same key. */
-    fun seal(frame: ByteArray, keyId: Int, counter: Long, key: ByteArray): ByteArray {
-        val header = header(keyId, counter)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.ENCRYPT_MODE,
-            SecretKeySpec(key, "AES"),
-            GCMParameterSpec(TAG_BITS, iv(header)),
-        )
-        cipher.updateAAD(header)
-        return header + cipher.doFinal(frame)
-    }
-
-    /** Decrypts one frame; null when it was tampered with or the key is wrong. */
-    fun open(sealed: ByteArray, key: ByteArray): ByteArray? {
-        if (sealed.size <= HEADER_BYTES) return null
-        val header = sealed.copyOfRange(0, HEADER_BYTES)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        return runCatching {
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                SecretKeySpec(key, "AES"),
-                GCMParameterSpec(TAG_BITS, iv(header)),
-            )
-            cipher.updateAAD(header)
-            cipher.doFinal(sealed, HEADER_BYTES, sealed.size - HEADER_BYTES)
-        }.getOrNull()
-    }
-
-    fun keyIdOf(sealed: ByteArray): Int? =
-        if (sealed.size <= HEADER_BYTES) null else sealed[0].toInt() and 0xff
-
-    fun counterOf(sealed: ByteArray): Long? {
-        if (sealed.size <= HEADER_BYTES) return null
-        var value = 0L
-        for (i in 1..8) value = (value shl 8) or (sealed[i].toLong() and 0xff)
-        return value
-    }
-
-    private fun header(keyId: Int, counter: Long): ByteArray {
-        val bytes = ByteArray(HEADER_BYTES)
-        bytes[0] = (keyId and 0xff).toByte()
-        for (i in 0 until 8) {
-            bytes[1 + i] = ((counter ushr (56 - 8 * i)) and 0xff).toByte()
-        }
-        return bytes
-    }
-
-    /** A nonce that never repeats for one key: the header is unique per sender and counter. */
-    private fun iv(header: ByteArray): ByteArray =
-        ByteArray(12).also { header.copyInto(it, startIndex = 0, endIndex = minOf(12, header.size)) }
 }

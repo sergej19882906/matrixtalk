@@ -19,6 +19,7 @@ import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.model.RoomSettingsInfo
 import com.matrix.messenger.data.model.RoomTrust
 import com.matrix.messenger.data.model.RtcCallIntent
+import com.matrix.messenger.data.model.RtcMediaKeyState
 import com.matrix.messenger.data.model.RtcMemberInfo
 import com.matrix.messenger.data.model.RtcNotificationInfo
 import com.matrix.messenger.data.model.RtcSessionAccess
@@ -56,6 +57,13 @@ interface MatrixRepository {
 
     /** The members of the room call, live: it changes when somebody joins or leaves. */
     fun getRtcMembersFlow(roomId: String): Flow<List<RtcMemberInfo>>
+
+    /**
+     * The media keys of the call (MSC4143 over MSC4195), as the media layer needs
+     * them: the key of every participant by the identity the media backend knows
+     * it by, and the index our own media is encrypted with.
+     */
+    val rtcMediaKeys: Flow<RtcMediaKeyState?>
 
     /** The call notifications of the rooms: somebody asks us to join a call. */
     val rtcNotifications: Flow<RtcNotificationInfo>

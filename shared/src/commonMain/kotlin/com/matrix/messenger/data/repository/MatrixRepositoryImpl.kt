@@ -9,6 +9,9 @@ import com.matrix.messenger.call.rtc.EVENT_NOTIFICATION
 import com.matrix.messenger.call.rtc.EVENT_STICKY_MEMBER
 import com.matrix.messenger.call.rtc.MatrixRtcApi
 import com.matrix.messenger.call.rtc.MatrixRtcSession
+import com.matrix.messenger.call.e2ee.RtcKeyMember
+import com.matrix.messenger.call.e2ee.RtcMediaKeyCoordinator
+import com.matrix.messenger.call.e2ee.TrixnityRtcKeyTransport
 import com.matrix.messenger.call.rtc.MatrixRtcSessionManager
 import com.matrix.messenger.call.rtc.RtcMember
 import com.matrix.messenger.call.rtc.RtcTransport
@@ -41,6 +44,7 @@ import com.matrix.messenger.data.model.MessageType
 import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.model.ReplyInfo
 import com.matrix.messenger.data.model.RtcCallIntent
+import com.matrix.messenger.data.model.RtcMediaKeyState
 import com.matrix.messenger.data.model.RtcMemberInfo
 import com.matrix.messenger.data.model.RtcNotificationInfo
 import com.matrix.messenger.data.model.RtcSessionAccess
@@ -272,6 +276,16 @@ class MatrixRepositoryImpl : MatrixRepository {
     private var rtcKeepAliveJob: Job? = null
     private var rtcExpiryRefreshJob: Job? = null
 
+    /** The media keys of the call (MSC4143): the keys of the members, by their identity. */
+    private var rtcMediaKeyCoordinator: RtcMediaKeyCoordinator? = null
+    private var rtcMediaKeyUnsubscribe: (() -> Unit)? = null
+
+    /** Follows the members of the call: a change of them may rotate the key. */
+    private var rtcMediaKeyJob: Job? = null
+
+    /** The state of the media keys, republished whenever a key changes. */
+    private val rtcMediaKeyChanges = MutableStateFlow<RtcMediaKeyState?>(null)
+
     /** Ends the native group call (media room, membership, foreground service) on detach. */
     internal var stopGroupCall: (suspend () -> Unit)? = null
 
@@ -483,6 +497,14 @@ class MatrixRepositoryImpl : MatrixRepository {
         return members.map { member -> member.toInfo() }
     }
 
+    /**
+     * The media keys of the call, as the media layer needs them.
+     *
+     * The state is republished whenever a key arrives or is replaced, so the
+     * media layer can install the new keys without polling.
+     */
+    override val rtcMediaKeys: Flow<RtcMediaKeyState?> = rtcMediaKeyChanges
+
     override val rtcNotifications: Flow<RtcNotificationInfo> = _clientState.flatMapLatest { c ->
         if (c == null) {
             flowOf()
@@ -601,12 +623,87 @@ class MatrixRepositoryImpl : MatrixRepository {
         rtcNotificationType = notificationType ?: if (direct) "ring" else "notification"
         rtcKeepAliveJob = manager.startKeepingAlive(repositoryScope)
         rtcExpiryRefreshJob = manager.startExpiryRefresh(repositoryScope)
+        // The media keys travel as Olm-encrypted to-device events (MSC4143).
+        startMediaKeyExchange(roomId, c, memberId)
         // The first member of a call tells the others about it.
         val others = rtc.readRtcMembers(api, roomId, c)
             .filter { it.userId != c.userId.full || it.deviceId != deviceId }
         manager.sendNotificationIfFirst(others, notificationType)
         access
     }.onFailure { logError("Rtc", "Could not join the call", it) }
+
+    /**
+     * Starts the media key exchange of the call (MSC4143 over MSC4195).
+     *
+     * Our key is generated and published to the other members, and the keys they
+     * publish are collected here. The keys travel Olm-encrypted: a key in the
+     * clear is not a key.
+     */
+    private suspend fun startMediaKeyExchange(roomId: String, c: MatrixClient, memberId: String) {
+        stopMediaKeyExchange()
+        val coordinator = RtcMediaKeyCoordinator(
+            roomId = roomId,
+            userId = c.userId.full,
+            deviceId = c.deviceId,
+            memberId = memberId,
+            transport = TrixnityRtcKeyTransport(c),
+        )
+        rtcMediaKeyCoordinator = coordinator
+        // Only the keys that arrived Olm-encrypted are reported here.
+        val transport = TrixnityRtcKeyTransport(c)
+        rtcMediaKeyUnsubscribe = transport.subscribe { message, senderUserId ->
+            if (coordinator.onKeyReceived(message, senderUserId)) {
+                publishMediaKeys(coordinator)
+            }
+        }
+        val members = rtc.readRtcMembers(rtcApi(c), roomId, c)
+            .map { member ->
+                RtcKeyMember(
+                    userId = member.userId,
+                    deviceId = member.deviceId,
+                    memberId = member.memberId,
+                    isStickyMember = member.isSticky,
+                )
+            }
+        coordinator.start(members)
+        publishMediaKeys(coordinator)
+        // A member that leaves makes the key rotate; a member that joins gets it.
+        rtcMediaKeyJob = repositoryScope.launch {
+            getRtcMembersFlow(roomId).collect { list ->
+                // The exchange may have ended while the members were read.
+                if (rtcMediaKeyCoordinator !== coordinator) return@collect
+                runCatching {
+                    coordinator.onMembersChanged(
+                        list.map { member ->
+                            RtcKeyMember(
+                                userId = member.userId,
+                                deviceId = member.deviceId,
+                                memberId = member.memberId,
+                                isStickyMember = member.isSticky,
+                            )
+                        },
+                    )
+                }.onFailure { logError("Rtc", "Could not rotate the media key", it) }
+                publishMediaKeys(coordinator)
+            }
+        }
+    }
+
+    /** Publishes the state of the media keys to the media layer. */
+    private fun publishMediaKeys(coordinator: RtcMediaKeyCoordinator) {
+        if (rtcMediaKeyCoordinator !== coordinator) return
+        rtcMediaKeyChanges.value = coordinator.state
+    }
+
+    /** Ends the media key exchange of the call. */
+    private fun stopMediaKeyExchange() {
+        rtcMediaKeyUnsubscribe?.invoke()
+        rtcMediaKeyUnsubscribe = null
+        rtcMediaKeyJob?.cancel()
+        rtcMediaKeyJob = null
+        rtcMediaKeyCoordinator = null
+        rtcMediaKeyChanges.value = null
+    }
 
     override suspend fun leaveRtcSession(roomId: String) {
         val session = rtcSession
@@ -615,6 +712,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         rtcKeepAliveJob = null
         rtcExpiryRefreshJob?.cancel()
         rtcExpiryRefreshJob = null
+        stopMediaKeyExchange()
         if (session == null) return
         rtcSession = null
         rtcSessionRoomId = null
@@ -3983,4 +4081,5 @@ private fun RtcMember.toInfo() = RtcMemberInfo(
     memberId = memberId,
     intent = intent,
     expiresAt = expiresAt,
+    isSticky = isSticky,
 )

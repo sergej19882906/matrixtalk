@@ -96,8 +96,10 @@ kotlin {
             implementation("androidx.work:work-runtime-ktx:2.12.0")
             implementation("com.github.UnifiedPush:android-connector:2.4.0")
 
-            // WebRTC engine (Stream fork of Google WebRTC) for VoIP calls
-            implementation("io.getstream:stream-webrtc-android:1.3.10")
+            // WebRTC engine (webrtc-sdk build of Google WebRTC) for VoIP calls.
+            // The build carries LiveKit's frame cryptor, which encrypts the media
+            // of a call the way Element Call does (MSC4195).
+            implementation("io.github.webrtc-sdk:android:150.7871.10")
         }
 
         val desktopMain by getting {

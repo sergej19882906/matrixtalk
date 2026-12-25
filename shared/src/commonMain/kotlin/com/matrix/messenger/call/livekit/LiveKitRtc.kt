@@ -1,6 +1,7 @@
 package com.matrix.messenger.call.livekit
 
 import kotlinx.coroutines.CoroutineDispatcher
+import com.matrix.messenger.call.e2ee.RtcMediaKeySource
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -68,6 +69,22 @@ internal interface RtcPeerConnection {
     fun createDataChannel(label: String, ordered: Boolean, maxRetransmits: Int?): RtcDataChannel?
     /** Adds a sending transceiver for [track]; the track id becomes the client id the server matches. */
     fun addTrack(track: RtcTrack, streamIds: List<String>, encodings: List<RtcEncoding>)
+    /**
+     * The media keys of the call; null when the call is not encrypted.
+     *
+     * The keys arrive over the course of the call, so the platform is told
+     * about them again whenever they change.
+     */
+    fun setMediaKeys(keys: RtcMediaKeySource?)
+
+    /**
+     * The identity the media backend knows a participant by.
+     *
+     * The identity can arrive after the track of that participant, so it is
+     * reported separately: the media of a participant can only be decrypted
+     * once its identity is known.
+     */
+    fun setParticipantIdentity(participantSid: String, identity: String)
     /** Stops sending [track] and releases its m-section on the next negotiation. */
     fun removeTrack(track: RtcTrack)
     suspend fun createOffer(iceRestart: Boolean = false): SessionDescriptionInfo

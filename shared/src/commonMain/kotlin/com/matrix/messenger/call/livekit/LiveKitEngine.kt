@@ -1,5 +1,7 @@
 package com.matrix.messenger.call.livekit
 
+import com.matrix.messenger.call.e2ee.RtcCallMediaKeys
+import com.matrix.messenger.data.model.RtcMediaKeyState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -135,6 +137,13 @@ internal class LiveKitEngine(
     @Volatile
     private var lastRtt = 0L
 
+    /** The media keys of the call; null while the call is not encrypted. */
+    @Volatile
+    private var mediaKeys: RtcMediaKeyState? = null
+
+    /** The identities of the participants, by the id the server gave them. */
+    private val participantIdentities = ConcurrentHashMap<String, String>()
+
     /** Published tracks by track sid; the engine scope has several threads, hence concurrent maps. */
     private val published = ConcurrentHashMap<String, LocalPublishedTrack>()
     private val publishWaiters = ConcurrentHashMap<String, CompletableDeferred<TrackInfo>>()
@@ -259,6 +268,10 @@ internal class LiveKitEngine(
             // media does not wait for a second connection to be set up.
             publisher = if (subscriberPrimary && !join.fastPublish) null else createPublisher()
         }
+        // The media layer needs the identity we are known by and the keys of the call;
+        // both are needed as soon as the first frame is sent or received.
+        applyMediaKeys()
+        for (info in join.otherParticipants) reportParticipantIdentity(info.sid, info.identity)
         offerCounter = 0
         renegotiateAfterAnswer = false
         lastPongTimestamp = 0
@@ -383,7 +396,8 @@ internal class LiveKitEngine(
      * An update lists the participants whose info changed. Our own entry only carries the mute
      * flags the server sees; the others go to the session as a delta of the participant list.
      */
-    private fun onParticipants(participants: List<ParticipantInfo>) {
+    private suspend fun onParticipants(participants: List<ParticipantInfo>) {
+        for (info in participants) reportParticipantIdentity(info.sid, info.identity)
         val local = participants.firstOrNull { it.sid == participantSid || it.identity == localIdentity }
         if (local != null) listener.onLocalParticipantChanged(local)
         val others = participants.filter { it !== local }
@@ -404,6 +418,41 @@ internal class LiveKitEngine(
         val trackSid = packed.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: track.id
         remoteTracks[trackSid] = track
         listener.onRemoteTrackAdded(packed.first(), trackSid, track)
+    }
+
+    /**
+     * The identity a participant is known by.
+     *
+     * The media backend names a participant after its Matrix identity, and the
+     * media keys are named the same way, so the media layer needs both.
+     */
+    private suspend fun reportParticipantIdentity(participantSid: String, identity: String) {
+        if (identity.isEmpty()) return
+        if (participantIdentities.put(participantSid, identity) == identity) return
+        withContext(rtc) { subscriber?.setParticipantIdentity(participantSid, identity) }
+    }
+
+    /**
+     * The media keys of the call.
+     *
+     * The keys arrive over the course of the call: a member that joins publishes
+     * its key later, and a member that leaves makes the keys rotate. Every change
+     * is handed to the connections, so the media is encrypted with the current key.
+     */
+    suspend fun setMediaKeys(keys: RtcMediaKeyState?) {
+        mediaKeys = keys
+        applyMediaKeys()
+    }
+
+    /** Hands the keys of the call and the identity we are known by to the connections. */
+    private suspend fun applyMediaKeys() {
+        // Without the identity of the session the media layer cannot seal the frames.
+        if (localIdentity.isEmpty()) return
+        val source = RtcCallMediaKeys(localIdentity, mediaKeys)
+        withContext(rtc) {
+            subscriber?.setMediaKeys(source)
+            publisher?.setMediaKeys(source)
+        }
     }
 
     private fun onPeerConnectionState(primary: Boolean, state: RtcConnectionState) {
@@ -587,7 +636,10 @@ internal class LiveKitEngine(
 
     private suspend fun ensurePublisher(): RtcPeerConnection {
         publisher?.let { return it }
-        return withContext(rtc) { createPublisher().also { publisher = it } }
+        val connection = withContext(rtc) { createPublisher().also { publisher = it } }
+        // The publisher was made after the keys arrived; it needs them too.
+        applyMediaKeys()
+        return connection
     }
 
     /** Publishes [track] and returns once the server confirmed it. */

@@ -1,5 +1,6 @@
 package com.matrix.messenger.call.livekit
 
+import com.matrix.messenger.call.e2ee.RtcMediaKeySource
 import dev.onvoid.webrtc.CreateSessionDescriptionObserver
 import dev.onvoid.webrtc.PeerConnectionFactory
 import dev.onvoid.webrtc.PeerConnectionObserver
@@ -21,9 +22,9 @@ import dev.onvoid.webrtc.RTCRtpTransceiverInit
 import dev.onvoid.webrtc.RTCSdpType
 import dev.onvoid.webrtc.RTCSessionDescription
 import dev.onvoid.webrtc.SetSessionDescriptionObserver
+import dev.onvoid.webrtc.media.MediaDevices
 import dev.onvoid.webrtc.media.MediaStream
 import dev.onvoid.webrtc.media.MediaStreamTrack
-import dev.onvoid.webrtc.media.MediaDevices
 import dev.onvoid.webrtc.media.audio.AudioDeviceModule
 import dev.onvoid.webrtc.media.audio.AudioOptions
 import dev.onvoid.webrtc.media.video.CustomVideoSource
@@ -134,6 +135,19 @@ private class DesktopPeerConnection(private val pc: RTCPeerConnection) : RtcPeer
     private val pendingCandidates = mutableListOf<RTCIceCandidate>()
     private val closed = AtomicBoolean(false)
 
+    /** The keys of the call; null while the call is not encrypted. */
+    @Volatile
+    private var mediaKeys: RtcMediaKeySource? = null
+
+    /** The identities of the participants, by the id the server gave them. */
+    private val participantIdentities = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The identity of a participant, by the id the server gave it. */
+    fun identityOf(participantSid: String): String? = participantIdentities[participantSid]
+
+    /** The keys of the call. */
+    fun keys(): RtcMediaKeySource? = mediaKeys
+
     fun updateState(value: RTCPeerConnectionState) {
         state.value = when (value) {
             RTCPeerConnectionState.NEW -> RtcConnectionState.NEW
@@ -172,6 +186,23 @@ private class DesktopPeerConnection(private val pc: RTCPeerConnection) : RtcPeer
                 }
             },
         )
+        // The frames we send are sealed with the key of the call.
+        val sender = pc.senders.firstOrNull { it.track?.id == native.id } ?: return
+        sender.setTransform(
+            DesktopFrameCipher(
+                direction = RtcCipherDirection.SEND,
+                participantIdentity = { null },
+                keySource = { mediaKeys },
+            ),
+        )
+    }
+
+    override fun setMediaKeys(keys: RtcMediaKeySource?) {
+        mediaKeys = keys
+    }
+
+    override fun setParticipantIdentity(participantSid: String, identity: String) {
+        participantIdentities[participantSid] = identity
     }
 
     override fun removeTrack(track: RtcTrack) {
@@ -317,7 +348,18 @@ internal class DesktopRtcPlatform : RtcPlatform {
             override fun onAddTrack(receiver: RTCRtpReceiver, streams: Array<out MediaStream>) {
                 val track = receiver.track ?: return
                 val kind = if (track is VideoTrack) RtcTrackKind.VIDEO else RtcTrackKind.AUDIO
-                observer.onTrack(DesktopTrack(track, kind), streams.map { it.id() })
+                val streamIds = streams.map { it.id() }
+                // The server labels the stream of a participant `<participant sid>|<track sid>`.
+                val participantSid = streamIds.firstOrNull().orEmpty().substringBefore('|')
+                // The frames we get are opened with the key of the participant they belong to.
+                receiver.setTransform(
+                    DesktopFrameCipher(
+                        direction = RtcCipherDirection.RECEIVE,
+                        participantIdentity = { session?.identityOf(participantSid) },
+                        keySource = { session?.keys() },
+                    ),
+                )
+                observer.onTrack(DesktopTrack(track, kind), streamIds)
             }
         }
         val connection = factory.createPeerConnection(config, wrapper)

@@ -28,6 +28,7 @@ import com.matrix.messenger.data.model.LoginResult
 import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.model.RtcCallIntent
+import com.matrix.messenger.data.model.RtcMediaKeyState
 import com.matrix.messenger.data.model.RtcMemberInfo
 import com.matrix.messenger.data.model.RtcNotificationInfo
 import com.matrix.messenger.data.model.RtcSessionAccess
@@ -64,6 +65,7 @@ class CallRepositoryTest {
         override suspend fun getRtcMembers(roomId: String): List<RtcMemberInfo> = emptyList()
         override fun getRtcMembersFlow(roomId: String): Flow<List<RtcMemberInfo>> = MutableStateFlow(emptyList())
         override val rtcNotifications: Flow<RtcNotificationInfo> = MutableSharedFlow()
+        override val rtcMediaKeys: Flow<RtcMediaKeyState?> = MutableStateFlow(null)
         override suspend fun getRtcTransport(): RtcTransportInfo? = null
         override suspend fun joinRtcSession(
             roomId: String,

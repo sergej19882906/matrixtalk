@@ -21,6 +21,8 @@ internal data class RtcMember(
     val eventId: String?,
     val originServerTs: Long,
     val stateKey: String,
+    /** Whether the membership is of the MSC4143 form (a sticky member event). */
+    val isSticky: Boolean = false,
 ) {
     /** Whether the membership is still valid at [now]. */
     fun isExpired(now: Long): Boolean = expiresAt <= now
@@ -93,6 +95,7 @@ internal object MatrixRtcSession {
             eventId = event.stringOrNull("event_id"),
             originServerTs = originServerTs,
             stateKey = event.stringOrNull("state_key") ?: "",
+            isSticky = false,
         )
     }
 
@@ -329,6 +332,7 @@ internal object StickyMemberMap {
             eventId = eventId,
             originServerTs = originServerTs,
             stateKey = "",
+            isSticky = true,
         )
     }
 }

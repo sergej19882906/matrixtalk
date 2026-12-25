@@ -1,6 +1,8 @@
 package com.matrix.messenger.data.bridge
 
 import com.matrix.messenger.data.call.callEventContentSerializerMappings
+import com.matrix.messenger.data.call.rtcEncryptionKeyMappings
+import com.matrix.messenger.data.call.rtcEventContentSerializerMappings
 import com.matrix.messenger.data.emote.emoteEventContentSerializerMappings
 import com.matrix.messenger.data.location.PinLocationEventContent
 import com.matrix.messenger.data.location.beaconEventContentSerializerMappings
@@ -86,6 +88,7 @@ val customEventContentSerializerMappings: EventContentSerializerMappings =
         override val message = (
             DefaultEventContentSerializerMappings.message.filterNot { it.type == "m.room.message" } +
                 callEventContentSerializerMappings.message.filterNot { it.type == "m.room.message" } +
+                rtcEventContentSerializerMappings.message +
                 voiceEventContentSerializerMappings.message +
                 stickerEventContentSerializerMappings.message.filter { it.type == "m.sticker" } +
                 beaconEventContentSerializerMappings.message.filter { it.type == "m.beacon" } +
@@ -93,6 +96,7 @@ val customEventContentSerializerMappings: EventContentSerializerMappings =
             ).toSet()
         override val state = DefaultEventContentSerializerMappings.state +
             bridgeStateEventContentMappings +
+            rtcEventContentSerializerMappings.state +
             emoteEventContentSerializerMappings.state.filter { it.type.startsWith("im.ponies.") } +
             beaconEventContentSerializerMappings.state.filter { it.type == "m.beacon_info" } +
             voiceBroadcastEventContentSerializerMappings.state.filter { it.type == "m.voice_broadcast_info" }
@@ -100,6 +104,8 @@ val customEventContentSerializerMappings: EventContentSerializerMappings =
             emoteEventContentSerializerMappings.globalAccountData.filter { it.type.startsWith("im.ponies.") }
         override val roomAccountData = DefaultEventContentSerializerMappings.roomAccountData +
             com.matrix.messenger.data.widget.widgetRoomAccountDataMappings
+        override val toDevice = DefaultEventContentSerializerMappings.toDevice +
+            rtcEncryptionKeyMappings
     }
 
 /** One Koin binding registers all content mappings used by MatrixClient and its stores. */

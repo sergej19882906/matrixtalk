@@ -80,7 +80,7 @@
 
 ### 📞 Аудио-видео звонки (VoIP)
 - ✅ Сигналинг Matrix (m.call.*, VoIP v0 + party_id для совместимости с Element), работает в E2EE-комнатах
-- ✅ WebRTC-медиа на Android (stream-webrtc-android) и Desktop (webrtc-java): аудио + видео, TURN/STUN с homeserver
+- ✅ WebRTC-медиа на Android (webrtc-sdk) и Desktop (webrtc-java): аудио + видео, TURN/STUN с homeserver
 - ✅ Входящие/исходящие звонки, экран звонка с микрофоном/камерой/динамиком, foreground-сервис на Android
 - ✅ Демонстрация экрана на Android и Desktop (в личных и групповых звонках), выбор камеры/микрофона в настройках
 - ✅ Звонки из комнат с выключенными уведомлениями автоматически отклоняются
@@ -95,7 +95,7 @@
 - ✅ Токен для SFU: MSC4195 (`/_matrix/client/v1/rtc/livekit/get_token` через homeserver) или старый JWT-сервис (OpenID → `/sfu/get`)
 - ✅ Транспорт сессии берётся у homeserver (`/_matrix/client/v1/rtc/transports`), а если там его нет — у участников звонка
 - ✅ Sticky-события MatrixRTC (MSC4143/4354): отправка, обновление и очистка `m.rtc.member` рядом с legacy state event, delayed leave, чтение из таймлайна (если сервер объявляет `org.matrix.msc4354`)
-- ⚠️ Медиа не шифруется сквозным шифрованием (POC вывода ключей и кадрового шифрования готов; транспортные биндинги не дают HKDF/SFrame)
+- ✅ Сквозное шифрование медиа звонка (MSC4143/MSC4195): медиаключи раздаются Olm-шифрованными to-device-событиями (`m.rtc.encryption_key`), кадры шифруются форматом LiveKit (HKDF-SHA256 + AES-GCM, 128 бит) — совместимо с Element Call
 - 🖥 Серверная часть: профиль `rtc` в Docker-стеке — LiveKit SFU + focus-сервис выдачи токенов (см. ниже)
 
 ### 🔗 Мосты (12 сетей в справочнике)
@@ -165,7 +165,7 @@ docker compose -f docker-compose.bridges.yml restart synapse
 | **Matrix SDK** | [Trixnity](https://github.com/trixnity/trixnity) 4.9.2 |
 | **E2E-шифрование** | libolm (trixnity-olm) + шифрование медиа (AES-CTR-256) |
 | **Сеть** | Ktor client 2.3.13 |
-| **Групповые звонки** | MatrixRTC (MSC4143/4140/4195) + LiveKit SFU (protobuf-сигналинг, WebRTC через stream-webrtc-android / webrtc-java) |
+| **Групповые звонки** | MatrixRTC (MSC4143/4140/4195) + LiveKit SFU (protobuf-сигналинг, WebRTC через webrtc-sdk / webrtc-java), сквозное шифрование медиа (MSC4143 + LiveKit frame cryptor) |
 | **Изображения** | Coil 3 (KMP), медиа через аутентифицированный клиент (MSC3916) |
 | **Push** | UnifiedPush (connector 2.4) + WorkManager-фолбэк |
 | **Сессия/кэш** | Реестр аккаунтов `accounts.json` + Realm-хранилище на каждый аккаунт (trixnity-client-repository-realm) |

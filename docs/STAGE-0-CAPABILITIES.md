@@ -15,7 +15,7 @@
 | Регистрация через UIA | Да: `register(...)` возвращает `Result<UIA<Register.Response>>`, есть `uia.AuthenticationRequest` (password, email, msisdn, recaptcha, registration token, fallback, dummy, SSO), request-token эндпоинты для email/msisdn | Да: мастер регистрации с UIA-этапами dummy, terms, email identity, registration token; recaptcha/неизвестные этапы уходят в веб-fallback | Внешняя регистрация в Element Web остаётся запасным путём (кнопка на экране). Для recaptcha нужен WebView, поэтому нативно она не решается. |
 | Сброс пароля | Частично: есть `getEmailRequestTokenForPassword`, `getMsisdnRequestTokenForPassword`, `changePassword(...): UIA<Unit>`; готовой оркестрации «забыл пароль» нет | Да: экран «Забыли пароль?» — письмо-подтверждение, затем новый пароль через UIA с email identity | Оркестрация UIA живёт в `AuthRepositoryImpl`/`ForgotPasswordViewModel`, SDK не даёт её готовой. |
 | Демонстрация экрана | Desktop: `ScreenSource`, `listScreenSources()` (JNI `dev.onvoid.webrtc...ScreenCapturer`), `startCall(..., screenShareSourceId)`, `DesktopWebRtcEngine.addScreenShare`, `DesktopLiveKitRtc` | Desktop: да (личные звонки и групповые через LiveKit) | Ограничение ОС: на macOS нужно разрешение Screen Recording, на Wayland — portal (через X11/fallback). |
-| Демонстрация экрана | Android: `ScreenCapturerAndroid` в Stream WebRTC 1.3.10, MediaProjection | Android: да — личные 1:1 звонки (`ScreenCapturerAndroid` в `AndroidWebRtcEngine`, `CallScreenShareService` с типом `mediaProjection`) и групповые через LiveKit; согласие MediaProjection расходуется один раз, кадры идут видео-треком с `isScreencast`, захват завершается при завершении звонка | Личные 1:1 на Android захватывают весь экран без выбора окна (`screenShareUsesPicker() = false`); Desktop по-прежнему выбирает источник. |
+| Демонстрация экрана | Android: `ScreenCapturerAndroid` в сборке webrtc-sdk, MediaProjection | Android: да — личные 1:1 звонки (`ScreenCapturerAndroid` в `AndroidWebRtcEngine`, `CallScreenShareService` с типом `mediaProjection`) и групповые через LiveKit; согласие MediaProjection расходуется один раз, кадры идут видео-треком с `isScreencast`, захват завершается при завершении звонка | Личные 1:1 на Android захватывают весь экран без выбора окна (`screenShareUsesPicker() = false`); Desktop по-прежнему выбирает источник. |
 
 ## Матрица совместимости
 
@@ -197,30 +197,45 @@ Deep link: Android-манифест принимает `matrixtalk://sso` (inten
 - Слот `m.rtc.slot` и `m.rtc.member` живут рядом с legacy state event; старые клиенты
   по-прежнему видят legacy-членство.
 
-### 3. E2EE медиа групповых звонков (POC)
+### 3. E2EE медиа групповых звонков (готово)
 
-Реализовано (`call/e2ee/MediaKeys.kt`):
+Реализовано:
 
-- `Hkdf` (RFC 5869, SHA-256), `MediaKeyDerivation` (соль `LKFrameEncryptionKey`, 128 нулевых
-  байт info, ключ 128 бит, keyring 256) и `MediaKeyring` — параметры MSC4143/4195;
-- `RtcEncryptionKeyMessage` — to-device сообщение `m.rtc.encryption_key` и нестабильное
-  `io.element.call.encryption_keys` с legacy-полями `member`/`claimed_device_id`;
-- `FrameCipher` — POC кадрового шифрования AES-GCM с аутентифицированным заголовком
-  (key id + счётчик); это форма SFrame, но НЕ точный SFrame-wire-формат;
-- тесты: векторы RFC 5869, keyring, обмен ключами, кадры, base64.
+- `call/e2ee/MediaKeys.kt`: `Hkdf` (RFC 5869, SHA-256), `MediaKeyDerivation` (соль
+  `LKFrameEncryptionKey`, 128 нулевых байт info, ключ 128 бит, keyring 256) и
+  `MediaKeyring` — параметры MSC4143/4195;
+- `call/e2ee/LiveKitFrame` (в `MediaKeys.kt`) — кадровый формат LiveKit:
+  `незашифрованный заголовок | AES-GCM | IV (12) | длина IV | индекс ключа`, IV =
+  `ssrc | timestamp | timestamp - счётчик`, заголовок аутентифицирован как AAD;
+- `call/e2ee/RtcEncryptionKeyMessage` — to-device сообщение `m.rtc.encryption_key` и
+  нестабильное `io.element.call.encryption_keys` с legacy-полями `member`/`claimed_device_id`;
+- `call/e2ee/TrixnityRtcKeyTransport` — раздача и приём медиаключей только
+  Olm-шифрованными (`OlmEncryptionService.encryptOlm` + `OlmDecrypter.subscribe`),
+  ключ в открытом виде не принимается;
+- `call/e2ee/RtcMediaKeyCoordinator` — жизненный цикл ключей: свой ключ на входе,
+  ротация при выходе участника и при входе участника в ключ старше 10 с, проверка
+  `room_id`/`member_id`/`claimed_device_id`/пользователя отправителя, буфер ключей,
+  чьё членство ещё неизвестно, публикация ключей под всеми идентичностями участника
+  (`user:device` и sha256 по MSC4195);
+- `call/livekit/*` — медиаключи доходят до медиа-слоя: `LiveKitRoom.setMediaKeys` →
+  `LiveKitEngine` → `RtcPeerConnection` (на Android и Desktop);
+- Android: нативный `org.webrtc.FrameCryptor` (AES-GCM) с `FrameCryptorKeyProvider`,
+  которому ключи отдаются в исходном виде, а вывод кадрового ключа делает нативный код
+  через HKDF-SHA256 (тот же, что у LiveKit);
+- Desktop: собственный `RTCEncodedFrameTransformer` поверх `LiveKitFrame` (в
+  webrtc-java нативных примитивов шифрования кадров нет);
+- тесты: векторы RFC 5869, векторы вывода ключа и кадра из JavaScript-SDK LiveKit,
+  keyring, обмен ключами, кадры, base64, жизненный цикл ключей.
 
-Оценка транспорта (главный риск проекта):
+Замечания по транспорту:
 
-- Android: в используемой сборке Stream WebRTC 1.3.10 есть `FrameCryptorFactory` /
-  `FrameCryptorKeyProvider` / `FrameCryptor` (AES-GCM), но фабрика не принимает алгоритм
-  вывода ключа (HKDF недоступен), а `FrameEncryptor` — нативный интерфейс.
-- Desktop: в webrtc-java примитивов шифрования кадров нет вообще.
-- Вывод: с текущим кастомным LiveKit-движком полная E2EE-совместимость с Element Call
-  недостижима без нативной доработки. Официальный LiveKit SDK существует для Android
-  (`io.livekit:livekit-android`, с E2EE), но не для Desktop JVM: переход закроет только
-  Android и разделит кодовую базу. Рекомендация: оставить кастомный движок; обмен ключами
-  и вывод ключей считать готовым POC; кадровое шифрование интегрировать после появления
-  HKDF/SFrame в биндингах.
+- В сборке Stream WebRTC 1.3.10 фабрика `FrameCryptorFactory` не принимает алгоритм
+  вывода ключа, а нативный код умеет только PBKDF2 — с ней медиа не читалось бы
+  Element Call (JS-SDK LiveKit выводит ключ через HKDF). Поэтому Android переведён на
+  сборку `io.github.webrtc-sdk:android` (тот же пакет `org.webrtc`, тот же API), где
+  есть `FrameCryptorKeyDerivationAlgorithm.HKDF` и размер ключа.
+- Формат кадра совпадает с LiveKit (проверено по векторам JavaScript-SDK), поэтому
+  медиа читается Element Call и наоборот.
 
 ## Этап 4 — Контент и экосистема
 
