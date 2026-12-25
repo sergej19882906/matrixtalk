@@ -72,7 +72,7 @@ kotlin {
             implementation("net.folivo:trixnity-client-repository-realm:4.9.2")
 
             // Ktor (required by Trixnity)
-            implementation("io.ktor:ktor-client-core:2.3.12")
+            implementation("io.ktor:ktor-client-core:2.3.13")
             implementation("io.ktor:ktor-client-okhttp:2.3.13")
             // @Resource endpoint annotations for custom Matrix endpoints (user reports)
             implementation("io.ktor:ktor-resources:2.3.13")
