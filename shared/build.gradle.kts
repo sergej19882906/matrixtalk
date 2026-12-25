@@ -67,9 +67,9 @@ kotlin {
             implementation("io.insert-koin:koin-compose-viewmodel-navigation:4.0.0")
 
             // Trixnity Matrix SDK (4.9.2 is the latest version with persistent repository modules)
-            implementation("net.folivo:trixnity-client:4.9.2")
-            implementation("net.folivo:trixnity-core:4.9.2")
-            implementation("net.folivo:trixnity-client-repository-realm:4.9.2")
+            implementation("net.folivo:trixnity-client:4.22.7")
+            implementation("net.folivo:trixnity-core:4.22.7")
+            implementation("net.folivo:trixnity-client-repository-realm:4.11.2")
 
             // Ktor (required by Trixnity)
             implementation("io.ktor:ktor-client-core:2.3.12")
