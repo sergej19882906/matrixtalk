@@ -42,7 +42,7 @@ jobs:
           python -I scripts/release_metadata.py check --root . --tag "$RELEASE_TAG"
           git merge-base --is-ancestor "refs/tags/$RELEASE_TAG" HEAD
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: 'temurin'
