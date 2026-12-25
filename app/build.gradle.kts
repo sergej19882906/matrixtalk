@@ -79,7 +79,7 @@ dependencies {
 
     // UnifiedPush: instant push without Google services (ntfy / NextPush distributors)
     implementation("com.github.UnifiedPush:android-connector:2.4.0")
-    implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
 
