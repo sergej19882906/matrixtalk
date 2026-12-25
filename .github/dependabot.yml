@@ -32,11 +32,12 @@ updates:
       - dependency-name: "androidx.core:core"
         versions: ["1.20.0"]
       # Android Gradle Plugin 9.x needs Gradle 9.x and a source-level migration
-      # of the Android modules: it is a separate, planned upgrade.
+      # of the Android modules: it is a separate, planned upgrade. 8.13+ needs
+      # a newer Gradle too, so it is parked with the same upgrade.
       - dependency-name: "com.android.application"
-        versions: [">=9.0.0"]
+        versions: [">=8.13.0"]
       - dependency-name: "com.android.library"
-        versions: [">=9.0.0"]
+        versions: [">=8.13.0"]
       - dependency-name: "io.ktor:ktor-resources"
         versions: [">=3.0.0"]
       - dependency-name: "org.gagravarr:vorbis-java-core"
@@ -61,11 +62,13 @@ updates:
       # which the Kotlin 2.1.20 compiler of this project cannot read. They become
       # mergeable together with the Kotlin 2.3+ upgrade.
       - dependency-name: "io.insert-koin:*"
-        versions: [">=4.2.0"]
+        versions: [">=4.1.0"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose"
         versions: [">=2.11.0"]
+      - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose"
+        versions: [">=2.11.0"]
       - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
-        versions: [">=2.10.0"]
+        versions: [">=2.9.0"]
       # ktor 3.x is a major jump for the transitive Matrix SDK dependencies.
       - dependency-name: "io.ktor:*"
         versions: [">=3.0.0"]
