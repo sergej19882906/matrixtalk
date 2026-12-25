@@ -101,7 +101,7 @@ jobs:
       - name: Clean up Android signing files
         if: always()
         run: python -I scripts/android-release.py cleanup
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: release-assets/*.apk
@@ -212,7 +212,7 @@ jobs:
           test "${#packages[@]}" -eq 1
           mkdir -p release-assets
           cp "${packages[0]}" release-assets/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.format }}
           path: release-assets/*
