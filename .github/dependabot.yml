@@ -73,6 +73,13 @@ updates:
       # kotlin-stdlib 2.5, which the Kotlin 2.1.20 compiler cannot read.
       - dependency-name: "io.coil-kt.coil3:coil-compose"
         versions: [">=3.7.0"]
+      # The Compose BOM of 2026 pulls Compose libraries built with Kotlin 2.3,
+      # and navigation 2.9+ is built with Kotlin 2.2+: neither can be read by
+      # the Kotlin 2.1.20 compiler of this project.
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: [">=2025.01.00"]
+      - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
+        versions: [">=2.9.0"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose"
         versions: [">=2.11.0"]
       - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose"
