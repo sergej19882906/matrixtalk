@@ -103,7 +103,7 @@ dependencies {
     implementation("io.insert-koin:koin-androidx-compose:4.0.0")
 
     // Accompanist Permissions (for CallActivity)
-    implementation("com.google.accompanist:accompanist-permissions:0.32.0")
+    implementation("com.google.accompanist:accompanist-permissions:0.37.3")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
