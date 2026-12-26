@@ -1,5 +1,6 @@
 package com.matrix.messenger.data.repository
 
+import com.matrix.messenger.call.bots.BotServiceSettings
 import com.matrix.messenger.data.model.BotRules
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.platform.pathExists
@@ -223,6 +224,7 @@ private data class StoredAccountPrefs(
     val roomNotificationLevels: Map<String, String>? = null,
     val defaultNotificationLevel: String? = null,
     val botRules: BotRules? = null,
+    val botService: BotServiceSettings? = null,
 )
 
 /**
@@ -273,6 +275,13 @@ open class AccountPreferencesStore(
     suspend fun readBotRules(): BotRules = mutex.withLock { load().botRules ?: BotRules() }
     suspend fun saveBotRules(rules: BotRules) = mutex.withLock {
         save(load().copy(botRules = rules))
+    }
+
+    /** The settings of the local Matrix API of the bot. */
+    suspend fun readBotServiceSettings(): BotServiceSettings =
+        mutex.withLock { load().botService ?: BotServiceSettings() }
+    suspend fun saveBotServiceSettings(settings: BotServiceSettings) = mutex.withLock {
+        save(load().copy(botService = settings))
     }
 }
 

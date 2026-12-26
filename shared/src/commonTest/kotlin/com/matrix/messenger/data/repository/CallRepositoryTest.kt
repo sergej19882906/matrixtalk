@@ -28,6 +28,7 @@ import com.matrix.messenger.data.model.LoginResult
 import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.model.PublicRoomItem
 import com.matrix.messenger.data.model.RtcCallIntent
+import com.matrix.messenger.call.bots.BotServiceSettings
 import com.matrix.messenger.data.model.BotInfo
 import com.matrix.messenger.data.model.BotRules
 import com.matrix.messenger.data.model.RtcMediaKeyState
@@ -69,6 +70,10 @@ class CallRepositoryTest {
         override val rtcNotifications: Flow<RtcNotificationInfo> = MutableSharedFlow()
         override val rtcMediaKeys: Flow<RtcMediaKeyState?> = MutableStateFlow(null)
         override val botRules: Flow<BotRules> = MutableStateFlow(BotRules())
+        override val botServiceSettings: Flow<BotServiceSettings> = MutableStateFlow(BotServiceSettings())
+        override suspend fun setBotServiceEnabled(enabled: Boolean) = Unit
+        override suspend fun setBotServicePort(port: Int) = Unit
+        override suspend fun regenerateBotServiceToken() = Unit
         override val knownBots: Flow<List<BotInfo>> = MutableStateFlow(emptyList())
         override suspend fun saveBotRules(rules: BotRules) = Unit
         override suspend fun getRtcTransport(): RtcTransportInfo? = null
@@ -121,7 +126,7 @@ class CallRepositoryTest {
         override suspend fun canLoadMoreMessages(roomId: String) = true
         override suspend fun resolveMediaFile(eventId: String, fileName: String, roomId: String?): String? = null
         override suspend fun searchUsers(query: String): List<MatrixUser> = emptyList()
-        override suspend fun sendTextMessage(roomId: String, text: String, formattedBody: String?) = Unit
+        override suspend fun sendTextMessage(roomId: String, text: String, formattedBody: String?): String = ""
         override suspend fun isRoomMuted(roomId: String): Boolean = false
         override fun mutedRoomsFlow(): StateFlow<Set<String>> = MutableStateFlow(emptySet())
         override fun getRoomSettingsFlow(roomId: String): Flow<RoomSettingsInfo> = MutableStateFlow(
