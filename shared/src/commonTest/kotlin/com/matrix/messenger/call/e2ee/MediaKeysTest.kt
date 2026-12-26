@@ -172,7 +172,12 @@ class MediaKeysTest {
         assertEquals(10, LiveKitFrame.unencryptedBytes("video/VP8", true))
         assertEquals(3, LiveKitFrame.unencryptedBytes("video/VP8", false))
         assertEquals(0, LiveKitFrame.unencryptedBytes("video/VP9", true))
-        assertEquals(0, LiveKitFrame.unencryptedBytes(null, true))
+        assertEquals(0, LiveKitFrame.unencryptedBytes("video/AV1", true))
+        // The H.264 frames need their NAL units parsed; this implementation does
+        // not seal them, so it says so instead of producing an unreadable frame.
+        assertNull(LiveKitFrame.unencryptedBytes("video/H264", true))
+        assertNull(LiveKitFrame.unencryptedBytes("video/H265", true))
+        assertNull(LiveKitFrame.unencryptedBytes(null, true))
     }
 
     @Test

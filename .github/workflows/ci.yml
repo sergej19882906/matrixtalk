@@ -69,7 +69,11 @@ jobs:
       - run: chmod +x gradlew
 
       - name: Compile Desktop targets
-        run: ./gradlew :shared:compileKotlinDesktop :desktop-app:compileKotlinDesktop
+        # The configuration cache of the Kotlin plugin loses the classpath snapshot
+        # of the desktop compile from time to time (Gradle 9.3.1 and the local file
+        # dependencies of the webrtc-java platform jars). The compile itself
+        # succeeds and only the cache entry is dropped, so one retry is enough.
+        run: ./gradlew :shared:compileKotlinDesktop :desktop-app:compileKotlinDesktop || ./gradlew :shared:compileKotlinDesktop :desktop-app:compileKotlinDesktop
 
       - name: Unit tests (shared, Desktop target)
         # Known flaky native Realm crash of the test JVM (SIGABRT, no failed

@@ -104,12 +104,22 @@ internal object LiveKitFrame {
     const val UNENCRYPTED_DELTA_FRAME_BYTES = 3
     const val UNENCRYPTED_AUDIO_BYTES = 1
 
-    /** The number of bytes that stay unencrypted for a frame of the given codec. */
-    fun unencryptedBytes(mimeType: String?, isKeyFrame: Boolean): Int = when {
-        mimeType == null -> 0
-        mimeType.startsWith("audio/") -> UNENCRYPTED_AUDIO_BYTES
+    /**
+     * The number of bytes that stay unencrypted for a frame of the given codec,
+     * or null when the codec cannot be sealed in this format.
+     *
+     * The H.264 and H.265 frames need their NAL units parsed to find the header
+     * the decoder needs; the native cryptor of LiveKit does that, this
+     * implementation does not, so such frames are not sealed at all.
+     */
+    fun unencryptedBytes(mimeType: String?, isKeyFrame: Boolean): Int? = when {
+        mimeType == null -> null
+        mimeType.startsWith("audio/", ignoreCase = true) -> UNENCRYPTED_AUDIO_BYTES
+        mimeType.contains("VP8", ignoreCase = true) ->
+            if (isKeyFrame) UNENCRYPTED_KEY_FRAME_BYTES else UNENCRYPTED_DELTA_FRAME_BYTES
         mimeType.contains("VP9", ignoreCase = true) -> 0
-        else -> if (isKeyFrame) UNENCRYPTED_KEY_FRAME_BYTES else UNENCRYPTED_DELTA_FRAME_BYTES
+        mimeType.contains("AV1", ignoreCase = true) -> 0
+        else -> null
     }
 
     /**

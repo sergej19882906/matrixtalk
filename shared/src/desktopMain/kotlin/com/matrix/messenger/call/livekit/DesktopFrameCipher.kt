@@ -59,11 +59,18 @@ internal class DesktopFrameCipher(
         }
         val bytes = frameBytes(frame)
         if (bytes.isEmpty()) return
+        val unencrypted = LiveKitFrame.unencryptedBytes(frame.mimeType, isKeyFrame(frame))
+        if (unencrypted == null) {
+            // The codec cannot be sealed in this format (H.264 needs its NAL units
+            // parsed); a frame the other side cannot read is of no use.
+            frame.drop()
+            return
+        }
         val key = MediaKeyDerivation.frameKey(material)
         val iv = LiveKitFrame.iv(frame.ssrc, frame.timestamp, nextSendCount(frame.ssrc))
         val sealed = LiveKitFrame.seal(
             payload = bytes,
-            unencryptedBytes = LiveKitFrame.unencryptedBytes(frame.mimeType, isKeyFrame(frame)),
+            unencryptedBytes = unencrypted,
             key = key,
             keyIndex = keys.localKeyIndex,
             iv = iv,
@@ -87,9 +94,14 @@ internal class DesktopFrameCipher(
             frame.drop()
             return
         }
+        val unencrypted = LiveKitFrame.unencryptedBytes(frame.mimeType, isKeyFrame(frame))
+        if (unencrypted == null) {
+            frame.drop()
+            return
+        }
         val opened = LiveKitFrame.open(
             frame = bytes,
-            unencryptedBytes = LiveKitFrame.unencryptedBytes(frame.mimeType, isKeyFrame(frame)),
+            unencryptedBytes = unencrypted,
             key = MediaKeyDerivation.frameKey(material),
         )
         if (opened == null) {
