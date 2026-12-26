@@ -66,6 +66,10 @@ kotlin {
             implementation("io.insert-koin:koin-compose-viewmodel:4.0.3")
             implementation("io.insert-koin:koin-compose-viewmodel-navigation:4.0.4")
 
+            // The local Matrix API of the bot: the program of the bot talks to the client.
+            implementation("io.ktor:ktor-server-core:2.3.13")
+            implementation("io.ktor:ktor-server-cio:2.3.13")
+
             // Trixnity Matrix SDK (4.9.2 is the latest version with persistent repository modules)
             implementation("net.folivo:trixnity-client:4.9.2")
             implementation("net.folivo:trixnity-core:4.9.2")
