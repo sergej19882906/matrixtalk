@@ -9,6 +9,8 @@ import com.matrix.messenger.call.rtc.EVENT_NOTIFICATION
 import com.matrix.messenger.call.rtc.EVENT_STICKY_MEMBER
 import com.matrix.messenger.call.rtc.MatrixRtcApi
 import com.matrix.messenger.call.rtc.MatrixRtcSession
+import com.matrix.messenger.call.bots.BotService
+import com.matrix.messenger.call.bots.BotServiceSettings
 import com.matrix.messenger.call.e2ee.RtcKeyMember
 import com.matrix.messenger.call.e2ee.RtcMediaKeyCoordinator
 import com.matrix.messenger.call.e2ee.TrixnityRtcKeyTransport
@@ -1545,7 +1547,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         }
     }
 
-    override suspend fun sendTextMessage(roomId: String, text: String, formattedBody: String?) {
+    override suspend fun sendTextMessage(roomId: String, text: String, formattedBody: String?): String =
         requireClient().room.sendMessage(RoomId(roomId)) {
             text(
                 text,
@@ -1553,7 +1555,6 @@ class MatrixRepositoryImpl : MatrixRepository {
                 formattedBody = formattedBody
             )
         }
-    }
 
     override suspend fun replyToMessage(roomId: String, eventId: String, text: String, threadRootId: String?) {
         requireClient().room.sendMessage(RoomId(roomId)) {
@@ -3190,6 +3191,8 @@ class MatrixRepositoryImpl : MatrixRepository {
         client = c
         _mutedRooms.value = mutedRoomsFrom(prefs)
         botRulesState.value = runCatching { prefs.readBotRules() }.getOrDefault(BotRules())
+        // The local API of the bot lives as long as the session does.
+        startBotService(prefs)
         // Keep sendable messages: routine startup must not discard the outbox.
         MediaBytesProvider.resolver = { file ->
             c.media.getEncryptedMedia(file).getOrThrow().toByteArray()
@@ -3295,6 +3298,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         resetAccountState()
         activeAccount = null
         accountPrefsField = null
+        stopBotService()
         if (old != null) releaseClient(old)
     }
 
@@ -3376,6 +3380,58 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     /** The bot rules of the attached account; the chat and the badge read them. */
     private val botRulesState = MutableStateFlow(BotRules())
+
+    /** The settings of the local Matrix API of the bot. */
+    private val botServiceSettingsState = MutableStateFlow(BotServiceSettings())
+
+    /** The local API of the bot; it lives as long as the client does. */
+    private var botService: BotService? = null
+
+    override val botServiceSettings: Flow<BotServiceSettings> = botServiceSettingsState.asStateFlow()
+
+    override suspend fun setBotServiceEnabled(enabled: Boolean) {
+        val current = botServiceSettingsState.value
+        val token = current.token.ifEmpty { BotServiceSettings.newToken() }
+        saveBotServiceSettings(current.copy(enabled = enabled, token = token))
+    }
+
+    override suspend fun setBotServicePort(port: Int) {
+        val current = botServiceSettingsState.value
+        saveBotServiceSettings(current.copy(port = port.coerceIn(BotServiceSettings.PORT_RANGE)))
+    }
+
+    override suspend fun regenerateBotServiceToken() {
+        val current = botServiceSettingsState.value
+        saveBotServiceSettings(current.copy(token = BotServiceSettings.newToken()))
+    }
+
+    /** Saves the settings of the local API and restarts it with them. */
+    private suspend fun saveBotServiceSettings(settings: BotServiceSettings) {
+        accountPrefs().saveBotServiceSettings(settings)
+        botServiceSettingsState.value = settings
+        botService?.stop()
+        botService = null
+        if (!settings.enabled) return
+        val service = BotService(this, settings) { message, problem -> logError("Bot", message, problem) }
+        botService = service
+        service.start()
+    }
+
+    /** Starts the local API of the bot with the settings of the account. */
+    private suspend fun startBotService(prefs: AccountPreferencesStore) {
+        val settings = runCatching { prefs.readBotServiceSettings() }.getOrDefault(BotServiceSettings())
+        botServiceSettingsState.value = settings
+        if (!settings.enabled) return
+        val service = BotService(this, settings) { message, problem -> logError("Bot", message, problem) }
+        botService = service
+        service.start()
+    }
+
+    /** Stops the local API of the bot. */
+    private fun stopBotService() {
+        botService?.stop()
+        botService = null
+    }
 
     override val botRules: Flow<BotRules> = botRulesState.asStateFlow()
 

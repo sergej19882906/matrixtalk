@@ -659,6 +659,16 @@ interface AppStrings {
     val bridgeRoomSent: String
     val failedToSendBridgeCommand: String
 
+    // The local Matrix API of the bot
+    val botServiceTitle: String
+    val botServiceDescription: String
+    val botServiceEnabled: String
+    val botServicePort: String
+    val botServiceToken: String
+    val botServiceNewToken: String
+    val botServiceCopy: String
+    val botServiceAddress: String
+
     // Signing in as a bot (application service)
     val loginAsBot: String
     val loginAsBotTitle: String

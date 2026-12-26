@@ -32,7 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.matrix.messenger.call.bots.BotServiceSettings
 import com.matrix.messenger.data.model.BotInfo
 import com.matrix.messenger.data.model.BotRule
 import com.matrix.messenger.data.model.BotRules
@@ -57,6 +60,7 @@ fun BotsScreen(onNavigateBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val rules by matrixRepository.botRules.collectAsState(initial = BotRules())
     val bots by matrixRepository.knownBots.collectAsState(initial = emptyList())
+    val serviceSettings by matrixRepository.botServiceSettings.collectAsState(initial = BotServiceSettings())
     var showAdd by remember { mutableStateOf(false) }
 
     fun save(newRules: BotRules) {
@@ -103,6 +107,20 @@ fun BotsScreen(onNavigateBack: () -> Unit) {
                     Text(strings.botsEmpty, style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            item {
+                BotServiceCard(
+                    settings = serviceSettings,
+                    onEnabledChange = { enabled ->
+                        scope.launch { matrixRepository.setBotServiceEnabled(enabled) }
+                    },
+                    onPortChange = { port ->
+                        scope.launch { matrixRepository.setBotServicePort(port) }
+                    },
+                    onNewToken = {
+                        scope.launch { matrixRepository.regenerateBotServiceToken() }
+                    },
+                )
+            }
             items(bots, key = { it.userId }) { bot ->
                 BotCard(
                     bot = bot,
@@ -128,6 +146,77 @@ fun BotsScreen(onNavigateBack: () -> Unit) {
                 save(rules.copy(byUser = rules.byUser + (userId to rule)))
             },
         )
+    }
+}
+
+/**
+ * The local Matrix API of the bot.
+ *
+ * The program of the bot talks to the client instead of the homeserver, so the
+ * credentials of the bot never leave the device. The server listens on the
+ * loopback interface only and needs the token of every request.
+ */
+@Composable
+private fun BotServiceCard(
+    settings: BotServiceSettings,
+    onEnabledChange: (Boolean) -> Unit,
+    onPortChange: (Int) -> Unit,
+    onNewToken: () -> Unit,
+) {
+    val strings = rememberAppStrings()
+    val clipboard = LocalClipboardManager.current
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(strings.botServiceTitle, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = strings.botServiceDescription,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = strings.botServiceEnabled,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = settings.enabled, onCheckedChange = onEnabledChange)
+            }
+            var port by remember(settings.port) { mutableStateOf(settings.port.toString()) }
+            OutlinedTextField(
+                value = port,
+                onValueChange = { port = it.filter { char -> char.isDigit() }.take(5) },
+                label = { Text(strings.botServicePort) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                    if (!focus.isFocused) {
+                        val parsed = port.toIntOrNull()
+                        if (parsed != null && parsed != settings.port) onPortChange(parsed)
+                    }
+                },
+            )
+            Text(
+                text = "${strings.botServiceToken}: ${settings.token}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = { clipboard.setText(AnnotatedString(settings.token)) },
+                    enabled = settings.token.isNotEmpty(),
+                ) {
+                    Text(strings.botServiceCopy)
+                }
+                TextButton(onClick = onNewToken) { Text(strings.botServiceNewToken) }
+            }
+            Text(
+                text = "${strings.botServiceAddress}: http://127.0.0.1:${settings.port}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

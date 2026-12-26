@@ -346,10 +346,14 @@ class LiveKitLocalServerTest {
         ).redirectErrorStream(true).start()
         server = process
         Thread({
-            runCatching {
+            // A plain try instead of runCatching: the inline call of runCatching
+            // inside this lambda makes the compiler of some dependency sets fail.
+            try {
                 process.inputStream.bufferedReader().forEachLine { line ->
                     synchronized(serverLog) { serverLog.appendLine(line) }
                 }
+            } catch (_: Exception) {
+                // The stream ends when the server dies.
             }
         }, "livekit-server output").apply { isDaemon = true }.start()
     }

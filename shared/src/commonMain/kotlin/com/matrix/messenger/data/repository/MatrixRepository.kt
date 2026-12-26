@@ -18,6 +18,7 @@ import net.folivo.trixnity.core.model.push.PushRuleKind
 import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.model.RoomSettingsInfo
 import com.matrix.messenger.data.model.RoomTrust
+import com.matrix.messenger.call.bots.BotServiceSettings
 import com.matrix.messenger.data.model.BotInfo
 import com.matrix.messenger.data.model.BotRules
 import com.matrix.messenger.data.model.RtcCallIntent
@@ -78,6 +79,18 @@ interface MatrixRepository {
 
     /** Saves the bot rules of the account. */
     suspend fun saveBotRules(rules: BotRules)
+
+    /** The settings of the local Matrix API of the bot. */
+    val botServiceSettings: Flow<BotServiceSettings>
+
+    /** Starts or stops the local Matrix API of the bot. */
+    suspend fun setBotServiceEnabled(enabled: Boolean)
+
+    /** Changes the port of the local Matrix API of the bot. */
+    suspend fun setBotServicePort(port: Int)
+
+    /** Issues a new token for the local Matrix API of the bot. */
+    suspend fun regenerateBotServiceToken()
 
     /** The call notifications of the rooms: somebody asks us to join a call. */
     val rtcNotifications: Flow<RtcNotificationInfo>
@@ -229,7 +242,8 @@ interface MatrixRepository {
     /** Downloads and decrypts an encrypted attachment to a local file; returns its path. */
     suspend fun resolveMediaFile(eventId: String, fileName: String, roomId: String? = null): String?
 
-    suspend fun sendTextMessage(roomId: String, text: String, formattedBody: String? = null)
+    /** Sends a text message to a room; returns the id of the new event. */
+    suspend fun sendTextMessage(roomId: String, text: String, formattedBody: String? = null): String
 
     /** Sends an m.emote message ("/me" style action). */
     suspend fun sendEmoteMessage(roomId: String, text: String)
