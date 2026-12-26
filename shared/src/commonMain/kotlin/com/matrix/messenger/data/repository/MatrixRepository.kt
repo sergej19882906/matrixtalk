@@ -452,6 +452,12 @@ interface MatrixRepository {
 
     suspend fun markRoomAsRead(roomId: String)
 
+    /**
+     * Sends a public read receipt (m.receipt, m.read) for the event, which also
+     * advances the read marker. A no-op when read receipts are disabled on this device.
+     */
+    suspend fun sendReadReceipt(roomId: String, eventId: String)
+
     /** Pinned messages of the room (m.room.pinned_events). */
     fun getPinnedMessagesFlow(roomId: String): Flow<List<Message>>
 

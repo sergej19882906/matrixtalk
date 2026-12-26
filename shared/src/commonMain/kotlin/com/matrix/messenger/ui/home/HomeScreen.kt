@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.ChatRoom
 import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.model.UiEvent
+import com.matrix.messenger.data.repository.DeviceSettings
 import com.matrix.messenger.data.repository.StoredAccount
 import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.platform.rememberFilePicker
@@ -123,6 +124,8 @@ fun HomeScreen(
 ) {
     val strings = rememberAppStrings()
     val uiState by viewModel.uiState.collectAsState()
+    val showUnreadCounts by DeviceSettings.showUnreadCounts.collectAsState()
+    val compactChatList by DeviceSettings.compactChatList.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showCreateChatDialog by remember { mutableStateOf(false) }
@@ -266,6 +269,7 @@ fun HomeScreen(
                                 otherAccounts.forEach { account ->
                                     AccountMenuItem(
                                         account = account,
+                                        showUnreadCounts = showUnreadCounts,
                                         onClick = {
                                             avatarMenuExpanded = false
                                             // A signed-out account can only be signed in again (it is replaced then).
@@ -468,6 +472,8 @@ fun HomeScreen(
                                         isMuted = uiState.mutedRooms.contains(room.roomId),
                                         isPeerOnline = uiState.peerOnline[room.roomId] == true,
                                         isSelected = room.roomId == selectedRoomId,
+                                        showUnreadCounts = showUnreadCounts,
+                                        compact = compactChatList,
                                         onClick = { viewModel.onRoomClick(room.roomId) },
                                         onLeave = { roomToLeave = room },
                                         onToggleFavorite = { viewModel.toggleFavorite(room.roomId) },
@@ -673,7 +679,12 @@ fun HomeScreen(
 
 /** One inactive account in the account menu: avatar with unread badge, name, and its state. */
 @Composable
-private fun AccountMenuItem(account: StoredAccount, onClick: () -> Unit, onRemove: () -> Unit) {
+private fun AccountMenuItem(
+    account: StoredAccount,
+    showUnreadCounts: Boolean = true,
+    onClick: () -> Unit,
+    onRemove: () -> Unit
+) {
     val strings = rememberAppStrings()
     DropdownMenuItem(
         text = {
@@ -701,7 +712,7 @@ private fun AccountMenuItem(account: StoredAccount, onClick: () -> Unit, onRemov
                     size = 36.dp,
                     shape = CircleShape
                 )
-                if (!account.needsAuth && account.unreadRooms > 0) {
+                if (showUnreadCounts && !account.needsAuth && account.unreadRooms > 0) {
                     UnreadBadge(
                         count = account.unreadRooms,
                         muted = false,
@@ -1001,6 +1012,8 @@ private fun RoomItem(
     isMuted: Boolean,
     isPeerOnline: Boolean = false,
     isSelected: Boolean = false,
+    showUnreadCounts: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit,
     onLeave: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -1021,15 +1034,15 @@ private fun RoomItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 76.dp)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .heightIn(min = if (compact) 58.dp else 76.dp)
+                .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box {
                 MatrixAvatar(
                     name = room.name ?: room.roomId,
                     avatarUrl = room.avatarUrl,
-                    size = 52.dp
+                    size = if (compact) 40.dp else 52.dp
                 )
                 if (isPeerOnline) {
                     Box(
@@ -1043,7 +1056,7 @@ private fun RoomItem(
                 }
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(if (compact) 10.dp else 14.dp))
 
             Column(
                 modifier = Modifier.weight(1f)
@@ -1055,7 +1068,11 @@ private fun RoomItem(
                 ) {
                     Text(
                         text = room.name ?: strings.titleUntitled,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (compact) {
+                            MaterialTheme.typography.bodyLarge
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
                         fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1102,7 +1119,11 @@ private fun RoomItem(
                         text = room.lastMessage?.let { msg ->
                             "${msg.senderName?.substringBefore(":") ?: strings.unknownSender}: ${msg.body}"
                         } ?: strings.noMessagesYet,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = if (compact) {
+                            MaterialTheme.typography.bodySmall
+                        } else {
+                            MaterialTheme.typography.bodyMedium
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1119,7 +1140,7 @@ private fun RoomItem(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (hasUnread) {
+                    if (hasUnread && showUnreadCounts) {
                         Spacer(modifier = Modifier.width(8.dp))
                         // Element X: gray pill for muted rooms, primary otherwise.
                         UnreadBadge(count = room.unreadCount, muted = isMuted)

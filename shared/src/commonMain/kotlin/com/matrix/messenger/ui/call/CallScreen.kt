@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.call.VideoTrackView
 import com.matrix.messenger.data.model.CallState
+import com.matrix.messenger.data.repository.DeviceSettings
 import com.matrix.messenger.platform.startIncomingCallRingtone
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -92,9 +93,10 @@ fun CallScreen(
         }
     }
 
-    // Ring while the call is incoming.
-    DisposableEffect(callState) {
-        if (callState is CallState.Incoming) {
+    // Ring while the call is incoming (unless call notifications are turned off).
+    val callNotificationsEnabled by DeviceSettings.callNotifications.collectAsState()
+    DisposableEffect(callState, callNotificationsEnabled) {
+        if (callState is CallState.Incoming && callNotificationsEnabled) {
             val stopRingtone = startIncomingCallRingtone()
             onDispose { stopRingtone() }
         } else {

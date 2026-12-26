@@ -84,7 +84,13 @@ open class SessionPreferencesStore(
         val proxyPassword: String? = null,
         val language: String? = null,
         val featureFlags: Map<String, Boolean>? = null,
-        val urlPreviewsEnabled: Boolean? = null
+        val urlPreviewsEnabled: Boolean? = null,
+        val messageFontSize: String? = null,
+        val messageBubbles: Boolean? = null,
+        val sendReadReceipts: Boolean? = null,
+        val callNotificationsEnabled: Boolean? = null,
+        val showUnreadCounts: Boolean? = null,
+        val compactChatList: Boolean? = null
     ) {
         fun pinState() = StoredPinState(pinHash, pinFailedAttempts, pinRetryAtEpochMillis)
 
@@ -201,6 +207,42 @@ open class SessionPreferencesStore(
     suspend fun saveRecentReactions(reactions: List<String>) = mutex.withLock {
         save(load().copy(recentReactions = reactions))
     }
+    /** The size of the text of the messages; null = the usual one. */
+    suspend fun readMessageFontSize(): String? = mutex.withLock { load().messageFontSize }
+    suspend fun saveMessageFontSize(size: String) = mutex.withLock {
+        save(load().copy(messageFontSize = size))
+    }
+
+    /** Whether the messages live in a bubble; null = they do. */
+    suspend fun readMessageBubbles(): Boolean? = mutex.withLock { load().messageBubbles }
+    suspend fun saveMessageBubbles(enabled: Boolean) = mutex.withLock {
+        save(load().copy(messageBubbles = enabled))
+    }
+
+    /** Public read receipts; null = never configured (treated as enabled). */
+    suspend fun readSendReadReceipts(): Boolean? = mutex.withLock { load().sendReadReceipts }
+    suspend fun saveSendReadReceipts(enabled: Boolean) = mutex.withLock {
+        save(load().copy(sendReadReceipts = enabled))
+    }
+
+    /** Incoming call notifications; null = never configured (treated as enabled). */
+    suspend fun readCallNotificationsEnabled(): Boolean? = mutex.withLock { load().callNotificationsEnabled }
+    suspend fun saveCallNotificationsEnabled(enabled: Boolean) = mutex.withLock {
+        save(load().copy(callNotificationsEnabled = enabled))
+    }
+
+    /** Unread counters in the chat list; null = never configured (treated as enabled). */
+    suspend fun readShowUnreadCounts(): Boolean? = mutex.withLock { load().showUnreadCounts }
+    suspend fun saveShowUnreadCounts(enabled: Boolean) = mutex.withLock {
+        save(load().copy(showUnreadCounts = enabled))
+    }
+
+    /** Compact chat list layout; null = never configured (treated as off). */
+    suspend fun readCompactChatList(): Boolean? = mutex.withLock { load().compactChatList }
+    suspend fun saveCompactChatList(enabled: Boolean) = mutex.withLock {
+        save(load().copy(compactChatList = enabled))
+    }
+
     suspend fun readLanguage(): String? = mutex.withLock { load().language }
     suspend fun saveLanguage(code: String) = mutex.withLock { save(load().copy(language = code)) }
     suspend fun readFeatureFlags(): Map<String, Boolean> = mutex.withLock { load().featureFlags.orEmpty() }

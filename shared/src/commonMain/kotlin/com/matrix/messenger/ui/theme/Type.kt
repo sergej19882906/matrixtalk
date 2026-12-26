@@ -3,6 +3,7 @@ package com.matrix.messenger.ui.theme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -97,3 +98,37 @@ fun appTypography(): Typography {
         )
     )
 }
+
+
+/**
+ * The typography of the app, scaled to the size of the text the user chose.
+ *
+ * The size of the text is a setting of the device (Element: the font size), so
+ * it scales the whole interface and not only the messages.
+ */
+fun Typography.scaled(scale: Float): Typography {
+    if (scale == 1f) return this
+    return Typography(
+        displayLarge = displayLarge.scaled(scale),
+        displayMedium = displayMedium.scaled(scale),
+        displaySmall = displaySmall.scaled(scale),
+        headlineLarge = headlineLarge.scaled(scale),
+        headlineMedium = headlineMedium.scaled(scale),
+        headlineSmall = headlineSmall.scaled(scale),
+        titleLarge = titleLarge.scaled(scale),
+        titleMedium = titleMedium.scaled(scale),
+        titleSmall = titleSmall.scaled(scale),
+        bodyLarge = bodyLarge.scaled(scale),
+        bodyMedium = bodyMedium.scaled(scale),
+        bodySmall = bodySmall.scaled(scale),
+        labelLarge = labelLarge.scaled(scale),
+        labelMedium = labelMedium.scaled(scale),
+        labelSmall = labelSmall.scaled(scale),
+    )
+}
+
+/** The text style with the size of the text and the line height scaled. */
+private fun TextStyle.scaled(scale: Float): TextStyle = copy(
+    fontSize = if (fontSize.type == TextUnitType.Sp) fontSize * scale else fontSize,
+    lineHeight = if (lineHeight.type == TextUnitType.Sp) lineHeight * scale else lineHeight,
+)

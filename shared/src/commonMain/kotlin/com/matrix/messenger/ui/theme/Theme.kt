@@ -125,9 +125,10 @@ fun MatrixMessengerTheme(
             surfaceTint = Color.Transparent
         )
     }
+    val fontScale = com.matrix.messenger.ui.chat.ChatDisplayManager.fontSize.collectAsState().value.scale
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = appTypography(),
+        typography = appTypography().scaled(fontScale),
         shapes = ElementShapes,
         content = content
     )

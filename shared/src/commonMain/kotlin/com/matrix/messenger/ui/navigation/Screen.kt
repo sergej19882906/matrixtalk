@@ -28,7 +28,10 @@ sealed class Screen(val route: String) {
         fun createRoute(roomId: String): String = "room/$roomId/widgets"
     }
     object Settings : Screen("settings")
-    object Devices : Screen("devices")
+    /** The users the account does not want to hear from. */
+    object BlockedUsers : Screen("settings/blocked_users")
+    /** Recovery key, verification, sessions, PIN and blocked users. */
+    object SecurityPrivacy : Screen("settings/security")
     object Search : Screen("search")
     object RoomsCatalog : Screen("rooms_catalog")
     object Thread : Screen("chat/{roomId}/thread/{rootId}") {

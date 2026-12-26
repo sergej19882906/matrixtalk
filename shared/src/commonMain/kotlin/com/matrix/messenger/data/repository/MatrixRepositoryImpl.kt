@@ -1745,7 +1745,22 @@ class MatrixRepositoryImpl : MatrixRepository {
         val c = requireClient()
         val rId = RoomId(roomId)
         val lastEventId = c.room.getById(rId).firstOrNull()?.lastRelevantEventId ?: return
-        c.api.room.setReadMarkers(rId, fullyRead = lastEventId, read = lastEventId).getOrThrow()
+        if (DeviceSettings.sendReadReceipts.value) {
+            c.api.room.setReadMarkers(rId, fullyRead = lastEventId, read = lastEventId).getOrThrow()
+        } else {
+            // Without public receipts the room is still marked read, but only privately (MSC2285).
+            c.api.room.setReadMarkers(rId, fullyRead = lastEventId, privateRead = lastEventId).getOrThrow()
+        }
+    }
+
+    override suspend fun sendReadReceipt(roomId: String, eventId: String) {
+        if (!DeviceSettings.sendReadReceipts.value) return
+        val c = requireClient()
+        c.api.room.setReceipt(
+            RoomId(roomId),
+            EventId(eventId),
+            net.folivo.trixnity.core.model.events.m.ReceiptType.Read,
+        ).getOrThrow()
     }
 
     override fun getPinnedMessagesFlow(roomId: String): Flow<List<Message>> = _clientState.flatMapLatest { c ->

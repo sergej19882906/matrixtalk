@@ -205,6 +205,7 @@ fun ChatScreen(
     val myBroadcastState by viewModel.myBroadcast.collectAsState()
     val groupCallParticipants by viewModel.groupCallParticipants.collectAsState()
 val botCommands by viewModel.botCommands.collectAsState()
+val messageBubbles by ChatDisplayManager.bubbles.collectAsState()
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var editingMessage by remember { mutableStateOf<Message?>(null) }
@@ -910,6 +911,7 @@ val botCommands by viewModel.botCommands.collectAsState()
                                         onPlayAudio = { viewModel.playAudioMessage(item.message) },
                                         onVotePoll = { ids -> viewModel.votePoll(item.message, ids) },
                                         onEndPoll = { viewModel.endPoll(item.message.eventId) },
+                                        bubbles = messageBubbles,
                                         isPinned = uiState.pinnedMessages.any { it.eventId == item.message.eventId },
                                         onTogglePin = { viewModel.togglePin(item.message) },
                                         onStopLiveLocation = { viewModel.stopLiveLocationShare() },
@@ -1503,7 +1505,9 @@ internal fun MessageItem(
     isSelected: Boolean = false,
     selectionMode: Boolean = false,
     onSelect: (() -> Unit)? = null,
-    onForward: (() -> Unit)? = null
+    onForward: (() -> Unit)? = null,
+    /** The messages lie in a bubble; without it they are plain text. */
+    bubbles: Boolean = true
 ) {
     val strings = rememberAppStrings()
     if (message.messageType == MessageType.SYSTEM) {
@@ -1530,6 +1534,8 @@ internal fun MessageItem(
     val itemClickEnabled = selectionMode || hasActions
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val messageWidth = (maxWidth - 44.dp).coerceAtLeast(1.dp).coerceAtMost(560.dp)
+    // Without bubbles the text of the message takes the whole width.
+    val textWidth = if (bubbles) messageWidth else maxWidth
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (message.isMine) Alignment.End else Alignment.Start
@@ -1569,7 +1575,7 @@ internal fun MessageItem(
                     }
                 }
                 Box {
-                Column(Modifier.widthIn(max = messageWidth)) {
+                Column(Modifier.widthIn(max = textWidth)) {
                     // Element X: text-like messages live in a bubble, media is borderless.
                     val isMediaOnly = message.messageType in setOf(
                         MessageType.IMAGE, MessageType.STICKER, MessageType.LOCATION
@@ -1648,25 +1654,25 @@ internal fun MessageItem(
                         // Element X bubble: outgoing = primary with onPrimary content,
                         // incoming = surfaceContainerHigh. The 4.dp "tail" corner sits at
                         // the bottom on each side and stays flattened where messages group.
-                        val bubbleColor = if (message.isMine) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        val bubbleColor = when {
+                            !bubbles -> Color.Transparent
+                            message.isMine -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
                         }
-                        val bubbleContentColor = if (message.isMine) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
+                        val bubbleContentColor = when {
+                            !bubbles -> MaterialTheme.colorScheme.onSurface
+                            message.isMine -> MaterialTheme.colorScheme.onPrimary
+                            else -> MaterialTheme.colorScheme.onSurface
                         }
-                        val bubbleSecondaryColor = if (message.isMine) {
-                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        val bubbleSecondaryColor = when {
+                            !bubbles -> MaterialTheme.colorScheme.onSurfaceVariant
+                            message.isMine -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                        val bubbleAccentColor = if (message.isMine) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.primary
+                        val bubbleAccentColor = when {
+                            !bubbles -> MaterialTheme.colorScheme.primary
+                            message.isMine -> MaterialTheme.colorScheme.onPrimary
+                            else -> MaterialTheme.colorScheme.primary
                         }
                         Surface(
                             shape = RoundedCornerShape(

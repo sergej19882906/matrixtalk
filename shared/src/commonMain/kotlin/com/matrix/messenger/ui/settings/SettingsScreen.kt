@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PhonelinkLock
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import com.matrix.messenger.config.FeatureFlag
 import com.matrix.messenger.i18n.AppLanguage
 import com.matrix.messenger.i18n.rememberAppStrings
+import com.matrix.messenger.ui.chat.MessageFontSize
 import com.matrix.messenger.ui.theme.ThemeMode
 import com.matrix.messenger.ui.theme.ThemePalette
 import com.matrix.messenger.platform.MediaDeviceInfo
@@ -81,7 +82,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
-    onOpenDevices: () -> Unit,
+    onOpenSecurityPrivacy: () -> Unit,
     onLogout: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel()
 ) {
@@ -111,12 +112,11 @@ fun SettingsScreen(
         }
     }
 
-    var pinDialog by remember { mutableStateOf(false) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 SettingsEvent.LoggedOut -> onLogout()
-                SettingsEvent.PinSaved -> pinDialog = false
+                SettingsEvent.PinSaved -> Unit
             }
         }
     }
@@ -125,16 +125,6 @@ fun SettingsScreen(
             snackbarHostState.showSnackbar(it)
             viewModel.consumeError()
         }
-    }
-    if (pinDialog) {
-        PinSetupDialog(
-            pinEnabled = uiState.pinEnabled,
-            busy = uiState.isSavingPin,
-            error = uiState.errorMessage,
-            onDismiss = { if (!uiState.isSavingPin) pinDialog = false },
-            onSet = { pin, oldPin -> viewModel.setPin(pin, oldPin) },
-            onClear = { oldPin -> viewModel.clearPin(oldPin) }
-        )
     }
 
     // Account deactivation: step 1 explains irreversibility, step 2 asks for the password.
@@ -524,6 +514,113 @@ fun SettingsScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                strings.messageFontSizeLabel,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            MessageFontSize.entries.forEach { size ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.setMessageFontSize(size) }
+                        .padding(horizontal = 24.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = uiState.messageFontSize == size,
+                        onClick = { viewModel.setMessageFontSize(size) }
+                    )
+                    Text(
+                        text = when (size) {
+                            MessageFontSize.SMALL -> strings.fontSizeSmall
+                            MessageFontSize.NORMAL -> strings.fontSizeNormal
+                            MessageFontSize.LARGE -> strings.fontSizeLarge
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.setMessageBubbles(!uiState.messageBubbles) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.ChatBubble,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.messageBubblesLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = strings.messageBubblesDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = uiState.messageBubbles,
+                    onCheckedChange = viewModel::setMessageBubbles
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.setShowUnreadCounts(!uiState.showUnreadCounts) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.Notifications,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.showUnreadCountsLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = strings.showUnreadCountsDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = uiState.showUnreadCounts,
+                    onCheckedChange = viewModel::setShowUnreadCounts
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.setCompactChatList(!uiState.compactChatList) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.ChatBubble,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.compactChatListLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = strings.compactChatListDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = uiState.compactChatList,
+                    onCheckedChange = viewModel::setCompactChatList
+                )
+            }
+
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
             // Язык интерфейса
@@ -590,6 +687,29 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clickable { viewModel.setCallNotificationsEnabled(!uiState.callNotificationsEnabled) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.callNotificationsLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = strings.callNotificationsDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = uiState.callNotificationsEnabled,
+                    onCheckedChange = viewModel::setCallNotificationsEnabled
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .clickable { viewModel.setUrlPreviewsEnabled(!uiState.urlPreviewsEnabled) }
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -651,71 +771,25 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
-            // О приложении
+            // Безопасность и приватность
             SettingsSectionHeader(strings.sectionSecurity)
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !uiState.isSavingPin) { pinDialog = true }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.PhonelinkLock, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(strings.pinLock, style = MaterialTheme.typography.bodyLarge)
-                    Text(if (uiState.pinEnabled) strings.pinEnabledState else strings.pinDisabledState,
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenDevices)
+                    .clickable(onClick = onOpenSecurityPrivacy)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Default.PhonelinkLock,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(strings.sessionsTitle, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = strings.sessionsDesc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     Icons.Default.Shield,
                     contentDescription = null,
-                    tint = if (uiState.keyBackupVersion != null) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.securityPrivacyTitle, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = if (uiState.keyBackupVersion != null) {
-                            strings.keyBackupEnabled
-                        } else {
-                            strings.keyBackupDisabled
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = uiState.keyBackupVersion
-                            ?.let { strings.keyBackupVersion(it) }
-                            ?: strings.keyBackupNotActive,
+                        text = strings.securityPrivacyDesc,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1089,7 +1163,7 @@ private fun SettingsSectionHeader(title: String) {
 }
 
 @Composable
-private fun PinSetupDialog(
+internal fun PinSetupDialog(
     pinEnabled: Boolean,
     busy: Boolean,
     error: String?,

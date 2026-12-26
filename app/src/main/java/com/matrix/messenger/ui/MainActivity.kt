@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             ThemeManager.load()
+            com.matrix.messenger.ui.chat.ChatDisplayManager.load()
+            com.matrix.messenger.data.repository.DeviceSettings.load()
             Localization.load()
             FeatureFlags.load()
             launch {

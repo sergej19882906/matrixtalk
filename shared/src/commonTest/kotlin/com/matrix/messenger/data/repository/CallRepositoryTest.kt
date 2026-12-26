@@ -192,6 +192,7 @@ class CallRepositoryTest {
         override suspend fun joinRoom(aliasOrId: String): String = aliasOrId
         override suspend fun leaveRoom(roomId: String) = Unit
         override suspend fun markRoomAsRead(roomId: String) = Unit
+        override suspend fun sendReadReceipt(roomId: String, eventId: String) = Unit
         override fun getPinnedMessagesFlow(roomId: String): Flow<List<Message>> = MutableStateFlow(emptyList())
         override suspend fun setPinnedMessage(roomId: String, eventId: String, pinned: Boolean) = Unit
         override suspend fun sendTypingNotification(roomId: String, isTyping: Boolean) = Unit
@@ -429,6 +430,24 @@ override var preferredVideoDevice: String? = null
         assertNull(engine.started.single().third)
         assertEquals(false, repository.currentCallSession.value?.hasScreenShare)
         repository.endCall()
+    }
+
+    @Test
+    fun incomingCallIsRejectedWhenCallNotificationsAreDisabled() = runBlocking {
+        DeviceSettings.setForTests(callNotifications = false)
+        try {
+            val matrix = FakeMatrixRepository()
+            val engine = FakeWebRtcEngine()
+            val repository = CallRepository(matrix, engine, mediaPreferences = { null to null })
+
+            matrix.callEventsFlow.emit(
+                CallSignalingEvent.Incoming("!room:test", "call1", "@caller:test", testSdp, isVideo = false)
+            )
+            assertTrue(waitFor { matrix.sentCommands.any { it.second is CallSignalingCommand.Reject } })
+            assertEquals(CallState.Idle, repository.callState.value)
+        } finally {
+            DeviceSettings.setForTests(callNotifications = true)
+        }
     }
 
     @Test

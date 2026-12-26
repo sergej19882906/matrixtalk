@@ -58,6 +58,7 @@ import com.matrix.messenger.data.model.CallState
 import com.matrix.messenger.data.model.RtcNotificationInfo
 import com.matrix.messenger.ui.settings.PinLockScreen
 import com.matrix.messenger.data.repository.CallRepository
+import com.matrix.messenger.data.repository.DeviceSettings
 import com.matrix.messenger.data.repository.GroupCallRepository
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.ui.bots.BotsScreen
@@ -89,6 +90,7 @@ fun AppNavigation(
     val callState by callRepository.callState.collectAsState()
     val matrixRepository: MatrixRepository = koinInject()
     val accounts by matrixRepository.accounts.collectAsState()
+    val callNotificationsEnabled by DeviceSettings.callNotifications.collectAsState()
 
     // After a sign-out another account takes over; only the last one leads to the login screen.
     val openAfterSignOut: () -> Unit = {
@@ -141,8 +143,9 @@ fun AppNavigation(
     }
 
     // Keep signaling alive while locked, but never navigate until the PIN gate opens.
-    LaunchedEffect(callState, lockState.initialized, lockState.locked) {
-        if (lockState.initialized && !lockState.locked && callState is CallState.Incoming &&
+    LaunchedEffect(callState, lockState.initialized, lockState.locked, callNotificationsEnabled) {
+        if (lockState.initialized && !lockState.locked && callNotificationsEnabled &&
+            callState is CallState.Incoming &&
             navController.currentDestination?.route != Screen.Call.route
         ) navController.navigate(Screen.Call.route)
     }
@@ -152,11 +155,15 @@ fun AppNavigation(
     var incomingRoomName by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         matrixRepository.rtcNotifications.collect { notification ->
-            // A call we are already in needs no invitation.
+            // A call we are already in needs no invitation; calls are silent when turned off.
+            if (!DeviceSettings.callNotifications.value) return@collect
             if (groupCallRepository.roomId == notification.roomId) return@collect
             incomingRoomName = matrixRepository.getRoomInfo(notification.roomId)?.name
             incomingCall = notification
         }
+    }
+    LaunchedEffect(callNotificationsEnabled) {
+        if (!callNotificationsEnabled) incomingCall = null
     }
 
     Box(modifier = modifier) {
@@ -374,13 +381,20 @@ fun AppNavigation(
         composable(Screen.Settings.route) {
             com.matrix.messenger.ui.settings.SettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
-                onOpenDevices = { navController.navigate(Screen.Devices.route) },
+                onOpenSecurityPrivacy = { navController.navigate(Screen.SecurityPrivacy.route) },
                 onLogout = openAfterSignOut
             )
         }
 
-        composable(Screen.Devices.route) {
-            com.matrix.messenger.ui.settings.DevicesScreen(
+        composable(Screen.SecurityPrivacy.route) {
+            com.matrix.messenger.ui.settings.SecurityPrivacyScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenBlockedUsers = { navController.navigate(Screen.BlockedUsers.route) }
+            )
+        }
+
+        composable(Screen.BlockedUsers.route) {
+            com.matrix.messenger.ui.settings.BlockedUsersScreen(
                 onNavigateBack = { navController.popBackStack() }
             )
         }
@@ -423,27 +437,29 @@ fun AppNavigation(
         }
     }
 
-    incomingCall?.let { notification ->
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            IncomingGroupCallCard(
-                notification = notification,
-                roomName = incomingRoomName,
-                onAccept = {
-                    incomingCall = null
-                    navController.navigate(Screen.GroupCall.createRoute(notification.roomId))
-                },
-                onDecline = {
-                    incomingCall = null
-                    scope.launch {
-                        runCatching {
-                            matrixRepository.declineRtcCall(notification.roomId, notification.eventId)
+    if (callNotificationsEnabled) {
+        incomingCall?.let { notification ->
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                IncomingGroupCallCard(
+                    notification = notification,
+                    roomName = incomingRoomName,
+                    onAccept = {
+                        incomingCall = null
+                        navController.navigate(Screen.GroupCall.createRoute(notification.roomId))
+                    },
+                    onDecline = {
+                        incomingCall = null
+                        scope.launch {
+                            runCatching {
+                                matrixRepository.declineRtcCall(notification.roomId, notification.eventId)
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
     }
     }

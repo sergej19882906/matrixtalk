@@ -126,7 +126,9 @@ class CallRepository(
         val active = currentCall
         // A repeated invite for the same session must not reject that session.
         if (active != null && matches(active, event)) return
-        if (active != null || matrixRepository.isRoomMuted(event.roomId)) {
+        if (active != null || matrixRepository.isRoomMuted(event.roomId) ||
+            !DeviceSettings.callNotifications.value
+        ) {
             runCatching {
                 matrixRepository.sendCallEvent(event.roomId, CallSignalingCommand.Reject(event.callId))
             }

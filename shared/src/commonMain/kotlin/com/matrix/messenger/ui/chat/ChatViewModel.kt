@@ -14,6 +14,7 @@ import com.matrix.messenger.data.model.StickerPack
 import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.model.UiState
 import com.matrix.messenger.data.model.VerificationUiState
+import com.matrix.messenger.data.repository.DeviceSettings
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.i18n.withDetail
@@ -41,6 +42,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+
+/** Delay before a read receipt is sent, so a burst of messages produces one receipt. */
+private const val READ_RECEIPT_DELAY_MS = 1_000L
 
 data class ChatUiState(
     val roomId: String = "",
@@ -164,6 +168,8 @@ class ChatViewModel(
     }
 
     private var roomScope: CoroutineScope? = null
+    private var readReceiptJob: Job? = null
+    private var lastReceiptEventId: String? = null
 
     /** How many people are in the group call of this room; zero when there is none. */
     private val _groupCallParticipants = MutableStateFlow(0)
@@ -176,6 +182,9 @@ class ChatViewModel(
             voiceRecorder?.cancel()
             voiceRecorder = null
             stopBroadcastPlayback()
+            readReceiptJob?.cancel()
+            readReceiptJob = null
+            lastReceiptEventId = null
             _uiState.value = ChatUiState(roomId = roomId)
             _uiStateSealed.value = UiState.Loading
             _readReceipts.value = emptyMap()
@@ -191,6 +200,24 @@ class ChatViewModel(
                 presencePublished = true
                 roomScope?.launch { runCatching { matrixRepository.setOwnPresence(true) } }
             }
+        }
+    }
+
+    /**
+     * Sends a public read receipt for the newest visible message after a short pause.
+     * The pause coalesces bursts of messages; nothing is sent when the user turned
+     * read receipts off on this device.
+     */
+    private fun scheduleReadReceipt(roomId: String, messages: List<Message>) {
+        if (!DeviceSettings.sendReadReceipts.value) return
+        val lastEventId = messages.lastOrNull()?.eventId ?: return
+        if (lastEventId == lastReceiptEventId) return
+        readReceiptJob?.cancel()
+        readReceiptJob = roomScope?.launch {
+            kotlinx.coroutines.delay(READ_RECEIPT_DELAY_MS)
+            if (!DeviceSettings.sendReadReceipts.value) return@launch
+            runCatching { matrixRepository.sendReadReceipt(roomId, lastEventId) }
+                .onSuccess { lastReceiptEventId = lastEventId }
         }
     }
 
@@ -263,6 +290,7 @@ class ChatViewModel(
                     )
                     _uiState.value = state.copy(initialUnreadEventId = unreadAnchor(state))
                     _uiStateSealed.value = UiState.Success(visible)
+                    scheduleReadReceipt(roomId, state.messages)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1266,6 +1294,8 @@ class ChatViewModel(
 
     override fun onCleared() {
         // Never leave a running recorder behind when the chat is closed.
+        readReceiptJob?.cancel()
+        readReceiptJob = null
         recordingTimerJob?.cancel()
         recordingTimerJob = null
         voiceRecorder?.cancel()

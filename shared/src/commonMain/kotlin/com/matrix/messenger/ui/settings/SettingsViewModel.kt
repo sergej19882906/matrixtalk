@@ -6,6 +6,7 @@ import com.matrix.messenger.config.FeatureFlag
 import com.matrix.messenger.config.FeatureFlags
 import com.matrix.messenger.data.model.ProxySettings
 import com.matrix.messenger.data.model.MatrixUser
+import com.matrix.messenger.data.repository.DeviceSettings
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.SessionStore
 import com.matrix.messenger.i18n.AppLanguage
@@ -15,6 +16,8 @@ import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.platform.MediaDeviceInfo
 import com.matrix.messenger.platform.listAudioInputDevices
 import com.matrix.messenger.platform.listVideoInputDevices
+import com.matrix.messenger.ui.chat.ChatDisplayManager
+import com.matrix.messenger.ui.chat.MessageFontSize
 import com.matrix.messenger.ui.theme.ThemeManager
 import com.matrix.messenger.ui.theme.ThemeMode
 import com.matrix.messenger.ui.theme.ThemePalette
@@ -31,6 +34,18 @@ data class SettingsUiState(
     val user: MatrixUser? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePalette: ThemePalette = ThemePalette.DEFAULT,
+    /** The size of the text of the messages. */
+    val messageFontSize: MessageFontSize = MessageFontSize.NORMAL,
+    /** The messages live in a bubble. */
+    val messageBubbles: Boolean = true,
+    /** Show unread counter badges in the chat list. */
+    val showUnreadCounts: Boolean = true,
+    /** Dense chat-list rows. */
+    val compactChatList: Boolean = false,
+    /** Send public read receipts (Element: send read receipts). */
+    val sendReadReceipts: Boolean = true,
+    /** Show incoming calls and group-call invitations with sound. */
+    val callNotificationsEnabled: Boolean = true,
     val language: AppLanguage = AppLanguage.RU,
     val featureFlags: Map<FeatureFlag, Boolean> = emptyMap(),
     val notificationsEnabled: Boolean = true,
@@ -153,6 +168,36 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
+            ChatDisplayManager.fontSize.collect { size ->
+                _uiState.value = _uiState.value.copy(messageFontSize = size)
+            }
+        }
+        viewModelScope.launch {
+            ChatDisplayManager.bubbles.collect { bubbles ->
+                _uiState.value = _uiState.value.copy(messageBubbles = bubbles)
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.showUnreadCounts.collect { enabled ->
+                _uiState.update { it.copy(showUnreadCounts = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.compactChatList.collect { enabled ->
+                _uiState.update { it.copy(compactChatList = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.sendReadReceipts.collect { enabled ->
+                _uiState.update { it.copy(sendReadReceipts = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.callNotifications.collect { enabled ->
+                _uiState.update { it.copy(callNotificationsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
             Localization.language.collect { language ->
                 _uiState.value = _uiState.value.copy(language = language)
             }
@@ -211,6 +256,50 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             attempt(currentStrings.failedToSaveTheme) { ThemeManager.set(mode) }
+        }
+    }
+
+    /** Sets the size of the text of the messages. */
+    fun setMessageFontSize(size: MessageFontSize) {
+        viewModelScope.launch {
+            runCatching { ChatDisplayManager.setFontSize(size) }
+                .onFailure { _uiState.value = _uiState.value.copy(errorMessage = it.message) }
+        }
+    }
+
+    /** Sets the layout of the messages: bubbles or plain text. */
+    fun setMessageBubbles(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { ChatDisplayManager.setBubbles(enabled) }
+                .onFailure { _uiState.value = _uiState.value.copy(errorMessage = it.message) }
+        }
+    }
+
+    /** Shows or hides the unread counter badges of the chat list. */
+    fun setShowUnreadCounts(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveDeviceSettings) { DeviceSettings.setShowUnreadCounts(enabled) }
+        }
+    }
+
+    /** Switches the chat list between the usual and the compact rows. */
+    fun setCompactChatList(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveDeviceSettings) { DeviceSettings.setCompactChatList(enabled) }
+        }
+    }
+
+    /** Turns public read receipts on or off on this device. */
+    fun setSendReadReceipts(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveDeviceSettings) { DeviceSettings.setSendReadReceipts(enabled) }
+        }
+    }
+
+    /** Turns incoming call notifications (ringing and call invitations) on or off. */
+    fun setCallNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveNotificationSettings) { DeviceSettings.setCallNotifications(enabled) }
         }
     }
 

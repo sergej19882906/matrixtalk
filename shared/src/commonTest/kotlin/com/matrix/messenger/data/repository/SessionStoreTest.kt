@@ -56,7 +56,11 @@ class SessionStoreTest {
             launch { store.saveAudioInputDevice("microphone") },
             launch { store.saveRecentReactions(listOf("reaction")) },
             launch { store.savePinHash("credential") },
-            launch { store.saveProxySettings(proxy) }
+            launch { store.saveProxySettings(proxy) },
+            launch { store.saveSendReadReceipts(false) },
+            launch { store.saveCallNotificationsEnabled(false) },
+            launch { store.saveShowUnreadCounts(false) },
+            launch { store.saveCompactChatList(true) }
         )
         jobs.forEach { it.join() }
         val reloaded = disk.open()
@@ -68,6 +72,20 @@ class SessionStoreTest {
         assertEquals(listOf("reaction"), reloaded.readRecentReactions())
         assertEquals("credential", reloaded.readPinHash())
         assertEquals(proxy, reloaded.readProxySettings())
+        assertEquals(false, reloaded.readSendReadReceipts())
+        assertEquals(false, reloaded.readCallNotificationsEnabled())
+        assertEquals(false, reloaded.readShowUnreadCounts())
+        assertEquals(true, reloaded.readCompactChatList())
+    }
+
+    @Test
+    fun deviceSettingsAreUnsetUntilSaved() = runTest {
+        val disk = TempStore(StandardTestDispatcher(testScheduler))
+        val store = disk.open()
+        assertNull(store.readSendReadReceipts())
+        assertNull(store.readCallNotificationsEnabled())
+        assertNull(store.readShowUnreadCounts())
+        assertNull(store.readCompactChatList())
     }
 
     @Test

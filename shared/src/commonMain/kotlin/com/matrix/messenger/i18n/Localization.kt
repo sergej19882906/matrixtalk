@@ -659,6 +659,20 @@ interface AppStrings {
     val bridgeRoomSent: String
     val failedToSendBridgeCommand: String
 
+    // The look of the chat (Element: the font size and the message layout)
+    val messageFontSizeLabel: String
+    val fontSizeSmall: String
+    val fontSizeNormal: String
+    val fontSizeLarge: String
+    val messageBubblesLabel: String
+    val messageBubblesDesc: String
+
+    // Blocked users (Element: blocked users)
+    val blockedUsersTitle: String
+    val blockedUsersDesc: String
+    val blockedUsersEmpty: String
+    val unblockUserAction: String
+
     // The local Matrix API of the bot
     val botServiceTitle: String
     val botServiceDescription: String
@@ -961,5 +975,18 @@ interface AppStrings {
     val failedToMoveLocalAccount: String
     val invalidPassphraseOrFile: String
     val sessionExpiredFragment: String
+
+    // Security & privacy, calls and the chat list
+    val securityPrivacyTitle: String
+    val securityPrivacyDesc: String
+    val callNotificationsLabel: String
+    val callNotificationsDesc: String
+    val sendReadReceiptsLabel: String
+    val sendReadReceiptsDesc: String
+    val showUnreadCountsLabel: String
+    val showUnreadCountsDesc: String
+    val compactChatListLabel: String
+    val compactChatListDesc: String
+    val failedToSaveDeviceSettings: String
 }
 

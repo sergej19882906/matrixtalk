@@ -1,5 +1,6 @@
 package com.matrix.messenger.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,10 +15,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GppMaybe
+import androidx.compose.material.icons.filled.MarkChatUnread
+import androidx.compose.material.icons.filled.PhonelinkLock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -31,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,12 +65,16 @@ import org.koin.compose.viewmodel.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevicesScreen(
+fun SecurityPrivacyScreen(
     onNavigateBack: () -> Unit,
-    viewModel: DevicesViewModel = koinViewModel()
+    onOpenBlockedUsers: () -> Unit,
+    viewModel: DevicesViewModel = koinViewModel(),
+    settingsViewModel: SettingsViewModel = koinViewModel()
 ) {
     val strings = rememberAppStrings()
     val uiState by viewModel.uiState.collectAsState()
+    val settingsState by settingsViewModel.uiState.collectAsState()
+    var pinDialog by remember { mutableStateOf(false) }
     val verificationState by viewModel.verificationState.collectAsState()
     val showPasswordPrompt by viewModel.showPasswordPrompt.collectAsState()
     var passwordInput by remember { mutableStateOf("") }
@@ -79,6 +88,30 @@ fun DevicesScreen(
                 else -> Unit
             }
         }
+    }
+    LaunchedEffect(settingsViewModel) {
+        settingsViewModel.events.collect { event ->
+            when (event) {
+                SettingsEvent.PinSaved -> pinDialog = false
+                SettingsEvent.LoggedOut -> Unit
+            }
+        }
+    }
+    LaunchedEffect(settingsState.errorMessage) {
+        settingsState.errorMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            settingsViewModel.consumeError()
+        }
+    }
+    if (pinDialog) {
+        PinSetupDialog(
+            pinEnabled = settingsState.pinEnabled,
+            busy = settingsState.isSavingPin,
+            error = settingsState.errorMessage,
+            onDismiss = { if (!settingsState.isSavingPin) pinDialog = false },
+            onSet = { pin, oldPin -> settingsViewModel.setPin(pin, oldPin) },
+            onClear = { oldPin -> settingsViewModel.clearPin(oldPin) }
+        )
     }
     var renameTarget by remember { mutableStateOf<DeviceInfo?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -98,7 +131,7 @@ fun DevicesScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(strings.devicesTitle) },
+                title = { Text(strings.securityPrivacyTitle) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = strings.back)
@@ -138,6 +171,97 @@ fun DevicesScreen(
                         onSelfVerifySecretChange = { selfVerifySecret = it },
                         isVerifyingSelf = uiState.isVerifyingSelf,
                         onVerifySelf = { viewModel.verifySelf(selfVerifySecret) }
+                    )
+                }
+                item(key = "privacy") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    settingsViewModel.setSendReadReceipts(!settingsState.sendReadReceipts)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.MarkChatUnread,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(strings.sendReadReceiptsLabel, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = strings.sendReadReceiptsDesc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settingsState.sendReadReceipts,
+                                onCheckedChange = settingsViewModel::setSendReadReceipts
+                            )
+                        }
+                        HorizontalDivider()
+                    }
+                }
+                item(key = "pin") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !settingsState.isSavingPin) { pinDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.PhonelinkLock,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.pinLock, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (settingsState.pinEnabled) strings.pinEnabledState else strings.pinDisabledState,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                }
+                item(key = "blocked") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenBlockedUsers)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Block,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.blockedUsersTitle, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = strings.blockedUsersDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                }
+                item(key = "devices_header") {
+                    Text(
+                        text = strings.devicesTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)
                     )
                 }
                 item(key = "keys") {

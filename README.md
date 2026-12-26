@@ -265,20 +265,20 @@ GitHub Actions:
 Единый источник версии — корневой `gradle.properties`:
 
 ```properties
-releaseVersion=1.62.0
-androidVersionCode=88
+releaseVersion=1.63.0
+androidVersionCode=89
 ```
 
 Android `versionName`, Desktop `packageVersion` и встроенная версия для «О приложении» берутся из `releaseVersion`; `versionCode` должен увеличиваться при каждом Android-релизе. Не редактируйте номера в нескольких Gradle-файлах.
 
-Добавьте точный заголовок `## 1.62.0` в `RELEASE_NOTES.md`, обновите README и проверьте изменения перед коммитом/публикацией:
+Добавьте точный заголовок `## 1.63.0` в `RELEASE_NOTES.md`, обновите README и проверьте изменения перед коммитом/публикацией:
 
 ```bash
 python -I -m unittest discover -s scripts -p 'test_*.py'
-./gradlew verifyReleaseMetadata -PreleaseTag=v1.62.0
+./gradlew verifyReleaseMetadata -PreleaseTag=v1.63.0
 # После проверки и коммита:
-git tag -a v1.62.0 -m "MatrixTalk 1.62.0"
-git push origin v1.62.0
+git tag -a v1.63.0 -m "MatrixTalk 1.63.0"
+git push origin v1.63.0
 ```
 
 В исходных тегах v1.40.0–v1.42.0 ошибочно остались метаданные **1.39.0 / versionCode 59**, а публикация ожидала отключённый `macos-13`. Исправления опубликованы как **v1.42.1 / 63**; старые теги не перемещаются. Для восстановления старой версии ручной Release принимает `tag` и `source_ref`: исходники — отдельный потомок исходного тега с исправленной сборкой и номером этой версии. Точный SHA записывается в release notes; AppImage использует тот же SHA. Фактическую публикацию и содержимое пакетов проверяйте в GitHub Releases, а не только по имени тега.

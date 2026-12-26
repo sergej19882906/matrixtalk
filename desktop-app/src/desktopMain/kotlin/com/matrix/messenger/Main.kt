@@ -54,6 +54,8 @@ fun main(args: Array<String>) {
     args.firstOrNull()?.let { SsoCallbackBus.offer(it) }
     kotlinx.coroutines.runBlocking {
         ThemeManager.load()
+        com.matrix.messenger.ui.chat.ChatDisplayManager.load()
+        com.matrix.messenger.data.repository.DeviceSettings.load()
         Localization.load()
         FeatureFlags.load()
     }
