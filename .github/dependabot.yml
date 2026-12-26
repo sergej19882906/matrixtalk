@@ -40,7 +40,7 @@ updates:
       #   - kotlinx-serialization-json 1.10+ is built with Kotlin 2.3 metadata,
       #     which the Kotlin 2.1.20 compiler cannot read
       #   - kotlinx-coroutines 1.10+ pulls the same kotlin-stdlib 2.3 metadata
-      #   - kotlinx-datetime 0.8+ moves Clock.System to the stdlib kotlin.time.Clock
+      #   - kotlinx-datetime 0.7+ moves Clock.System to the stdlib kotlin.time.Clock
       #     and needs a source-level migration of the whole project
       #   - coil 3.4+ needs the stdlib of Kotlin 2.3+ (3.5+ pulls 2.4), which
       #     the Kotlin 2.1.20 compiler cannot read; the coil update waits for the
@@ -81,7 +81,7 @@ updates:
       - dependency-name: "com.google.devtools.ksp"
         versions: [">=2.1.0"]
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-datetime"
-        versions: [">=0.8.0"]
+        versions: [">=0.7.0"]
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
         versions: [">=1.10.0"]
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-*"
