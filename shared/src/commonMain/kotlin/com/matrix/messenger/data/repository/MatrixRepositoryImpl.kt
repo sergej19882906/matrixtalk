@@ -30,6 +30,8 @@ import com.matrix.messenger.data.crypto.encodeRoomKeysExport
 import com.matrix.messenger.data.call.CallSignalingEvent
 import com.matrix.messenger.data.call.buildCallContent
 import com.matrix.messenger.data.call.parseCallEvent
+import com.matrix.messenger.data.model.BotInfo
+import com.matrix.messenger.data.model.BotRules
 import com.matrix.messenger.data.model.ChatRoom
 import com.matrix.messenger.data.model.RoomTrust
 import com.matrix.messenger.data.model.SelfVerificationInfo
@@ -1774,12 +1776,15 @@ class MatrixRepositoryImpl : MatrixRepository {
                     val topicFlow = c.room.getState<TopicEventContent>(rId).map { it?.content?.topic }
                     val avatarFlow = c.room.getState<AvatarEventContent>(rId).map { it?.content?.url }
                     val plsFlow = c.room.getState<PowerLevelsEventContent>(rId)
+                    val bridgeFlow = c.room.getAllState(rId, com.matrix.messenger.data.bridge.BridgeEventContent::class)
+                        .map { state -> state.values.firstNotNullOfOrNull { it.first()?.content } }
                     combine(
                         nameFlow,
                         topicFlow,
                         avatarFlow,
-                        plsFlow
-                    ) { name: String?, topic: String?, avatarMxc: String?, pls: ClientEvent.StateBaseEvent<PowerLevelsEventContent>? ->
+                        plsFlow,
+                        bridgeFlow
+                    ) { name: String?, topic: String?, avatarMxc: String?, pls: ClientEvent.StateBaseEvent<PowerLevelsEventContent>?, bridge: com.matrix.messenger.data.bridge.BridgeEventContent? ->
                         val content = pls?.content
                         val myPl = content?.users?.get(c.userId) ?: content?.usersDefault ?: 0
                         fun requiredFor(contentClass: KClass<out StateEventContent>, typeName: String): Long =
@@ -1809,7 +1814,9 @@ class MatrixRepositoryImpl : MatrixRepository {
                             canInvite = myPl >= requiredInvite,
                             canKick = myPl >= requiredKick,
                             canBan = myPl >= requiredBan,
-                            canChangePowerLevels = myPl >= requiredPl
+                            canChangePowerLevels = myPl >= requiredPl,
+                            bridgeNetwork = bridge?.displayName,
+                            bridgeBot = bridge?.bridgeBot,
                         )
                     }
                 }
@@ -1830,6 +1837,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                         val userId = entry.key
                         entry.value.map { user: RoomUser? ->
                             val member = user?.event?.content
+                            val botRule = botRulesState.value.ruleFor(userId.full, user?.name)
                             RoomMemberInfo(
                                 userId = userId.full,
                                 name = user?.name,
@@ -1837,7 +1845,8 @@ class MatrixRepositoryImpl : MatrixRepository {
                                 powerLevel = pls?.content?.users?.get(userId) ?: pls?.content?.usersDefault ?: 0,
                                 isSelf = userId == c.userId,
                                 membership = member?.membership?.value ?: "join",
-                                isBot = com.matrix.messenger.data.model.isBotUser(userId.full, user?.name)
+                                isBot = botRule.isBot,
+                                showBotBadge = botRule.isBot && botRule.showBadge
                             )
                         }.filter { memberInfo: RoomMemberInfo -> memberInfo.name != null }
                     }
@@ -3180,6 +3189,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         baseUrl = account.homeServer.trimEnd('/')
         client = c
         _mutedRooms.value = mutedRoomsFrom(prefs)
+        botRulesState.value = runCatching { prefs.readBotRules() }.getOrDefault(BotRules())
         // Keep sendable messages: routine startup must not discard the outbox.
         MediaBytesProvider.resolver = { file ->
             c.media.getEncryptedMedia(file).getOrThrow().toByteArray()
@@ -3364,6 +3374,33 @@ class MatrixRepositoryImpl : MatrixRepository {
     private fun accountPrefs(): AccountPreferencesStore =
         accountPrefsField ?: error(currentStrings.notSignedIn)
 
+    /** The bot rules of the attached account; the chat and the badge read them. */
+    private val botRulesState = MutableStateFlow(BotRules())
+
+    override val botRules: Flow<BotRules> = botRulesState.asStateFlow()
+
+    /**
+     * The bots of the account: the bots of the bridges its rooms are connected to
+     * and the ones the user added by hand.
+     */
+    override val knownBots: Flow<List<BotInfo>> =
+        combine(getRoomsFlow(), botRulesState) { rooms, rules ->
+            val bridgeBots = rooms.mapNotNull { room ->
+                room.bridgeBot?.let {
+                    BotInfo(userId = it, name = room.bridge, network = room.bridge, isBridgeBot = true)
+                }
+            }.distinctBy { it.userId }
+            val added = rules.byUser.keys.mapNotNull { userId ->
+                if (bridgeBots.any { it.userId == userId }) null else BotInfo(userId = userId)
+            }
+            (bridgeBots + added).sortedBy { it.userId.lowercase() }
+        }
+
+    override suspend fun saveBotRules(rules: BotRules) {
+        accountPrefs().saveBotRules(rules)
+        botRulesState.value = rules
+    }
+
     private suspend fun uploadBytes(c: MatrixClient, bytes: ByteArray, contentType: ContentType): String {
         val cacheUri = c.media.prepareUploadMedia(bytes.toByteArrayFlow(), contentType)
         return c.media.uploadMedia(cacheUri).getOrThrow()
@@ -3478,6 +3515,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                     }
                 }
             } else null
+        val bridge = bridgeState(c, roomId)
         return ChatRoom(
             roomId = roomId.full,
             name = computeDisplayName(),
@@ -3491,13 +3529,20 @@ class MatrixRepositoryImpl : MatrixRepository {
             isLowPriority = LOW_PRIORITY_TAG in tags,
             isEncrypted = encrypted,
             isMarkedUnread = markedUnread,
-            bridge = withTimeoutOrNull(STATE_FETCH_TIMEOUT_MS) {
-                val modern = c.room.getAllState(roomId, com.matrix.messenger.data.bridge.BridgeEventContent::class).first()
-                modern.values.mapNotNull { it.first()?.content?.displayName }.firstOrNull()
-                    ?: c.room.getAllState(roomId, com.matrix.messenger.data.bridge.LegacyBridgeEventContent::class).first()
-                        .values.mapNotNull { it.first()?.content?.displayName }.firstOrNull()
-            }
+            bridge = bridge?.displayName,
+            bridgeBot = bridge?.bridgeBot,
         )
+    }
+
+    /** The m.bridge state of the room: the network and the bot of the bridge. */
+    private suspend fun bridgeState(
+        c: MatrixClient,
+        roomId: net.folivo.trixnity.core.model.RoomId,
+    ): com.matrix.messenger.data.bridge.BridgeEventContent? = withTimeoutOrNull(STATE_FETCH_TIMEOUT_MS) {
+        val modern = c.room.getAllState(roomId, com.matrix.messenger.data.bridge.BridgeEventContent::class).first()
+        modern.values.firstNotNullOfOrNull { it.first()?.content }
+            ?: c.room.getAllState(roomId, com.matrix.messenger.data.bridge.LegacyBridgeEventContent::class).first()
+                .values.firstNotNullOfOrNull { it.first()?.content?.toBridgeEventContent() }
     }
 
     private fun Room.computeDisplayName(): String {
@@ -3846,12 +3891,14 @@ class MatrixRepositoryImpl : MatrixRepository {
             eventRoomMap.entries.take(EVENT_ROOM_MAP_MAX / 2).forEach { eventRoomMap.remove(it.key) }
         }
         val senderName = c.resolveSenderName(roomId, sender)
+        val botRule = botRulesState.value.ruleFor(sender.full, senderName)
         return Message(
             eventId = eventId.full,
             senderId = sender.full,
             senderName = senderName,
             senderAvatarUrl = c.resolveSenderAvatar(roomId, sender),
-            isBot = com.matrix.messenger.data.model.isBotUser(sender.full, senderName),
+            isBot = botRule.isBot,
+            showBotBadge = botRule.isBot && botRule.showBadge,
             body = body,
             timestamp = originTimestamp,
             messageType = if (isDeleted) MessageType.TEXT else eventContent.toMessageType(),

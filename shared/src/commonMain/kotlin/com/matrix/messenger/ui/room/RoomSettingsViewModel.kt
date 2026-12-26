@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.matrix.messenger.data.model.RoomMemberInfo
 import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.model.RoomSettingsInfo
+import com.matrix.messenger.data.model.withBotRules
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.i18n.withDetail
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -30,8 +32,28 @@ class RoomSettingsViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val members: StateFlow<List<RoomMemberInfo>> =
-        matrixRepository.getRoomMembersFlow(roomId)
+        combine(
+            matrixRepository.getRoomMembersFlow(roomId),
+            matrixRepository.botRules,
+        ) { members, rules -> members.map { it.withBotRules(rules) } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** The commands the bot of the bridge of this room understands. */
+    val bridgeCommands: StateFlow<List<String>> = combine(
+        settings,
+        matrixRepository.botRules,
+    ) { info, rules ->
+        val bot = info?.bridgeBot ?: return@combine emptyList()
+        rules.byUser[bot]?.commands ?: rules.ruleFor(bot, null).commands
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Sends a command to the bot of the bridge of this room. */
+    fun sendBridgeCommand(command: String) {
+        launchAction(currentStrings.failedToSendBridgeCommand) {
+            matrixRepository.sendTextMessage(roomId, command)
+            _message.value = currentStrings.bridgeRoomSent
+        }
+    }
 
     private val _notificationLevel =
         MutableStateFlow(RoomNotificationLevel.ALL_MESSAGES)

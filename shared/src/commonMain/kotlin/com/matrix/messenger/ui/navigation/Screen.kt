@@ -9,6 +9,8 @@ sealed class Screen(val route: String) {
     object Register : Screen("register")
     object ForgotPassword : Screen("forgot_password")
     object Bridges : Screen("bridges")
+    /** The bots of the account and the rules for them. */
+    object Bots : Screen("bots")
     object Chat : Screen("chat/{roomId}") {
         fun createRoute(roomId: String): String {
             return "chat/$roomId"

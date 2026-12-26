@@ -1,5 +1,6 @@
 package com.matrix.messenger.data.repository
 
+import com.matrix.messenger.data.model.BotRules
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.platform.pathExists
 import com.matrix.messenger.platform.randomBytes
@@ -221,6 +222,7 @@ private data class StoredAccountPrefs(
     val mutedRooms: List<String>? = null,
     val roomNotificationLevels: Map<String, String>? = null,
     val defaultNotificationLevel: String? = null,
+    val botRules: BotRules? = null,
 )
 
 /**
@@ -265,6 +267,12 @@ open class AccountPreferencesStore(
     suspend fun readDefaultNotificationLevel(): String? = mutex.withLock { load().defaultNotificationLevel }
     suspend fun saveDefaultNotificationLevel(level: String?) = mutex.withLock {
         save(load().copy(defaultNotificationLevel = level))
+    }
+
+    /** The bot rules of the account; the defaults apply when there are none yet. */
+    suspend fun readBotRules(): BotRules = mutex.withLock { load().botRules ?: BotRules() }
+    suspend fun saveBotRules(rules: BotRules) = mutex.withLock {
+        save(load().copy(botRules = rules))
     }
 }
 

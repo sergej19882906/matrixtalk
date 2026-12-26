@@ -100,6 +100,7 @@ fun RoomSettingsScreen(
     val busy by viewModel.busy.collectAsState()
     val message by viewModel.message.collectAsState()
     val ignoredUsers by viewModel.ignoredUsers.collectAsState()
+val bridgeCommands by viewModel.bridgeCommands.collectAsState()
     val strings = rememberAppStrings()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -346,6 +347,40 @@ fun RoomSettingsScreen(
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+            // The bridge of the room: its bot and the commands the bot understands.
+            if (info.bridgeNetwork != null || info.bridgeBot != null) {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    Text(strings.bridgeRoomTitle, style = MaterialTheme.typography.bodyLarge)
+                    if (info.bridgeNetwork != null) {
+                        Text(
+                            text = "${strings.botsNetwork}: ${info.bridgeNetwork}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (info.bridgeBot != null) {
+                        Text(
+                            text = "${strings.bridgeRoomBot}: ${info.bridgeBot}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (bridgeCommands.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(strings.bridgeRoomCommands, style = MaterialTheme.typography.bodyMedium)
+                        bridgeCommands.forEach { command ->
+                            TextButton(
+                                onClick = { viewModel.sendBridgeCommand(command) },
+                                enabled = !busy,
+                            ) {
+                                Text(command)
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            }
 
             // Export the room history as HTML / JSON
             Row(

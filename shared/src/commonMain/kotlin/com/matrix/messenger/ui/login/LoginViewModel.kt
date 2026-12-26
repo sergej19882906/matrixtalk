@@ -33,6 +33,12 @@ data class LoginUiState(
     val ssoProviders: List<SsoProvider>? = null,
     /** The browser was opened for SSO; the redirect comes back as a deep link. */
     val ssoWaiting: Boolean = false,
+    /** The dialog for the application service (bot) login is open. */
+    val showBotLogin: Boolean = false,
+    /** The local part (or the full Matrix ID) of the bot. */
+    val botUserId: String = "",
+    /** The token of the application service. */
+    val botToken: String = "",
 )
 
 class LoginViewModel(
@@ -137,6 +143,75 @@ class LoginViewModel(
                 showLoginError(strings.authClientComponentFailed)
             } catch (e: Exception) {
                 showLoginError(e.message ?: strings.authLoginFailed)
+            } finally {
+                _uiState.value = _uiState.value.copy(isLoading = false)
+            }
+        }
+    }
+
+    // --- the bot (application service) login ---
+
+    fun openBotLogin() {
+        _uiState.value = _uiState.value.copy(showBotLogin = true, error = null)
+    }
+
+    fun dismissBotLogin() {
+        _uiState.value = _uiState.value.copy(showBotLogin = false, botUserId = "", botToken = "")
+    }
+
+    fun onBotUserIdChange(value: String) {
+        _uiState.value = _uiState.value.copy(botUserId = value)
+    }
+
+    fun onBotTokenChange(value: String) {
+        _uiState.value = _uiState.value.copy(botToken = value)
+    }
+
+    /**
+     * Signs in as the bot of an application service.
+     *
+     * The homeserver gives the client the credentials of the bot; they are used
+     * like the ones of an ordinary account, so the bot gets its own session.
+     */
+    fun loginAsBot() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            if (state.isLoading) return@launch
+            if (state.botUserId.isBlank() || state.botToken.isBlank()) {
+                _uiState.value = state.copy(error = strings.loginFieldsRequired)
+                return@launch
+            }
+            _uiState.value = state.copy(isLoading = true, error = null)
+            try {
+                val bot = withTimeout(LOGIN_TIMEOUT_MS) {
+                    authRepository.loginAsApplicationService(
+                        homeServer = state.homeServer,
+                        userId = state.botUserId.trim(),
+                        token = state.botToken.trim(),
+                    )
+                }.getOrThrow()
+                when (
+                    val result = matrixRepository.loginWithToken(
+                        homeServer = state.homeServer,
+                        userId = bot.userId,
+                        accessToken = bot.accessToken,
+                    )
+                ) {
+                    is LoginResult.Success -> {
+                        _uiStateSealed.value = UiState.Success(result.userId)
+                        _events.send(UiEvent.NavigateToHome)
+                    }
+                    is LoginResult.Error -> showLoginError(result.message)
+                }
+            } catch (e: TimeoutCancellationException) {
+                showLoginError(strings.authTimeout)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: LinkageError) {
+                logError("Login", "Matrix client dependency failed to load", e)
+                showLoginError(strings.authClientComponentFailed)
+            } catch (e: Exception) {
+                showLoginError(e.message ?: strings.loginAsBotFailed)
             } finally {
                 _uiState.value = _uiState.value.copy(isLoading = false)
             }

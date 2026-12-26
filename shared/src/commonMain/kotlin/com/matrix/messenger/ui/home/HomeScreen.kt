@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Workspaces
@@ -106,6 +107,7 @@ fun HomeScreen(
     onRoomClick: (String) -> Unit,
     onLogout: () -> Unit,
     onBridges: () -> Unit,
+    onBots: () -> Unit,
     onOpenSpaces: () -> Unit = {},
     onSettings: () -> Unit,
     onSearch: () -> Unit,
@@ -243,6 +245,14 @@ fun HomeScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text(strings.botsTitle) },
+                                leadingIcon = { Icon(Icons.Default.SmartToy, contentDescription = null) },
+                                onClick = {
+                                    avatarMenuExpanded = false
+                                    onBots()
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(strings.settings) },
                                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                 onClick = {
@@ -307,6 +317,14 @@ fun HomeScreen(
                                 onClick = {
                                     avatarMenuExpanded = false
                                     onBridges()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.botsTitle) },
+                                leadingIcon = { Icon(Icons.Default.SmartToy, contentDescription = null) },
+                                onClick = {
+                                    avatarMenuExpanded = false
+                                    onBots()
                                 }
                             )
                             DropdownMenuItem(

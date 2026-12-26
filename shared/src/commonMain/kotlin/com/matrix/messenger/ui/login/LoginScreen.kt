@@ -308,6 +308,16 @@ fun LoginScreen(
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = viewModel::openBotLogin,
+                        enabled = !uiState.isLoading,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text(strings.loginAsBot)
+                    }
+
                     if (FeatureFlags.isEnabled(FeatureFlag.SSO)) {
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
@@ -340,6 +350,52 @@ fun LoginScreen(
                 textAlign = TextAlign.Center
             )
         }
+    }
+
+    if (uiState.showBotLogin) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissBotLogin,
+            title = { Text(strings.loginAsBotTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(strings.loginAsBotDescription, style = MaterialTheme.typography.bodySmall)
+                    TextField(
+                        value = uiState.botUserId,
+                        onValueChange = viewModel::onBotUserIdChange,
+                        label = { Text(strings.usernameLabel) },
+                        placeholder = { Text("@bot:matrix.org") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ModernTextFieldColors(),
+                    )
+                    TextField(
+                        value = uiState.botToken,
+                        onValueChange = viewModel::onBotTokenChange,
+                        label = { Text(strings.loginAsBotToken) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ModernTextFieldColors(),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        keyboardController?.hide()
+                        viewModel.loginAsBot()
+                    },
+                    enabled = !uiState.isLoading,
+                ) {
+                    Text(strings.actionLogin)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissBotLogin) { Text(strings.cancel) }
+            },
+        )
     }
 
     uiState.ssoProviders?.let { providers ->

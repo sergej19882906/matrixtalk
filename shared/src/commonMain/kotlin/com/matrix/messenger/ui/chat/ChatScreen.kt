@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -202,6 +204,7 @@ fun ChatScreen(
     val broadcastPlaybackState by viewModel.broadcastPlayback.collectAsState()
     val myBroadcastState by viewModel.myBroadcast.collectAsState()
     val groupCallParticipants by viewModel.groupCallParticipants.collectAsState()
+val botCommands by viewModel.botCommands.collectAsState()
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var editingMessage by remember { mutableStateOf<Message?>(null) }
@@ -759,7 +762,9 @@ fun ChatScreen(
                     activeBeaconCount = activeBeacons.size,
                     onShowActiveBeacons = { showActiveBeaconsDialog = true },
                     canStartBroadcast = myBroadcastState == null && !uiState.isRecordingBroadcast,
-                    onStartBroadcast = { requestBroadcastMicPermission(false) }
+                    onStartBroadcast = { requestBroadcastMicPermission(false) },
+                    botCommands = botCommands,
+                    onCommandSelected = { command -> viewModel.onMessageInputChange(command + " ") },
                 )
             }
         }
@@ -845,6 +850,15 @@ fun ChatScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+                            if (uiState.hiddenBotMessages > 0 || uiState.showHiddenBotMessages) {
+                                item(key = "hidden_bot_messages") {
+                                    HiddenBotMessagesRow(
+                                        count = uiState.hiddenBotMessages,
+                                        shown = uiState.showHiddenBotMessages,
+                                        onToggle = { viewModel.toggleHiddenBotMessages() },
+                                    )
                                 }
                             }
                             items(
@@ -1548,7 +1562,7 @@ internal fun MessageItem(
                             fontWeight = FontWeight.SemiBold,
                             color = senderAccentColor(message.senderName, message.isMine)
                         )
-                        if (message.isBot) {
+                        if (message.showBotBadge) {
                             Spacer(modifier = Modifier.width(6.dp))
                             BotBadge()
                         }
@@ -2432,7 +2446,10 @@ private fun MessageInputBar(
     onShowActiveBeacons: () -> Unit = {},
     /** MSC3401: shown only when THIS user has no live broadcast in this room. */
     canStartBroadcast: Boolean = false,
-    onStartBroadcast: () -> Unit = {}
+    onStartBroadcast: () -> Unit = {},
+    /** The commands of the bots in the room; they complete the input. */
+    botCommands: List<String> = emptyList(),
+    onCommandSelected: (String) -> Unit = {},
 ) {
     val strings = rememberAppStrings()
     var emojiVisible by remember { mutableStateOf(false) }
@@ -2476,6 +2493,22 @@ private fun MessageInputBar(
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+            }
+            val matchingCommands = botCommands.filter { it.startsWith(value.trim()) }
+            if (matchingCommands.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    matchingCommands.forEach { command ->
+                        TextButton(onClick = { onCommandSelected(command) }) {
+                            Text(command, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -3103,6 +3136,22 @@ private fun senderAccentColor(senderName: String?, isMine: Boolean): Color {
     val key = (senderName ?: "?").trim().lowercase()
     val hash = key.fold(0) { acc, ch -> (acc * 31 + ch.code) and Int.MAX_VALUE }
     return SenderAccents[hash % SenderAccents.size]
+}
+
+/**
+ * The row that offers the messages of the muted bots.
+ *
+ * The messages are hidden while the bot is muted; the user can ask for them
+ * once and see what the bot said.
+ */
+@Composable
+private fun HiddenBotMessagesRow(count: Int, shown: Boolean, onToggle: () -> Unit) {
+    val strings = rememberAppStrings()
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(onClick = onToggle) {
+            Text(if (shown) strings.hideBotMessages else strings.hiddenBotMessages(count))
+        }
+    }
 }
 
 /** Small "БОТ" chip next to bot names (Element X style). */

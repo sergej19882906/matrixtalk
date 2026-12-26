@@ -634,6 +634,38 @@ interface AppStrings {
     fun bridgeSummary(id: String): String
     fun bridgeSetup(id: String): String
 
+    // Bots
+    val botsTitle: String
+    val botsDescription: String
+    val botsShowMessages: String
+    val botsEmpty: String
+    val botsAddAction: String
+    val botsAddTitle: String
+    val botsAddHint: String
+    val botsRemoveAction: String
+    val botsIsBot: String
+    val botsMute: String
+    val botsBadge: String
+    val botsCommands: String
+    val botsCommandsHint: String
+    val botsNetwork: String
+    val botsManual: String
+    val botsInvalidId: String
+    fun hiddenBotMessages(count: Int): String
+    val hideBotMessages: String
+    val bridgeRoomTitle: String
+    val bridgeRoomBot: String
+    val bridgeRoomCommands: String
+    val bridgeRoomSent: String
+    val failedToSendBridgeCommand: String
+
+    // Signing in as a bot (application service)
+    val loginAsBot: String
+    val loginAsBotTitle: String
+    val loginAsBotDescription: String
+    val loginAsBotToken: String
+    val loginAsBotFailed: String
+
     // Spaces and room directory
     val spaceFallback: String
     val copyLinkDesc: String

@@ -60,6 +60,7 @@ import com.matrix.messenger.ui.settings.PinLockScreen
 import com.matrix.messenger.data.repository.CallRepository
 import com.matrix.messenger.data.repository.GroupCallRepository
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.ui.bots.BotsScreen
 import com.matrix.messenger.ui.bridges.BridgesScreen
 import com.matrix.messenger.ui.call.CallScreen
 import com.matrix.messenger.ui.call.GroupCallScreen
@@ -199,6 +200,10 @@ fun AppNavigation(
 
         composable(Screen.Bridges.route) {
             BridgesScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(Screen.Bots.route) {
+            BotsScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(
@@ -565,6 +570,7 @@ private fun TwoPaneHome(
                 },
                 onOpenSpaces = { navController.navigate(Screen.Spaces.route) },
                 onBridges = { navController.navigate(Screen.Bridges.route) },
+                onBots = { navController.navigate(Screen.Bots.route) },
                 onSettings = { navController.navigate(Screen.Settings.route) },
                 onSearch = { navController.navigate(Screen.Search.route) },
                 onRoomsCatalog = { navController.navigate(Screen.RoomsCatalog.route) },
@@ -596,6 +602,7 @@ private fun TwoPaneHome(
                     },
                     onOpenSpaces = { navController.navigate(Screen.Spaces.route) },
                     onBridges = { navController.navigate(Screen.Bridges.route) },
+                onBots = { navController.navigate(Screen.Bots.route) },
                     onSettings = { navController.navigate(Screen.Settings.route) },
                     onSearch = { navController.navigate(Screen.Search.route) },
                     onRoomsCatalog = { navController.navigate(Screen.RoomsCatalog.route) },

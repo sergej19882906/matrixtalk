@@ -25,7 +25,9 @@ data class ChatRoom(
     /** Room manually marked unread via account data (m.marked_unread). */
     val isMarkedUnread: Boolean = false,
     /** Bridged network name from m.bridge room state. */
-    val bridge: String? = null
+    val bridge: String? = null,
+    /** The bot of the bridge, from the m.bridge room state. */
+    val bridgeBot: String? = null
 )
 
 /**
@@ -61,7 +63,11 @@ data class RoomSettingsInfo(
     val canInvite: Boolean = false,
     val canKick: Boolean = false,
     val canBan: Boolean = false,
-    val canChangePowerLevels: Boolean = false
+    val canChangePowerLevels: Boolean = false,
+    /** The network of the bridge this room is connected to; null for an ordinary room. */
+    val bridgeNetwork: String? = null,
+    /** The bot of the bridge of this room; null for an ordinary room. */
+    val bridgeBot: String? = null
 )
 
 /** Outbound proxy for all Matrix traffic (settings → network). */
@@ -117,8 +123,10 @@ data class RoomMemberInfo(
     val isSelf: Boolean,
     /** Raw m.room.member membership value: join / ban / leave / invite. */
     val membership: String = "join",
-    /** Member is a bot (Element-style heuristic). */
-    val isBot: Boolean = false
+    /** Member is a bot (the bot rules of the account, else the Element-style heuristic). */
+    val isBot: Boolean = false,
+    /** The badge is shown next to the name of the member. */
+    val showBotBadge: Boolean = false
 )
 
 /** Element-style bot detection: bridge bots and appservice users carry "bot" in id/name. */
@@ -172,8 +180,10 @@ data class Message(
     val myReactions: Set<String> = emptySet(),
     /** Parsed geo point for m.location messages. */
     val location: GeoLocation? = null,
-    /** Sender is a bot (Element-style heuristic: id/name contains "bot"). */
+    /** Sender is a bot (the bot rules of the account, else the Element-style heuristic). */
     val isBot: Boolean = false,
+    /** The badge is shown next to the name of the sender. */
+    val showBotBadge: Boolean = false,
     /** For CALL messages: true = video call, false = voice call. */
     val callIsVideo: Boolean? = null,
     /** Video preview frame (mxc) from Element senders / server thumbnails. */

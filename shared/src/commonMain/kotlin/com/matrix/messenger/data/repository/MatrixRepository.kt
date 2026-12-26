@@ -18,6 +18,8 @@ import net.folivo.trixnity.core.model.push.PushRuleKind
 import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.model.RoomSettingsInfo
 import com.matrix.messenger.data.model.RoomTrust
+import com.matrix.messenger.data.model.BotInfo
+import com.matrix.messenger.data.model.BotRules
 import com.matrix.messenger.data.model.RtcCallIntent
 import com.matrix.messenger.data.model.RtcMediaKeyState
 import com.matrix.messenger.data.model.RtcMemberInfo
@@ -64,6 +66,18 @@ interface MatrixRepository {
      * it by, and the index our own media is encrypted with.
      */
     val rtcMediaKeys: Flow<RtcMediaKeyState?>
+
+    /**
+     * The bot rules of the account: which bots are muted, which show a badge and
+     * which commands they understand.
+     */
+    val botRules: Flow<BotRules>
+
+    /** The bots the account knows: the bridge bots of its rooms and the added ones. */
+    val knownBots: Flow<List<BotInfo>>
+
+    /** Saves the bot rules of the account. */
+    suspend fun saveBotRules(rules: BotRules)
 
     /** The call notifications of the rooms: somebody asks us to join a call. */
     val rtcNotifications: Flow<RtcNotificationInfo>

@@ -192,7 +192,27 @@ interface AuthRepository {
 
     /** Parses the SSO redirect; null when [uri] is not an SSO callback. */
     fun parseSsoCallback(uri: String): SsoCallbackData?
+
+    /**
+     * Signs in as an application service (a bot).
+     *
+     * The homeserver knows the application service by its token, which travels in
+     * the `Authorization` header, so this call cannot use the login API of the
+     * SDK. [userId] is the local part of the bot or its full Matrix ID.
+     */
+    suspend fun loginAsApplicationService(
+        homeServer: String,
+        userId: String,
+        token: String,
+    ): Result<BotLogin>
 }
+
+/** The credentials of a bot after the application service login. */
+data class BotLogin(
+    val userId: String,
+    val deviceId: String?,
+    val accessToken: String,
+)
 
 /**
  * The SSO redirect arrives as a deep link while the login screen waits for it.

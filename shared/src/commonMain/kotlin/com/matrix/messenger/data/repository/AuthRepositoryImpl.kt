@@ -1,12 +1,15 @@
 package com.matrix.messenger.data.repository
 
+import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.platform.platformLabel
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.contentType
@@ -56,6 +59,48 @@ class AuthRepositoryImpl : AuthRepository {
         val domain = input.removePrefix("@").substringBefore(":")
         val discovered = runCatching { domain.serverDiscovery(httpClientFactory()).getOrNull() }.getOrNull()
         return discovered?.toString()?.trimEnd('/') ?: "https://$input"
+    }
+
+    override suspend fun loginAsApplicationService(
+        homeServer: String,
+        userId: String,
+        token: String,
+    ): Result<BotLogin> = runCatching {
+        val base = baseUrl(homeServer)
+        val response = http().post("$base/_matrix/client/v3/login") {
+            // The homeserver authenticates the application service by its token.
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    JsonObject.serializer(),
+                    buildJsonObject {
+                        put("type", "m.login.application_service")
+                        put(
+                            "identifier",
+                            buildJsonObject {
+                                put("type", "m.id.user")
+                                put("user", userId)
+                            },
+                        )
+                    },
+                ),
+            )
+        }
+        val body = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException(errorMessage(body))
+        }
+        val parsed = json.parseToJsonElement(body).jsonObject
+        val uid = parsed["user_id"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException(currentStrings.loginAsBotFailed)
+        val accessToken = parsed["access_token"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException(currentStrings.loginAsBotFailed)
+        BotLogin(
+            userId = uid,
+            deviceId = parsed["device_id"]?.jsonPrimitive?.contentOrNull,
+            accessToken = accessToken,
+        )
     }
 
     override suspend fun discover(homeServer: String): Result<AuthDiscovery> = runCatching {

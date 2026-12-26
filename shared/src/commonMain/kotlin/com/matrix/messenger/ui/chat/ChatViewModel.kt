@@ -7,6 +7,7 @@ import com.matrix.messenger.data.model.GeoLocation
 import com.matrix.messenger.data.model.PresenceInfo
 import com.matrix.messenger.data.model.ReadReceipt
 import com.matrix.messenger.data.model.Message
+import com.matrix.messenger.data.model.withBotRules
 import com.matrix.messenger.data.model.RoomTrust
 import com.matrix.messenger.data.model.StickerItem
 import com.matrix.messenger.data.model.StickerPack
@@ -27,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,7 +77,11 @@ data class ChatUiState(
     /** Room ids whose packs the user subscribed to (sticker pack management). */
     val packRooms: List<String> = emptyList(),
     /** Multi-select mode: event ids currently ticked for delete/forward. */
-    val selectedEventIds: Set<String> = emptySet()
+    val selectedEventIds: Set<String> = emptySet(),
+    /** Messages of muted bots that are hidden from the list. */
+    val hiddenBotMessages: Int = 0,
+    /** The messages of the muted bots are shown (the user asked for them). */
+    val showHiddenBotMessages: Boolean = false
 ) {
     /** Custom emoji (MSC2545 usage "emoticon") usable in reactions, deduped by shortcode. */
     val reactionEmotes: List<StickerItem>
@@ -132,6 +138,14 @@ class ChatViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VerificationUiState.Idle)
 
     /** Read receipts of other members keyed by the message event id. */
+    /** Whether the messages of the muted bots are shown in the list. */
+    private val showHiddenBots = MutableStateFlow(false)
+
+    private val _botCommands = MutableStateFlow<List<String>>(emptyList())
+
+    /** The commands of the bots in the room; they complete the input. */
+    val botCommands: StateFlow<List<String>> = _botCommands.asStateFlow()
+
     private val _readReceipts = MutableStateFlow<Map<String, List<ReadReceipt>>>(emptyMap())
     val readReceipts: StateFlow<Map<String, List<ReadReceipt>>> = _readReceipts.asStateFlow()
 
@@ -170,6 +184,7 @@ class ChatViewModel(
             stickerPacksLoadedForRoom = null
             roomScope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
             observeMessages(roomId)
+            observeBotCommands(roomId)
             observePeerPresence(roomId)
             observeGroupCall(roomId)
             if (!presencePublished) {
@@ -192,17 +207,62 @@ class ChatViewModel(
         ?: state.messages.takeIf { state.unreadSnapshotLoaded && state.initialUnreadCount > 0 && it.isNotEmpty() }
             ?.let { it[(it.size - state.initialUnreadCount).coerceAtLeast(0)].eventId }
 
+    /** Shows the messages of the muted bots again, or hides them. */
+    fun toggleHiddenBotMessages() {
+        showHiddenBots.value = !showHiddenBots.value
+    }
+
+    /** The commands the bots of the room understand; the input offers them. */
+    private fun observeBotCommands(roomId: String) {
+        roomScope?.launch {
+            try {
+                combine(
+                    matrixRepository.getRoomMembersFlow(roomId),
+                    matrixRepository.botRules,
+                ) { members, rules ->
+                    members.mapNotNull { member ->
+                        val rule = rules.ruleFor(member.userId, member.name)
+                        if (rule.isBot) rule.commands else null
+                    }.flatten().distinct().sorted()
+                }.collect { commands -> _botCommands.value = commands }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The commands are a convenience; the chat works without them.
+            }
+        }
+    }
+
     private fun observeMessages(roomId: String) {
         roomScope?.launch {
             try {
-                matrixRepository.getMessagesFlow(roomId).flowOn(Dispatchers.Default).collect { messages ->
+                combine(
+                    matrixRepository.getMessagesFlow(roomId),
+                    matrixRepository.botRules,
+                    showHiddenBots,
+                ) { messages, rules, showHidden -> Triple(messages, rules, showHidden) }
+                    .flowOn(Dispatchers.Default)
+                    .collect { (messages, rules, showHidden) ->
+                    // The messages of the muted bots are not shown; the user can ask for them.
+                    val hidden = if (showHidden) {
+                        emptyList()
+                    } else {
+                        messages.filter { rules.hidesMessages(it.senderId, it.senderName) }
+                    }
+                    val visible = if (hidden.isEmpty()) {
+                        messages
+                    } else {
+                        messages.filterNot { rules.hidesMessages(it.senderId, it.senderName) }
+                    }
                     val state = _uiState.value.copy(
-                        messages = messages.sortedBy { it.timestamp },
+                        messages = visible.sortedBy { it.timestamp }.map { it.withBotRules(rules) },
+                        hiddenBotMessages = hidden.size,
+                        showHiddenBotMessages = showHidden,
                         isLoading = false,
                         canLoadMore = matrixRepository.canLoadMoreMessages(roomId)
                     )
                     _uiState.value = state.copy(initialUnreadEventId = unreadAnchor(state))
-                    _uiStateSealed.value = UiState.Success(messages)
+                    _uiStateSealed.value = UiState.Success(visible)
                 }
             } catch (e: CancellationException) {
                 throw e
