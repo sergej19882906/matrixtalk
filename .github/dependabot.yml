@@ -8,9 +8,14 @@ updates:
     open-pull-requests-limit: 10
     groups:
       kotlin-compose:
+        # Only the plugins: the libraries of the org.jetbrains.kotlinx group
+        # have their own updates, so the ignore rules below really apply to them.
         patterns:
-          - "org.jetbrains.kotlin*"
-          - "org.jetbrains.compose*"
+          - "org.jetbrains.kotlin.android"
+          - "org.jetbrains.kotlin.multiplatform"
+          - "org.jetbrains.kotlin.plugin.compose"
+          - "org.jetbrains.kotlin.plugin.serialization"
+          - "org.jetbrains.compose"
       trixnity:
         patterns:
           - "io.github.robinmc*"
@@ -37,8 +42,9 @@ updates:
       #   - kotlinx-coroutines 1.10+ pulls the same kotlin-stdlib 2.3 metadata
       #   - kotlinx-datetime 0.8+ moves Clock.System to the stdlib kotlin.time.Clock
       #     and needs a source-level migration of the whole project
-      #   - coil 3.5+ is built with Kotlin 2.4 metadata; the coil update waits for
-      #     the Kotlin upgrade
+      #   - coil 3.4+ needs the stdlib of Kotlin 2.3+ (3.5+ pulls 2.4), which
+      #     the Kotlin 2.1.20 compiler cannot read; the coil update waits for the
+      #     Kotlin upgrade
       #   - coil 3.6.0+ pulls Compose 1.12.0, which needs Android Gradle plugin
       #     9.1+; 3.6.2+ additionally requires compileSdk 37
       #   - the Compose BOM of 2025+ pulls the same Kotlin 2.2+ artefacts
@@ -88,7 +94,7 @@ updates:
       - dependency-name: "io.insert-koin:koin-compose-viewmodel"
         versions: [">=4.0.4"]
       - dependency-name: "io.coil-kt.coil3:*"
-        versions: [">=3.5.0"]
+        versions: [">=3.4.0"]
       - dependency-name: "androidx.compose:compose-bom"
         versions: [">=2025.01.00"]
       - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
