@@ -259,6 +259,15 @@ interface MatrixRepository {
         caption: String? = null
     )
 
+    /**
+     * Sends a message with a media file that is already uploaded (mxc://).
+     * The local API of the bot uses it to send images and files.
+     */
+    suspend fun sendMediaMessage(roomId: String, mxcUrl: String, body: String, mimeType: String)
+
+    /** Sends a reaction to an event of a room (the room of the event is known). */
+    suspend fun sendReactionInRoom(roomId: String, eventId: String, reaction: String)
+
     suspend fun getRoomInfo(roomId: String): ChatRoom?
 
     /** Widgets embedded into the room from its `m.widgets` account data. */
@@ -273,6 +282,19 @@ interface MatrixRepository {
     suspend fun setRoomName(roomId: String, name: String)
     suspend fun setRoomTopic(roomId: String, topic: String)
     suspend fun setRoomAvatar(roomId: String, filePath: String)
+
+    /**
+     * Sets the message timer of the room (m.room.retention).
+     * [maxLifetimeMs] = null removes the timer.
+     */
+    suspend fun setRoomRetention(roomId: String, maxLifetimeMs: Long?)
+
+    /**
+     * Enables the encryption of the room (m.room.encryption, Megolm).
+     * The history of the room stays unencrypted.
+     */
+    suspend fun enableRoomEncryption(roomId: String)
+
     suspend fun kickUser(roomId: String, userId: String)
     suspend fun banUser(roomId: String, userId: String, reason: String? = null)
     suspend fun unbanUser(roomId: String, userId: String)

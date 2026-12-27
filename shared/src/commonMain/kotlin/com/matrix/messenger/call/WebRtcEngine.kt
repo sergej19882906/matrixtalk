@@ -59,6 +59,13 @@ interface WebRtcEngine {
 
     fun setSpeakerOn(speakerOn: Boolean)
 
+    /**
+     * Noise suppression of the microphone (with the echo cancellation).
+     * It is applied to the audio source of the next call, so it must be set
+     * before the call starts. The default is on.
+     */
+    fun setNoiseSuppression(enabled: Boolean) {}
+
     fun release()
 }
 

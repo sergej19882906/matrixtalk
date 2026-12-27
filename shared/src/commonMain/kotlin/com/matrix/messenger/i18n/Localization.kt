@@ -988,5 +988,112 @@ interface AppStrings {
     val compactChatListLabel: String
     val compactChatListDesc: String
     val failedToSaveDeviceSettings: String
+
+    // Drafts, sharing, threads, chat list, search, media, calls, retention
+    val draftLabel: String
+    val shareTitle: String
+    val shareChooseRoom: String
+    val shareEmpty: String
+    val shareSent: String
+    val shareFailed: String
+    val threadsTitle: String
+    val threadsEmpty: String
+    val archivedChats: String
+    val archiveRoom: String
+    val unarchiveRoom: String
+    val pinRoom: String
+    val unpinRoom: String
+    val hideMutedChats: String
+    val sortChats: String
+    val sortByActivity: String
+    val sortByUnread: String
+    val sortByName: String
+    val searchFilters: String
+    val searchFilterSender: String
+    val searchFilterRoom: String
+    val searchFilterDate: String
+    val searchDateAny: String
+    val searchDateToday: String
+    val searchDateWeek: String
+    val searchDateMonth: String
+    val searchFilterAllSenders: String
+    val searchFilterAllRooms: String
+    val searchClearFilters: String
+    val compressImages: String
+    val imageSaved: String
+    val imageSaveFailed: String
+    val failedUploads: String
+    val retryUpload: String
+    val uploadFailed: String
+    val callHistoryTitle: String
+    val callHistoryEmpty: String
+    val callMissed: String
+    val callIncomingCall: String
+    val callOutgoingCall: String
+    val callRingtoneLabel: String
+    val callRingtoneDesc: String
+    val callVibrationLabel: String
+    val callVibrationDesc: String
+    val noiseSuppressionLabel: String
+    val noiseSuppressionDesc: String
+    val callWaitingTitle: String
+    val callIncomingWaiting: String
+    val retentionTitle: String
+    val retentionOff: String
+    val retentionOneHour: String
+    val retentionOneDay: String
+    val retentionOneWeek: String
+    val retentionOneMonth: String
+    val retentionSaved: String
+    val failedToSetRetention: String
+    val enableEncryptionTitle: String
+    val enableEncryptionWarning: String
+    val enableEncryptionConfirm: String
+    val failedToEnableEncryption: String
+    val encryptionUnverifiedWarning: String
+    fun shareFilesCount(count: Int): String
+    fun threadRepliesCount(count: Int): String
+    fun retentionBanner(period: String): String
+    fun callDurationLabel(duration: String): String
+
+    // Profile, account and bot features
+    val accountNotificationsTitle: String
+    val accountNotificationsEnabled: String
+    val accountNotificationsEnabledDesc: String
+    val accountNotificationsSound: String
+    val accountNotificationsSoundDesc: String
+    val quietHoursTitle: String
+    val quietHoursDesc: String
+    val quietHoursFrom: String
+    val quietHoursTo: String
+    val sectionDeviceSettings: String
+    val deviceSettingsBackupDesc: String
+    val exportDeviceSettings: String
+    val importDeviceSettings: String
+    val deviceSettingsExported: String
+    val deviceSettingsImported: String
+    val failedToExportDeviceSettings: String
+    val failedToImportDeviceSettings: String
+    val channelMessagesSilent: String
+    val botTemplatesTitle: String
+    val botTemplatesDesc: String
+    val botTemplateCopy: String
+    val botTemplateCopied: String
+    val botTemplateSave: String
+    val botTemplateSaved: String
+    val botApiDocs: String
+    val botApiDocsDesc: String
+    val bridgeWizardTitle: String
+    val bridgeWizardStepBridge: String
+    val bridgeWizardStepRegistration: String
+    val bridgeWizardStepRun: String
+    val bridgeWizardHomeserver: String
+    val bridgeWizardBotUser: String
+    val bridgeWizardToken: String
+    val bridgeWizardGenerate: String
+    val bridgeWizardCopyYaml: String
+    val bridgeWizardCopyCommand: String
+    val bridgeWizardCopied: String
 }
+
 

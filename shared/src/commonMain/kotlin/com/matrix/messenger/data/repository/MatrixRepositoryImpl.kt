@@ -1794,6 +1794,10 @@ class MatrixRepositoryImpl : MatrixRepository {
                     val plsFlow = c.room.getState<PowerLevelsEventContent>(rId)
                     val bridgeFlow = c.room.getAllState(rId, com.matrix.messenger.data.bridge.BridgeEventContent::class)
                         .map { state -> state.values.firstNotNullOfOrNull { it.first()?.content } }
+                    val retentionFlow = c.room.getAllState(
+                        rId,
+                        com.matrix.messenger.data.retention.RoomRetentionEventContent::class
+                    ).map { state -> state.values.firstNotNullOfOrNull { it.first()?.content?.maxLifetimeMs } }
                     combine(
                         nameFlow,
                         topicFlow,
@@ -1835,6 +1839,9 @@ class MatrixRepositoryImpl : MatrixRepository {
                             bridgeBot = bridge?.bridgeBot,
                         )
                     }
+                        .combine(retentionFlow) { info, retention ->
+                            info.copy(retentionMaxLifetimeMs = retention)
+                        }
                 }
             }
         }
@@ -1967,6 +1974,66 @@ class MatrixRepositoryImpl : MatrixRepository {
             )
         }
         sendRoomEvent(c, rId, content)
+    }
+
+    override suspend fun sendMediaMessage(roomId: String, mxcUrl: String, body: String, mimeType: String) {
+        val c = requireClient()
+        val rId = RoomId(roomId)
+        require(mxcUrl.startsWith("mxc://")) { currentStrings.invalidStickerUrl }
+        val encryptedRoom = requireJoinedRoom(c, rId).encrypted
+        var url = mxcUrl
+        var fileInfo: EncryptedFile? = null
+        if (encryptedRoom) {
+            // The media of the bot is not encrypted for this room: it is
+            // re-encrypted and uploaded again with the key of the room.
+            val sourceBytes = c.media.getMedia(mxcUrl).getOrThrow().toByteArray()
+            val (info, encryptedBytes) = encryptMediaBytes(sourceBytes)
+            url = uploadBytes(
+                c,
+                encryptedBytes,
+                runCatching { ContentType.parse(mimeType) }
+                    .getOrElse { ContentType.Application.OctetStream }
+            )
+            fileInfo = info.copy(url = url)
+        }
+        val infoMime = mimeType.ifBlank { "application/octet-stream" }
+        val plainUrl = if (fileInfo == null) url else null
+        val content: RoomMessageEventContent = when {
+            infoMime.startsWith("image/") -> RoomMessageEventContent.FileBased.Image(
+                body = body,
+                info = ImageInfo(mimeType = infoMime),
+                url = plainUrl,
+                file = fileInfo,
+            )
+
+            infoMime.startsWith("video/") -> RoomMessageEventContent.FileBased.Video(
+                body = body,
+                info = VideoInfo(mimeType = infoMime),
+                url = plainUrl,
+                file = fileInfo,
+            )
+
+            infoMime.startsWith("audio/") -> RoomMessageEventContent.FileBased.Audio(
+                body = body,
+                info = AudioInfo(mimeType = infoMime),
+                url = plainUrl,
+                file = fileInfo,
+            )
+
+            else -> RoomMessageEventContent.FileBased.File(
+                body = body,
+                info = FileInfo(mimeType = infoMime),
+                url = plainUrl,
+                file = fileInfo,
+            )
+        }
+        sendRoomEvent(c, rId, content)
+    }
+
+    override suspend fun sendReactionInRoom(roomId: String, eventId: String, reaction: String) {
+        val c = requireClient()
+        c.room.sendMessage(RoomId(roomId)) { react(EventId(eventId), reaction) }
+        eventRoomMap[eventId] = roomId
     }
 
     override suspend fun getStickerPacks(roomId: String): List<com.matrix.messenger.data.model.StickerPack> {
@@ -2554,6 +2621,17 @@ class MatrixRepositoryImpl : MatrixRepository {
             .getOrElse { ContentType.Application.OctetStream }
         val mxc = uploadBytes(c, bytes, contentType)
         c.api.room.sendStateEvent(RoomId(roomId), AvatarEventContent(url = mxc))
+    }
+
+    override suspend fun setRoomRetention(roomId: String, maxLifetimeMs: Long?) {
+        requireClient().api.room.sendStateEvent(
+            RoomId(roomId),
+            com.matrix.messenger.data.retention.RoomRetentionEventContent(maxLifetimeMs = maxLifetimeMs)
+        )
+    }
+
+    override suspend fun enableRoomEncryption(roomId: String) {
+        requireClient().api.room.sendStateEvent(RoomId(roomId), EncryptionEventContent())
     }
 
     override suspend fun kickUser(roomId: String, userId: String) {

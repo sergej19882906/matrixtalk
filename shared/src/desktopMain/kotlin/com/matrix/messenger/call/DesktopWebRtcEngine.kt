@@ -66,6 +66,8 @@ private class DesktopWebRtcEngine : WebRtcEngine {
     private var factory: PeerConnectionFactory? = null
     private var peerConnection: RTCPeerConnection? = null
     private var audioTrackSource: AudioTrackSource? = null
+    /** The noise suppression of the microphone (device preference). */
+    private var noiseSuppressionEnabled = true
     private var localAudioTrack: AudioTrack? = null
     private var videoDeviceSource: VideoDeviceSource? = null
     private var screenCapturer: dev.onvoid.webrtc.media.video.desktop.ScreenCapturer? = null
@@ -181,6 +183,10 @@ private class DesktopWebRtcEngine : WebRtcEngine {
         // webrtc-java uses the default output device; per-device selection is a Phase 2.2/2.5 item.
     }
 
+    override fun setNoiseSuppression(enabled: Boolean) {
+        noiseSuppressionEnabled = enabled
+    }
+
     override fun release() {
         cleanupCall()
         runCatching { audioDeviceModule?.dispose() }
@@ -249,9 +255,9 @@ private class DesktopWebRtcEngine : WebRtcEngine {
         val pc = peerConnection ?: return
 
         val source = factory.createAudioSource(AudioOptions().apply {
-            echoCancellation = true
-            noiseSuppression = true
-            autoGainControl = true
+            echoCancellation = noiseSuppressionEnabled
+            noiseSuppression = noiseSuppressionEnabled
+            autoGainControl = noiseSuppressionEnabled
         })
         audioTrackSource = source
         val audioTrack = factory.createAudioTrack("matrixtalk-audio", source)

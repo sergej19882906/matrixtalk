@@ -118,6 +118,8 @@ val bridgeCommands by viewModel.bridgeCommands.collectAsState()
     var confirmLeave by remember { mutableStateOf(false) }
     var memberSearch by remember { mutableStateOf("") }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showRetentionDialog by remember { mutableStateOf(false) }
+    var showEncryptionDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -276,6 +278,51 @@ val bridgeCommands by viewModel.bridgeCommands.collectAsState()
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+            // Message timer of the room (m.room.retention).
+            SettingFieldRow(
+                label = strings.retentionTitle,
+                value = retentionLabel(info.retentionMaxLifetimeMs),
+                emptyHint = strings.retentionOff,
+                editable = info.canEdit,
+                onEdit = { showRetentionDialog = true }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+            // The encryption of the room can be switched on later (Element style).
+            if (!info.isEncrypted) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.LockOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.enableEncryptionTitle, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = strings.encryptionUnverifiedWarning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (info.canEdit) {
+                    Button(
+                        onClick = { showEncryptionDialog = true },
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    ) {
+                        Text(strings.enableEncryptionConfirm)
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            }
 
             // Share room link (matrix.to) — only when an alias exists
             val shareLink by viewModel.shareLink.collectAsState()
@@ -509,6 +556,80 @@ val bridgeCommands by viewModel.bridgeCommands.collectAsState()
         )
     }
 
+    // Message timer of the room.
+    if (showRetentionDialog) {
+        val current = settings?.retentionMaxLifetimeMs
+        AlertDialog(
+            onDismissRequest = { showRetentionDialog = false },
+            title = { Text(strings.retentionTitle) },
+            text = {
+                Column {
+                    com.matrix.messenger.data.retention.RetentionPeriod.entries.forEach { period ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showRetentionDialog = false
+                                    viewModel.setRetention(period.millis)
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = current == period.millis,
+                                onClick = {
+                                    showRetentionDialog = false
+                                    viewModel.setRetention(period.millis)
+                                }
+                            )
+                            Text(
+                                text = when (period) {
+                                    com.matrix.messenger.data.retention.RetentionPeriod.OFF -> strings.retentionOff
+                                    com.matrix.messenger.data.retention.RetentionPeriod.ONE_HOUR -> strings.retentionOneHour
+                                    com.matrix.messenger.data.retention.RetentionPeriod.ONE_DAY -> strings.retentionOneDay
+                                    com.matrix.messenger.data.retention.RetentionPeriod.ONE_WEEK -> strings.retentionOneWeek
+                                    com.matrix.messenger.data.retention.RetentionPeriod.ONE_MONTH -> strings.retentionOneMonth
+                                },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRetentionDialog = false }) { Text(strings.close) }
+            }
+        )
+    }
+
+    // The warning before the room is encrypted.
+    if (showEncryptionDialog) {
+        AlertDialog(
+            onDismissRequest = { showEncryptionDialog = false },
+            title = { Text(strings.enableEncryptionTitle) },
+            text = {
+                Column {
+                    Text(strings.enableEncryptionWarning)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = strings.encryptionUnverifiedWarning,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showEncryptionDialog = false
+                        viewModel.enableEncryption()
+                    }
+                ) { Text(strings.enableEncryptionConfirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEncryptionDialog = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
     // Invite dialog
     if (inviting) {
         var inviteUserId by remember { mutableStateOf("") }
@@ -697,6 +818,23 @@ private fun SettingFieldRow(
                 modifier = Modifier.size(18.dp)
             )
         }
+    }
+}
+
+/** The message timer of the room as a label (null = the timer is off). */
+private fun retentionLabel(maxLifetimeMs: Long?): String? {
+    val strings = currentStrings
+    val hour = com.matrix.messenger.data.retention.RetentionPeriod.ONE_HOUR.millis ?: return null
+    val day = com.matrix.messenger.data.retention.RetentionPeriod.ONE_DAY.millis ?: return null
+    val week = com.matrix.messenger.data.retention.RetentionPeriod.ONE_WEEK.millis ?: return null
+    val month = com.matrix.messenger.data.retention.RetentionPeriod.ONE_MONTH.millis ?: return null
+    return when {
+        maxLifetimeMs == null -> null
+        maxLifetimeMs <= hour -> strings.retentionOneHour
+        maxLifetimeMs <= day -> strings.retentionOneDay
+        maxLifetimeMs <= week -> strings.retentionOneWeek
+        maxLifetimeMs <= month -> strings.retentionOneMonth
+        else -> "${maxLifetimeMs / day} ${strings.retentionOneDay.lowercase()}"
     }
 }
 

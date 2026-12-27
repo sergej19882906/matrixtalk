@@ -196,6 +196,105 @@ actual fun appVersionName(): String = runCatching {
     info.versionName ?: com.matrix.messenger.build.BuildVersion.NAME
 }.getOrDefault(com.matrix.messenger.build.BuildVersion.NAME)
 
+actual fun vibrateIncomingCall() {
+    val context = appContext ?: return
+    runCatching {
+        val vibrator = vibratorOf(context) ?: return
+        if (!vibrator.hasVibrator()) return
+        // The classic ringtone pattern of a phone (0.5 s / 0.5 s / 1 s).
+        val pattern = longArrayOf(0, 500, 500, 1000)
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            vibrator.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(pattern, -1)
+        }
+    }
+}
+
+/** The vibrator of the device (the manager service since Android 12). */
+private fun vibratorOf(context: Context): android.os.Vibrator? {
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+        val manager = context.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE)
+            as? android.os.VibratorManager
+        return manager?.defaultVibrator
+    }
+    @Suppress("DEPRECATION")
+    return context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+}
+
+actual suspend fun compressImage(path: String, maxDimension: Int, quality: Int): String? {
+    val context = appContext ?: return null
+    return runCatching {
+        val bytes = readFileBytes(path)
+        val source = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: return@runCatching null
+        val longest = maxOf(source.width, source.height)
+        val scale = if (longest > maxDimension) maxDimension.toFloat() / longest else 1f
+        val width = (source.width * scale).toInt().coerceAtLeast(1)
+        val height = (source.height * scale).toInt().coerceAtLeast(1)
+        val scaled = android.graphics.Bitmap.createScaledBitmap(source, width, height, true)
+        val dir = java.io.File(context.cacheDir, "compressed").apply { mkdirs() }
+        val out = java.io.File(dir, "image-${System.currentTimeMillis()}.jpg")
+        java.io.FileOutputStream(out).use { stream ->
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, stream)
+        }
+        if (scaled != source) scaled.recycle()
+        source.recycle()
+        out.absolutePath
+    }.getOrNull()
+}
+
+actual fun botsDirectory(): String {
+    val context = appContext ?: error("Application context not initialized")
+    return java.io.File(context.filesDir, "bots").apply { mkdirs() }.absolutePath
+}
+
+actual fun saveBotTemplate(fileName: String, content: String): String? {
+    val context = appContext ?: return null
+    return runCatching {
+        val dir = java.io.File(context.filesDir, "bots").apply { mkdirs() }
+        val file = java.io.File(dir, fileName)
+        file.writeText(content)
+        file.absolutePath
+    }.getOrNull()
+}
+
+actual suspend fun saveMediaToGallery(path: String, fileName: String, mimeType: String): Boolean {    val context = appContext ?: return false
+    return runCatching {
+        val bytes = readFileBytes(path)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val resolver = context.contentResolver
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(
+                    android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_PICTURES + "/MatrixTalk"
+                )
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                values
+            ) ?: return@runCatching false
+            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return@runCatching false
+            values.clear()
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } else {
+            // Before Android 10 the gallery needs a runtime permission we do not
+            // ask for: the file goes to the app-specific pictures folder.
+            val dir = java.io.File(
+                context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
+                "MatrixTalk"
+            ).apply { mkdirs() }
+            java.io.File(dir, fileName).writeBytes(bytes)
+        }
+        true
+    }.getOrDefault(false)
+}
+
 actual fun setMessageNotificationsEnabled(enabled: Boolean) {
     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
         if (enabled) reconcilePushRegistration() else stopPushNotifications()

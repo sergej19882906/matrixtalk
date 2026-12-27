@@ -30,6 +30,9 @@ class CallViewModel(
     val session: StateFlow<CallSession?> = callRepository.currentCallSession
     val isSpeakerOn: StateFlow<Boolean> = callRepository.isSpeakerOn
 
+    /** A call that waits while this one is running (call waiting). */
+    val waitingCall: StateFlow<CallSession?> = callRepository.waitingCall
+
     val remoteVideoTrack = callRepository.remoteVideoTrack
     val localVideoTrack = callRepository.localVideoTrack
     val eglContext: Any? get() = callRepository.eglContext
@@ -85,6 +88,20 @@ class CallViewModel(
     fun rejectCall() {
         viewModelScope.launch {
             callRepository.rejectCall()
+        }
+    }
+
+    /** Answers the call that waits while this one is running. */
+    fun acceptWaitingCall() {
+        viewModelScope.launch {
+            callRepository.acceptWaitingCall()
+        }
+    }
+
+    /** Declines the call that waits while this one is running. */
+    fun rejectWaitingCall() {
+        viewModelScope.launch {
+            callRepository.rejectWaitingCall()
         }
     }
 

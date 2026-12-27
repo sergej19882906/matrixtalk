@@ -7,8 +7,10 @@ import com.matrix.messenger.data.repository.AuthRepositoryImpl
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.MatrixRepositoryImpl
 import com.matrix.messenger.ui.call.CallViewModel
+import com.matrix.messenger.ui.call.CallHistoryViewModel
 import com.matrix.messenger.ui.call.GroupCallViewModel
 import com.matrix.messenger.ui.chat.ChatViewModel
+import com.matrix.messenger.ui.chat.ThreadsViewModel
 import com.matrix.messenger.ui.spaces.SpacesViewModel
 import com.matrix.messenger.ui.home.HomeViewModel
 import com.matrix.messenger.ui.login.LoginViewModel
@@ -16,6 +18,7 @@ import com.matrix.messenger.ui.login.RegisterViewModel
 import com.matrix.messenger.ui.login.ForgotPasswordViewModel
 import com.matrix.messenger.ui.rooms.RoomsCatalogViewModel
 import com.matrix.messenger.ui.search.SearchViewModel
+import com.matrix.messenger.ui.share.ShareTargetViewModel
 import com.matrix.messenger.ui.settings.DevicesViewModel
 import com.matrix.messenger.ui.settings.SettingsViewModel
 import org.koin.compose.viewmodel.dsl.viewModel
@@ -45,8 +48,14 @@ val sharedModule = module {
     viewModelOf(::DevicesViewModel)
     viewModelOf(::SearchViewModel)
     viewModelOf(::RoomsCatalogViewModel)
+    viewModelOf(::ThreadsViewModel)
+    viewModelOf(::CallHistoryViewModel)
+    viewModelOf(::ShareTargetViewModel)
     viewModel { (roomId: String) ->
         com.matrix.messenger.ui.room.RoomSettingsViewModel(get(), roomId)
+    }
+    viewModel { (accountId: String) ->
+        com.matrix.messenger.ui.settings.AccountNotificationsViewModel(get(), accountId)
     }
     viewModel { (roomId: String) ->
         com.matrix.messenger.ui.room.RoomMediaViewModel(get(), roomId)

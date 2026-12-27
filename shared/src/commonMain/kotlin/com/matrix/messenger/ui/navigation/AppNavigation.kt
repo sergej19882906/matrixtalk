@@ -61,6 +61,7 @@ import com.matrix.messenger.data.repository.CallRepository
 import com.matrix.messenger.data.repository.DeviceSettings
 import com.matrix.messenger.data.repository.GroupCallRepository
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.data.share.ShareInbox
 import com.matrix.messenger.ui.bots.BotsScreen
 import com.matrix.messenger.ui.bridges.BridgesScreen
 import com.matrix.messenger.ui.call.CallScreen
@@ -91,6 +92,8 @@ fun AppNavigation(
     val matrixRepository: MatrixRepository = koinInject()
     val accounts by matrixRepository.accounts.collectAsState()
     val callNotificationsEnabled by DeviceSettings.callNotifications.collectAsState()
+    // The Android share sheet handed content to the app: it waits for a chat.
+    val sharedPayload by ShareInbox.payload.collectAsState()
 
     // After a sign-out another account takes over; only the last one leads to the login screen.
     val openAfterSignOut: () -> Unit = {
@@ -206,11 +209,38 @@ fun AppNavigation(
         }
 
         composable(Screen.Bridges.route) {
-            BridgesScreen(onNavigateBack = { navController.popBackStack() })
+            BridgesScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenWizard = { bridgeId ->
+                    navController.navigate(Screen.BridgeWizard.createRoute(bridgeId))
+                }
+            )
         }
 
         composable(Screen.Bots.route) {
-            BotsScreen(onNavigateBack = { navController.popBackStack() })
+            BotsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenTemplates = { navController.navigate(Screen.BotTemplates.route) }
+            )
+        }
+
+        composable(Screen.BotTemplates.route) {
+            com.matrix.messenger.ui.bots.BotTemplatesScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Screen.BridgeWizard.route,
+            arguments = listOf(
+                navArgument("bridgeId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val bridgeId = backStackEntry.arguments?.getString("bridgeId") ?: return@composable
+            com.matrix.messenger.ui.bridges.BridgeWizardScreen(
+                bridgeId = bridgeId,
+                onNavigateBack = { navController.popBackStack() }
+            )
         }
 
         composable(
@@ -382,6 +412,9 @@ fun AppNavigation(
             com.matrix.messenger.ui.settings.SettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onOpenSecurityPrivacy = { navController.navigate(Screen.SecurityPrivacy.route) },
+                onOpenAccountNotifications = { accountId ->
+                    navController.navigate(Screen.AccountNotifications.createRoute(accountId))
+                },
                 onLogout = openAfterSignOut
             )
         }
@@ -395,6 +428,19 @@ fun AppNavigation(
 
         composable(Screen.BlockedUsers.route) {
             com.matrix.messenger.ui.settings.BlockedUsersScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Screen.AccountNotifications.route,
+            arguments = listOf(
+                navArgument("accountId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val accountId = backStackEntry.arguments?.getString("accountId") ?: return@composable
+            com.matrix.messenger.ui.settings.AccountNotificationsScreen(
+                accountId = accountId,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
@@ -413,6 +459,35 @@ fun AppNavigation(
                 onNavigateBack = { navController.popBackStack() },
                 onOpenRoom = { roomId ->
                     navController.navigate(Screen.Chat.createRoute(roomId))
+                }
+            )
+        }
+
+        composable(Screen.Threads.route) {
+            com.matrix.messenger.ui.chat.ThreadsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenThread = { roomId, rootId ->
+                    navController.navigate(Screen.Thread.createRoute(roomId, rootId))
+                }
+            )
+        }
+
+        composable(Screen.CallHistory.route) {
+            com.matrix.messenger.ui.call.CallHistoryScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenRoom = { roomId ->
+                    navController.navigate(Screen.Chat.createRoute(roomId))
+                }
+            )
+        }
+
+        composable(Screen.Share.route) {
+            com.matrix.messenger.ui.share.ShareTargetScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenRoom = { roomId ->
+                    navController.navigate(Screen.Chat.createRoute(roomId)) {
+                        popUpTo(Screen.Share.route) { inclusive = true }
+                    }
                 }
             )
         }
@@ -464,10 +539,17 @@ fun AppNavigation(
     }
     }
 
+    // The share sheet of another app: the content waits for the chat it belongs to.
+    LaunchedEffect(sharedPayload, lockState.initialized, lockState.locked) {
+        if (sharedPayload == null) return@LaunchedEffect
+        if (!lockState.initialized || lockState.locked) return@LaunchedEffect
+        if (navController.currentDestination?.route == Screen.Share.route) return@LaunchedEffect
+        navController.navigate(Screen.Share.route)
+    }
+
     // A notification tapped while another screen is open (the home screen handles its own
     // case above) pushes the chat; the PIN gate and the nav graph are ready by now.
-    LaunchedEffect(pendingRoomId, lockState.initialized, lockState.locked) {
-        val roomId = pendingRoomId ?: return@LaunchedEffect
+    LaunchedEffect(pendingRoomId, lockState.initialized, lockState.locked) {        val roomId = pendingRoomId ?: return@LaunchedEffect
         if (!lockState.initialized || lockState.locked) return@LaunchedEffect
         if (navController.currentDestination?.route == Screen.Home.route) return@LaunchedEffect
         onPendingRoomConsumed()
@@ -590,6 +672,11 @@ private fun TwoPaneHome(
                 onSettings = { navController.navigate(Screen.Settings.route) },
                 onSearch = { navController.navigate(Screen.Search.route) },
                 onRoomsCatalog = { navController.navigate(Screen.RoomsCatalog.route) },
+                onOpenThreads = { navController.navigate(Screen.Threads.route) },
+                onOpenCallHistory = { navController.navigate(Screen.CallHistory.route) },
+                onOpenAccountNotifications = { accountId ->
+                    navController.navigate(Screen.AccountNotifications.createRoute(accountId))
+                },
                 onOpenSpace = { spaceId ->
                     navController.navigate(Screen.SpaceChildren.createRoute(spaceId, ""))
                 },
@@ -622,6 +709,11 @@ private fun TwoPaneHome(
                     onSettings = { navController.navigate(Screen.Settings.route) },
                     onSearch = { navController.navigate(Screen.Search.route) },
                     onRoomsCatalog = { navController.navigate(Screen.RoomsCatalog.route) },
+                    onOpenThreads = { navController.navigate(Screen.Threads.route) },
+                    onOpenCallHistory = { navController.navigate(Screen.CallHistory.route) },
+                    onOpenAccountNotifications = { accountId ->
+                        navController.navigate(Screen.AccountNotifications.createRoute(accountId))
+                    },
                     onOpenSpace = { spaceId ->
                         navController.navigate(Screen.SpaceChildren.createRoute(spaceId, ""))
                     },

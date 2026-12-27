@@ -6,6 +6,7 @@ import com.matrix.messenger.call.createWebRtcEngine
 import com.matrix.messenger.data.call.CallSignalingCommand
 import com.matrix.messenger.data.call.CallSignalingEvent
 import com.matrix.messenger.data.model.CallSession
+import com.matrix.messenger.data.model.CallHistoryEntry
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.data.model.CallState
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,16 @@ class CallRepository(
     private var currentCall: CallSession? = null
     private val _currentCall = MutableStateFlow<CallSession?>(null)
     val currentCallSession: StateFlow<CallSession?> = _currentCall.asStateFlow()
+
+    /** A call that waits while another call is running (call waiting). */
+    private val _waitingCall = MutableStateFlow<CallSession?>(null)
+    val waitingCall: StateFlow<CallSession?> = _waitingCall.asStateFlow()
+
+    /** When the current call was connected (epoch millis); null while it is not. */
+    private var connectedAt: Long? = null
+
+    /** The calls we started ourselves (an outgoing call of the history). */
+    private val outgoingCalls = mutableSetOf<String>()
 
     init {
         scope.launch {
@@ -96,8 +107,10 @@ class CallRepository(
                         is WebRtcEvent.IceCandidates -> matrixRepository.sendCallEvent(
                             call.roomId, CallSignalingCommand.Candidates(event.callId, event.candidates)
                         )
-                        is WebRtcEvent.ConnectionEstablished ->
+                        is WebRtcEvent.ConnectionEstablished -> {
+                            connectedAt = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
                             _callState.value = CallState.Connected(call.peerUserId, call.peerDisplayName)
+                        }
                         is WebRtcEvent.ConnectionFailed -> {
                             runCatching {
                                 matrixRepository.sendCallEvent(call.roomId, CallSignalingCommand.Hangup(call.callId))
@@ -126,23 +139,51 @@ class CallRepository(
         val active = currentCall
         // A repeated invite for the same session must not reject that session.
         if (active != null && matches(active, event)) return
-        if (active != null || matrixRepository.isRoomMuted(event.roomId) ||
-            !DeviceSettings.callNotifications.value
-        ) {
+        if (matrixRepository.isRoomMuted(event.roomId) || !DeviceSettings.callNotifications.value) {
             runCatching {
                 matrixRepository.sendCallEvent(event.roomId, CallSignalingCommand.Reject(event.callId))
             }
+            recordMissedCall(event)
             return
         }
-        currentCall = CallSession(
+        val session = CallSession(
             callId = event.callId, roomId = event.roomId,
             peerUserId = event.fromUserId, peerDisplayName = event.fromUserId,
             isVideo = event.isVideo,
             startTime = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
             offerSdp = event.offerSdp
         )
+        if (active != null) {
+            // Call waiting: the second call waits until the running one is over.
+            if (_waitingCall.value == null) {
+                _waitingCall.value = session
+            } else {
+                // Only one call can wait: the others are declined at once.
+                runCatching {
+                    matrixRepository.sendCallEvent(event.roomId, CallSignalingCommand.Reject(event.callId))
+                }
+            }
+            return
+        }
+        currentCall = session
         _currentCall.value = currentCall
         _callState.value = CallState.Incoming(event.fromUserId, event.fromUserId)
+    }
+
+    /** A call that nobody answered (muted room or notifications off). */
+    private fun recordMissedCall(event: CallSignalingEvent.Incoming) {
+        val entry = CallHistoryEntry(
+            callId = event.callId,
+            roomId = event.roomId,
+            peerUserId = event.fromUserId ?: "",
+            peerName = event.fromUserId ?: "",
+            isVideo = event.isVideo,
+            isOutgoing = false,
+            timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+            durationMs = 0L,
+            missed = true,
+        )
+        scope.launch { runCatching { DeviceSettings.addCallHistory(entry) } }
     }
 
     suspend fun startCall(
@@ -159,6 +200,7 @@ class CallRepository(
             startTime = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
             hasScreenShare = screenShareSourceId != null
         )
+        outgoingCalls.add(callId)
         _currentCall.value = currentCall
         _callState.value = CallState.Outgoing(peerUserId, peerName)
         engine.initialize()
@@ -183,6 +225,8 @@ class CallRepository(
         val (videoDevice, audioInputDevice) = mediaPreferences()
         engine.preferredVideoDevice = videoDevice
         engine.preferredAudioInputDevice = audioInputDevice
+        // The noise suppression of the microphone is a device preference.
+        engine.setNoiseSuppression(DeviceSettings.noiseSuppressionEnabled.value)
     }
 
     private suspend fun prepareIceServers() {
@@ -217,14 +261,68 @@ class CallRepository(
         reset()
     }
 
-    private fun reset() {
+    private fun reset(recordHistory: Boolean = true, promoteWaiting: Boolean = true) {
+        val call = currentCall
+        if (recordHistory && call != null) recordCallHistory(call)
         runCatching { com.matrix.messenger.platform.stopCallScreenShareForeground() }
         currentCall = null
         _currentCall.value = null
+        connectedAt = null
         _callState.value = CallState.Idle
         _isMuted.value = false
         _isVideoOff.value = false
         _isSpeakerOn.value = true
+        outgoingCalls.remove(call?.callId)
+        // A call that waited during the running one rings now.
+        if (promoteWaiting) promoteWaitingCall()
+    }
+
+    /** The call that waited during the running one becomes the current one. */
+    private fun promoteWaitingCall() {
+        val waiting = _waitingCall.value ?: return
+        _waitingCall.value = null
+        currentCall = waiting
+        _currentCall.value = waiting
+        _callState.value = CallState.Incoming(waiting.peerUserId, waiting.peerDisplayName)
+    }
+
+    /** The finished (or missed) call goes into the history of the device. */
+    private fun recordCallHistory(call: CallSession, connectedAtMs: Long? = connectedAt) {
+        val endedAt = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val connected = connectedAtMs
+        val entry = CallHistoryEntry(
+            callId = call.callId,
+            roomId = call.roomId,
+            peerUserId = call.peerUserId,
+            peerName = call.peerDisplayName,
+            isVideo = call.isVideo,
+            isOutgoing = call.callId in outgoingCalls,
+            timestamp = call.startTime,
+            durationMs = if (connected != null) (endedAt - connected).coerceAtLeast(0L) else 0L,
+            missed = connected == null,
+        )
+        scope.launch { runCatching { DeviceSettings.addCallHistory(entry) } }
+    }
+
+    /** Answers the call that waited during the running one. */
+    suspend fun acceptWaitingCall() = callMutex.withLock {
+        val waiting = _waitingCall.value ?: return@withLock
+        if (currentCall != null) return@withLock
+        _waitingCall.value = null
+        currentCall = waiting
+        _currentCall.value = waiting
+        _callState.value = CallState.Incoming(waiting.peerUserId, waiting.peerDisplayName)
+    }
+
+    /** Declines the call that waited during the running one. */
+    suspend fun rejectWaitingCall() = callMutex.withLock {
+        val waiting = _waitingCall.value ?: return@withLock
+        _waitingCall.value = null
+        runCatching {
+            matrixRepository.sendCallEvent(waiting.roomId, CallSignalingCommand.Reject(waiting.callId))
+        }
+        // The waiting call was never connected: it is a missed one.
+        recordCallHistory(waiting, connectedAtMs = null)
     }
 
     fun toggleMute(isMuted: Boolean) {
@@ -245,7 +343,7 @@ class CallRepository(
         released = true
         scope.cancel()
         engine.release()
-        reset()
+        reset(recordHistory = false, promoteWaiting = false)
     }
 
     fun getCurrentCallId(): String? = currentCall?.callId

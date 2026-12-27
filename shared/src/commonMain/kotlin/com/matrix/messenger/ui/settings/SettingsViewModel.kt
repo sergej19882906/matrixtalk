@@ -46,6 +46,18 @@ data class SettingsUiState(
     val sendReadReceipts: Boolean = true,
     /** Show incoming calls and group-call invitations with sound. */
     val callNotificationsEnabled: Boolean = true,
+    /** Play a ringtone for incoming calls. */
+    val callRingtoneEnabled: Boolean = true,
+    /** Vibrate for incoming calls. */
+    val callVibrationEnabled: Boolean = true,
+    /** Remove the background noise of the microphone in calls. */
+    val noiseSuppressionEnabled: Boolean = true,
+    /** The images are compressed before they are sent. */
+    val compressImages: Boolean = true,
+    /** The account the app works with. */
+    val activeAccountId: String? = null,
+    /** The muted chats are hidden from the chat list. */
+    val hideMutedChats: Boolean = false,
     val language: AppLanguage = AppLanguage.RU,
     val featureFlags: Map<FeatureFlag, Boolean> = emptyMap(),
     val notificationsEnabled: Boolean = true,
@@ -158,6 +170,11 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
+            matrixRepository.accounts.collect { snapshot ->
+                _uiState.update { it.copy(activeAccountId = snapshot?.activeAccountId) }
+            }
+        }
+        viewModelScope.launch {
             ThemeManager.mode.collect { mode ->
                 _uiState.value = _uiState.value.copy(themeMode = mode)
             }
@@ -195,6 +212,31 @@ class SettingsViewModel(
         viewModelScope.launch {
             DeviceSettings.callNotifications.collect { enabled ->
                 _uiState.update { it.copy(callNotificationsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.callRingtoneEnabled.collect { enabled ->
+                _uiState.update { it.copy(callRingtoneEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.callVibrationEnabled.collect { enabled ->
+                _uiState.update { it.copy(callVibrationEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.noiseSuppressionEnabled.collect { enabled ->
+                _uiState.update { it.copy(noiseSuppressionEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.compressImages.collect { enabled ->
+                _uiState.update { it.copy(compressImages = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.hideMutedChats.collect { enabled ->
+                _uiState.update { it.copy(hideMutedChats = enabled) }
             }
         }
         viewModelScope.launch {
@@ -300,6 +342,79 @@ class SettingsViewModel(
     fun setCallNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             attempt(currentStrings.failedToSaveNotificationSettings) { DeviceSettings.setCallNotifications(enabled) }
+        }
+    }
+
+    /** The ringtone of incoming calls. */
+    fun setCallRingtoneEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveDeviceSettings) { DeviceSettings.setCallRingtoneEnabled(enabled) }
+        }
+    }
+
+    /** The vibration of incoming calls. */
+    fun setCallVibrationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveDeviceSettings) { DeviceSettings.setCallVibrationEnabled(enabled) }
+        }
+    }
+
+    /** The noise suppression of the microphone in calls. */
+    fun setNoiseSuppressionEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveDeviceSettings) { DeviceSettings.setNoiseSuppressionEnabled(enabled) }
+        }
+    }
+
+    /** The images are compressed before they are sent. */
+    fun setCompressImages(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveDeviceSettings) { DeviceSettings.setCompressImages(enabled) }
+        }
+    }
+
+    /** The muted chats leave the chat list. */
+    fun setHideMutedChats(enabled: Boolean) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToSaveDeviceSettings) { DeviceSettings.setHideMutedChats(enabled) }
+        }
+    }
+
+    /** Writes the settings of the device into a file the user can keep. */
+    fun exportDeviceSettings() {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToExportDeviceSettings) {
+                val bytes = DeviceSettings.exportBackup()
+                com.matrix.messenger.platform.exportFile("matrixtalk-settings.json", bytes)
+                _uiState.update { it.copy(accountMessage = currentStrings.deviceSettingsExported) }
+            }
+        }
+    }
+
+    /** Applies a backup of the settings of the device to this device. */
+    fun importDeviceSettings(filePath: String) {
+        viewModelScope.launch {
+            attempt(currentStrings.failedToImportDeviceSettings) {
+                val bytes = com.matrix.messenger.platform.readFileBytes(filePath)
+                val backup = DeviceSettings.importBackup(bytes)
+                // The theme and the language own their part of the settings.
+                backup.themeMode?.let { mode ->
+                    runCatching { ThemeManager.set(ThemeMode.valueOf(mode)) }
+                }
+                backup.themePalette?.let { palette ->
+                    runCatching { ThemeManager.set(ThemePalette.valueOf(palette)) }
+                }
+                backup.language?.let { code ->
+                    runCatching { Localization.setLanguage(AppLanguage.fromCode(code)) }
+                }
+                backup.messageFontSize?.let { size ->
+                    runCatching { ChatDisplayManager.setFontSize(MessageFontSize.valueOf(size)) }
+                }
+                backup.messageBubbles?.let { bubbles ->
+                    runCatching { ChatDisplayManager.setBubbles(bubbles) }
+                }
+                _uiState.update { it.copy(accountMessage = currentStrings.deviceSettingsImported) }
+            }
         }
     }
 

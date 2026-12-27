@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.HowToVote
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TextFormat
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
@@ -466,7 +468,7 @@ val messageBubbles by ChatDisplayManager.bubbles.collectAsState()
                 images = viewerImages,
                 startMessageId = viewerMessageId,
                 onDismiss = { viewModel.closeImageViewer() },
-                onDownload = { msg -> viewModel.openAttachment(msg) }
+                onDownload = { msg -> viewModel.saveToGallery(msg) }
             )
         }
     }
@@ -801,6 +803,17 @@ val messageBubbles by ChatDisplayManager.bubbles.collectAsState()
                     Icon(Icons.Default.Close, contentDescription = strings.closeSearch)
                 }
             }
+        }
+        // The message timer of the room and the files whose upload failed.
+        uiState.retentionMaxLifetimeMs?.let { lifetime ->
+            RetentionBanner(period = retentionPeriodLabel(lifetime))
+        }
+        if (uiState.failedUploads.isNotEmpty()) {
+            FailedUploadsBanner(
+                uploads = uiState.failedUploads,
+                onRetry = viewModel::retryUpload,
+                onDismiss = viewModel::dismissFailedUpload
+            )
         }
         Box(
             modifier = Modifier
@@ -3175,3 +3188,98 @@ fun BotBadge() {
     )
 }
 
+
+/**
+ * The message timer of the room: the user sees how long the messages of this
+ * chat live before the server deletes them.
+ */
+@Composable
+private fun RetentionBanner(period: String) {
+    val strings = rememberAppStrings()
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Timer,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = strings.retentionBanner(period),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+/** Files whose upload failed: the user can send them again or drop them. */
+@Composable
+private fun FailedUploadsBanner(
+    uploads: List<FailedUpload>,
+    onRetry: (FailedUpload) -> Unit,
+    onDismiss: (FailedUpload) -> Unit
+) {
+    val strings = rememberAppStrings()
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.ErrorOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = strings.failedUploads,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            uploads.forEach { upload ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = upload.filePath.substringAfterLast('/').substringAfterLast('\\'),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onRetry(upload) }) { Text(strings.retryUpload) }
+                    TextButton(onClick = { onDismiss(upload) }) { Text(strings.remove) }
+                }
+            }
+        }
+    }
+}
+
+/** The period of the message timer as a human-readable label. */
+private fun retentionPeriodLabel(maxLifetimeMs: Long): String {
+    val strings = com.matrix.messenger.i18n.currentStrings
+    val hour = com.matrix.messenger.data.retention.RetentionPeriod.ONE_HOUR.millis ?: return ""
+    val day = com.matrix.messenger.data.retention.RetentionPeriod.ONE_DAY.millis ?: return ""
+    val week = com.matrix.messenger.data.retention.RetentionPeriod.ONE_WEEK.millis ?: return ""
+    val month = com.matrix.messenger.data.retention.RetentionPeriod.ONE_MONTH.millis ?: return ""
+    return when {
+        maxLifetimeMs <= hour -> strings.retentionOneHour
+        maxLifetimeMs <= day -> strings.retentionOneDay
+        maxLifetimeMs <= week -> strings.retentionOneWeek
+        maxLifetimeMs <= month -> strings.retentionOneMonth
+        else -> "${maxLifetimeMs / day} ${strings.retentionOneDay.lowercase()}"
+    }
+}

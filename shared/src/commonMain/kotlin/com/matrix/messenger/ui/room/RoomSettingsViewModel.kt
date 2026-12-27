@@ -149,6 +149,25 @@ class RoomSettingsViewModel(
         }
     }
 
+    /**
+     * Sets the message timer of the room (m.room.retention).
+     * A null [maxLifetimeMs] removes the timer.
+     */
+    fun setRetention(maxLifetimeMs: Long?) {
+        launchAction(currentStrings.failedToSetRetention) {
+            matrixRepository.setRoomRetention(roomId, maxLifetimeMs)
+            _message.value = currentStrings.retentionSaved
+        }
+    }
+
+    /** Enables the encryption of the room (m.room.encryption). */
+    fun enableEncryption() {
+        launchAction(currentStrings.failedToEnableEncryption) {
+            matrixRepository.enableRoomEncryption(roomId)
+            _message.value = currentStrings.encryptionEnabled
+        }
+    }
+
     fun inviteUser(userId: String) {
         launchAction(currentStrings.failedToInviteUser) {
             matrixRepository.inviteUserToRoom(roomId, userId)

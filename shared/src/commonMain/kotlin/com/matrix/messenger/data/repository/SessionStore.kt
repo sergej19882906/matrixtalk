@@ -1,5 +1,6 @@
 package com.matrix.messenger.data.repository
 
+import com.matrix.messenger.data.model.CallHistoryEntry
 import com.matrix.messenger.data.model.ProxySettings
 import com.matrix.messenger.platform.readFileBytesIfExists
 import com.matrix.messenger.platform.sessionStorePath
@@ -90,7 +91,27 @@ open class SessionPreferencesStore(
         val sendReadReceipts: Boolean? = null,
         val callNotificationsEnabled: Boolean? = null,
         val showUnreadCounts: Boolean? = null,
-        val compactChatList: Boolean? = null
+        val compactChatList: Boolean? = null,
+        /** Unsent message drafts per room id. */
+        val chatDrafts: Map<String, String>? = null,
+        /** Rooms archived by the user (hidden from the main chat list). */
+        val archivedRooms: List<String>? = null,
+        /** Rooms pinned to the top of the chat list. */
+        val pinnedRooms: List<String>? = null,
+        /** Muted rooms are hidden from the chat list. */
+        val hideMutedChats: Boolean? = null,
+        /** Sort mode of the chat list (activity / unread / name). */
+        val chatSortMode: String? = null,
+        /** Finished and missed calls of this device. */
+        val callHistory: List<CallHistoryEntry>? = null,
+        /** Ringtone of incoming calls. */
+        val callRingtoneEnabled: Boolean? = null,
+        /** Vibration of incoming calls. */
+        val callVibrationEnabled: Boolean? = null,
+        /** Noise suppression of the microphone in calls. */
+        val noiseSuppressionEnabled: Boolean? = null,
+        /** The images are compressed before they are sent. */
+        val compressImages: Boolean? = null
     ) {
         fun pinState() = StoredPinState(pinHash, pinFailedAttempts, pinRetryAtEpochMillis)
 
@@ -241,6 +262,64 @@ open class SessionPreferencesStore(
     suspend fun readCompactChatList(): Boolean? = mutex.withLock { load().compactChatList }
     suspend fun saveCompactChatList(enabled: Boolean) = mutex.withLock {
         save(load().copy(compactChatList = enabled))
+    }
+
+    /** Unsent drafts of the composer per room id. */
+    suspend fun readChatDrafts(): Map<String, String> = mutex.withLock { load().chatDrafts.orEmpty() }
+    suspend fun saveChatDrafts(drafts: Map<String, String>) = mutex.withLock {
+        save(load().copy(chatDrafts = drafts.ifEmpty { null }))
+    }
+
+    /** Rooms the user archived. */
+    suspend fun readArchivedRooms(): List<String> = mutex.withLock { load().archivedRooms.orEmpty() }
+    suspend fun saveArchivedRooms(rooms: List<String>) = mutex.withLock {
+        save(load().copy(archivedRooms = rooms.ifEmpty { null }))
+    }
+
+    /** Rooms the user pinned to the top of the chat list. */
+    suspend fun readPinnedRooms(): List<String> = mutex.withLock { load().pinnedRooms.orEmpty() }
+    suspend fun savePinnedRooms(rooms: List<String>) = mutex.withLock {
+        save(load().copy(pinnedRooms = rooms.ifEmpty { null }))
+    }
+
+    /** Muted rooms are hidden from the chat list; null = never configured (shown). */
+    suspend fun readHideMutedChats(): Boolean? = mutex.withLock { load().hideMutedChats }
+    suspend fun saveHideMutedChats(enabled: Boolean) = mutex.withLock {
+        save(load().copy(hideMutedChats = enabled))
+    }
+
+    /** Sort mode of the chat list; null = the default one. */
+    suspend fun readChatSortMode(): String? = mutex.withLock { load().chatSortMode }
+    suspend fun saveChatSortMode(mode: String) = mutex.withLock { save(load().copy(chatSortMode = mode)) }
+
+    /** Finished and missed calls of this device (newest first). */
+    suspend fun readCallHistory(): List<CallHistoryEntry> = mutex.withLock { load().callHistory.orEmpty() }
+    suspend fun saveCallHistory(entries: List<CallHistoryEntry>) = mutex.withLock {
+        save(load().copy(callHistory = entries.ifEmpty { null }))
+    }
+
+    /** Ringtone of incoming calls; null = never configured (played). */
+    suspend fun readCallRingtoneEnabled(): Boolean? = mutex.withLock { load().callRingtoneEnabled }
+    suspend fun saveCallRingtoneEnabled(enabled: Boolean) = mutex.withLock {
+        save(load().copy(callRingtoneEnabled = enabled))
+    }
+
+    /** Vibration of incoming calls; null = never configured (vibrated). */
+    suspend fun readCallVibrationEnabled(): Boolean? = mutex.withLock { load().callVibrationEnabled }
+    suspend fun saveCallVibrationEnabled(enabled: Boolean) = mutex.withLock {
+        save(load().copy(callVibrationEnabled = enabled))
+    }
+
+    /** Noise suppression of the microphone; null = never configured (on). */
+    suspend fun readNoiseSuppressionEnabled(): Boolean? = mutex.withLock { load().noiseSuppressionEnabled }
+    suspend fun saveNoiseSuppressionEnabled(enabled: Boolean) = mutex.withLock {
+        save(load().copy(noiseSuppressionEnabled = enabled))
+    }
+
+    /** The images are compressed before they are sent; null = never configured (on). */
+    suspend fun readCompressImages(): Boolean? = mutex.withLock { load().compressImages }
+    suspend fun saveCompressImages(enabled: Boolean) = mutex.withLock {
+        save(load().copy(compressImages = enabled))
     }
 
     suspend fun readLanguage(): String? = mutex.withLock { load().language }

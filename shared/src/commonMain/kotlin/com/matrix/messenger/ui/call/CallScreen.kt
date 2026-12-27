@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,7 +27,9 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,8 +98,9 @@ fun CallScreen(
 
     // Ring while the call is incoming (unless call notifications are turned off).
     val callNotificationsEnabled by DeviceSettings.callNotifications.collectAsState()
-    DisposableEffect(callState, callNotificationsEnabled) {
-        if (callState is CallState.Incoming && callNotificationsEnabled) {
+    val ringtoneEnabled by DeviceSettings.callRingtoneEnabled.collectAsState()
+    DisposableEffect(callState, callNotificationsEnabled, ringtoneEnabled) {
+        if (callState is CallState.Incoming && callNotificationsEnabled && ringtoneEnabled) {
             val stopRingtone = startIncomingCallRingtone()
             onDispose { stopRingtone() }
         } else {
@@ -104,7 +108,33 @@ fun CallScreen(
         }
     }
 
+    // The device vibrates when a call comes in (unless it was turned off).
+    val vibrationEnabled by DeviceSettings.callVibrationEnabled.collectAsState()
+    LaunchedEffect(callState, vibrationEnabled) {
+        if (callState is CallState.Incoming && vibrationEnabled) {
+            com.matrix.messenger.platform.vibrateIncomingCall()
+        }
+    }
+
+    // A second call that waits while this one is running.
+    val waitingCall by viewModel.waitingCall.collectAsState()
+
     Box(modifier = Modifier.fillMaxSize()) {
+        // The call that waits: the user decides after this call is over.
+        waitingCall?.let { waiting ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(16.dp)
+            ) {
+                WaitingCallBanner(
+                    peerName = waiting.peerDisplayName,
+                    onAccept = viewModel::acceptWaitingCall,
+                    onReject = viewModel::rejectWaitingCall
+                )
+            }
+        }
         if (isVideo && remoteTrack != null) {
             VideoTrackView(
                 track = remoteTrack,
@@ -245,5 +275,45 @@ private fun CallButton(
             tint = Color.White,
             modifier = Modifier.size(iconSize.dp)
         )
+    }
+}
+
+/**
+ * The card of the call that waits while another one is running: the user
+ * answers it later (call waiting).
+ */
+@Composable
+private fun WaitingCallBanner(
+    peerName: String,
+    onAccept: () -> Unit,
+    onReject: () -> Unit
+) {
+    val strings = rememberAppStrings()
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = strings.callWaitingTitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = peerName.ifBlank { strings.callIncomingWaiting },
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onReject) { Text(strings.decline) }
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(onClick = onAccept) { Text(strings.accept) }
+            }
+        }
     }
 }

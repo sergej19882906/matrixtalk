@@ -22,6 +22,7 @@ import androidx.navigation.compose.rememberNavController
 import com.matrix.messenger.config.FeatureFlags
 import com.matrix.messenger.data.deeplink.parseDeepLink
 import com.matrix.messenger.data.model.RoomNotificationLevel
+import com.matrix.messenger.data.model.currentHourOfDay
 import com.matrix.messenger.data.push.shouldNotify
 import com.matrix.messenger.data.repository.AccountStorage
 import com.matrix.messenger.data.repository.MatrixRepository
@@ -107,6 +108,10 @@ fun main(args: Array<String>) {
                         val levels = prefs.readRoomNotificationLevels()
                         val defaultLevel = prefs.readDefaultNotificationLevel()
                         for (event in result.notifications) {
+                            // Every account has its own notification settings.
+                            val notificationSettings = prefs.readNotificationSettings()
+                            if (!notificationSettings.notificationsOn) continue
+                            if (notificationSettings.isQuiet(currentHourOfDay())) continue
                             val level = RoomNotificationLevel.fromStored(levels[event.roomId] ?: defaultLevel)
                             if (!shouldNotify(event, account.userId, true, level, event.roomId in muted)) continue
                             val dedupKey = "${account.userId}|${event.roomId}|${event.eventId}"

@@ -85,6 +85,38 @@ expect fun logError(tag: String, message: String, throwable: Throwable? = null)
 /** Starts the incoming-call ringtone; returns a stop handle. No-op on platforms without audio. */
 expect fun startIncomingCallRingtone(): () -> Unit
 
+/**
+ * Vibrates the device for an incoming call.
+ * No-op on platforms without vibration (desktop).
+ */
+expect fun vibrateIncomingCall()
+
+/**
+ * Compresses an image for sending: the copy is written into the cache
+ * directory and its path is returned. Null when the file is not an image
+ * or cannot be decoded.
+ */
+expect suspend fun compressImage(
+    path: String,
+    maxDimension: Int = 1920,
+    quality: Int = 80
+): String?
+
+/**
+ * Saves a media file into the gallery (the Pictures folder) of the device.
+ * False when the file could not be saved.
+ */
+expect suspend fun saveMediaToGallery(path: String, fileName: String, mimeType: String): Boolean
+
+/**
+ * Writes a bot program into the bot directory of the device and returns its
+ * path; null when the file could not be written.
+ */
+expect fun saveBotTemplate(fileName: String, content: String): String?
+
+/** The directory the bot programs of the device live in. */
+expect fun botsDirectory(): String
+
 /** A shareable screen/window source (Desktop only; empty on Android). */
 data class ScreenSource(val id: Long, val title: String)
 

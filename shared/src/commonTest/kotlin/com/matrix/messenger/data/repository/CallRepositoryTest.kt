@@ -136,6 +136,8 @@ class CallRepositoryTest {
         override suspend fun setRoomName(roomId: String, name: String) = Unit
         override suspend fun setRoomTopic(roomId: String, topic: String) = Unit
         override suspend fun setRoomAvatar(roomId: String, filePath: String) = Unit
+        override suspend fun setRoomRetention(roomId: String, maxLifetimeMs: Long?) = Unit
+        override suspend fun enableRoomEncryption(roomId: String) = Unit
         override suspend fun kickUser(roomId: String, userId: String) = Unit
         override suspend fun setRoomMuted(roomId: String, muted: Boolean) = Unit
         override suspend fun banUser(roomId: String, userId: String, reason: String?) = Unit
@@ -172,6 +174,8 @@ class CallRepositoryTest {
         // ChatRoom.bridge is read inside toChatRoom via the registered m.bridge mapping
         override suspend fun replyToMessage(roomId: String, eventId: String, text: String, threadRootId: String?) = Unit
         override suspend fun sendFileMessage(roomId: String, filePath: String, mimeType: String, caption: String?) = Unit
+        override suspend fun sendMediaMessage(roomId: String, mxcUrl: String, body: String, mimeType: String) = Unit
+        override suspend fun sendReactionInRoom(roomId: String, eventId: String, reaction: String) = Unit
         override suspend fun getRoomInfo(roomId: String): ChatRoom? = null
         override suspend fun getRoomWidgets(roomId: String): List<com.matrix.messenger.data.widget.RoomWidget> = emptyList()
         override suspend fun createRoom(
@@ -318,7 +322,7 @@ override var preferredVideoDevice: String? = null
     }
 
     @Test
-    fun secondIncomingCallWhileBusyIsRejected() = runBlocking {
+    fun secondIncomingCallWhileBusyWaitsForTheCallToEnd() = runBlocking {
         val matrix = FakeMatrixRepository()
         val engine = FakeWebRtcEngine()
         val repository = CallRepository(matrix, engine, mediaPreferences = { null to null })
@@ -329,9 +333,49 @@ override var preferredVideoDevice: String? = null
         matrix.callEventsFlow.emit(
             CallSignalingEvent.Incoming("!room:test", "call2", "@other:test", testSdp, isVideo = false)
         )
-        assertTrue(waitFor { matrix.sentCommands.any { it.second is CallSignalingCommand.Reject } })
+        // Call waiting: the second call is not rejected, it waits.
+        assertTrue(waitFor { repository.waitingCall.value != null })
         // The ongoing call is untouched.
         assertTrue(repository.callState.value is CallState.Outgoing)
+        assertTrue(matrix.sentCommands.none { it.second is CallSignalingCommand.Reject })
+    }
+
+    @Test
+    fun waitingCallRingsAfterTheRunningCallEnds() = runBlocking {
+        val matrix = FakeMatrixRepository()
+        val engine = FakeWebRtcEngine()
+        val repository = CallRepository(matrix, engine, mediaPreferences = { null to null })
+
+        repository.startCall("!room:test", "@peer:test", "Peer", isVideo = false)
+        assertTrue(waitFor { repository.callState.value is CallState.Outgoing })
+
+        matrix.callEventsFlow.emit(
+            CallSignalingEvent.Incoming("!room:test", "call2", "@other:test", testSdp, isVideo = false)
+        )
+        assertTrue(waitFor { repository.waitingCall.value != null })
+
+        repository.endCall()
+        // The waiting call takes over the screen.
+        assertTrue(waitFor { repository.callState.value is CallState.Incoming })
+        assertEquals("@other:test", (repository.callState.value as CallState.Incoming).callerId)
+    }
+
+    @Test
+    fun rejectedIncomingCallGoesIntoTheHistory() = runBlocking {
+        val matrix = FakeMatrixRepository()
+        val engine = FakeWebRtcEngine()
+        val repository = CallRepository(matrix, engine, mediaPreferences = { null to null })
+
+        matrix.callEventsFlow.emit(
+            CallSignalingEvent.Incoming("!room:test", "call1", "@caller:test", testSdp, isVideo = false)
+        )
+        assertTrue(waitFor { repository.callState.value is CallState.Incoming })
+
+        repository.rejectCall()
+        assertTrue(waitFor { DeviceSettings.callHistory.value.any { it.callId == "call1" } })
+        val entry = DeviceSettings.callHistory.value.first { it.callId == "call1" }
+        assertTrue(entry.missed)
+        assertTrue(!entry.isOutgoing)
     }
 
     @Test

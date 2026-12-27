@@ -38,6 +38,71 @@ internal fun Message.toMatrixEvent(): JsonObject = buildJsonObject {
     )
 }
 
+/** The event of an edited message (m.replace). */
+internal fun Message.toEditEvent(): JsonObject = buildJsonObject {
+    put("event_id", "$eventId-edit")
+    put("type", "m.room.message")
+    put("sender", senderId)
+    put("origin_server_ts", timestamp)
+    put(
+        "content",
+        buildJsonObject {
+            put("msgtype", messageType.matrixMsgType())
+            put("body", body)
+            put(
+                "m.new_content",
+                buildJsonObject {
+                    put("msgtype", messageType.matrixMsgType())
+                    put("body", body)
+                },
+            )
+            put(
+                "m.relates_to",
+                buildJsonObject {
+                    put("rel_type", "m.replace")
+                    put("event_id", eventId)
+                },
+            )
+        },
+    )
+}
+
+/** The event of a deleted message (the redaction of the original one). */
+internal fun Message.toRedactionEvent(): JsonObject = buildJsonObject {
+    put("event_id", "$eventId-redaction")
+    put("type", "m.room.redaction")
+    put("sender", senderId)
+    put("origin_server_ts", timestamp)
+    put(
+        "content",
+        buildJsonObject {
+            put("redacts", eventId)
+            put("reason", "deleted")
+        },
+    )
+}
+
+/** The event of a reaction to a message (m.reaction). */
+internal fun Message.toReactionEvent(reaction: String): JsonObject = buildJsonObject {
+    put("event_id", "$eventId-reaction-$reaction")
+    put("type", "m.reaction")
+    put("sender", senderId)
+    put("origin_server_ts", timestamp)
+    put(
+        "content",
+        buildJsonObject {
+            put(
+                "m.relates_to",
+                buildJsonObject {
+                    put("rel_type", "m.annotation")
+                    put("event_id", eventId)
+                    put("key", reaction)
+                },
+            )
+        },
+    )
+}
+
 /** The event type of a message of the client. */
 internal fun MessageType.matrixEventType(): String = when (this) {
     MessageType.STICKER -> "m.sticker"

@@ -10,6 +10,8 @@ object NotificationChannels {
 
     const val CALLS = "call_channel"
     const val MESSAGES = "message_channel"
+    /** The messages of an account whose sound is turned off. */
+    const val MESSAGES_SILENT = "message_channel_silent"
     const val SYNC = "sync_channel"
 
     fun createAll(context: Context) {
@@ -46,6 +48,21 @@ object NotificationChannels {
             setShowBadge(false)
         }
 
-        manager.createNotificationChannels(listOf(callChannel, messageChannel, syncChannel))
+        // The messages of an account with the sound turned off: the notification
+        // shows up, but it stays silent.
+        val silentMessageChannel = NotificationChannel(
+            MESSAGES_SILENT,
+            strings.channelMessagesSilent,
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = strings.channelMessagesDesc
+            enableVibration(false)
+            setSound(null, null)
+            setShowBadge(true)
+        }
+
+        manager.createNotificationChannels(
+            listOf(callChannel, messageChannel, silentMessageChannel, syncChannel)
+        )
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -54,7 +55,7 @@ import org.koin.compose.koinInject
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BotsScreen(onNavigateBack: () -> Unit) {
+fun BotsScreen(onNavigateBack: () -> Unit, onOpenTemplates: () -> Unit = {}) {
     val matrixRepository: MatrixRepository = koinInject()
     val strings = rememberAppStrings()
     val scope = rememberCoroutineScope()
@@ -120,6 +121,12 @@ fun BotsScreen(onNavigateBack: () -> Unit) {
                         scope.launch { matrixRepository.regenerateBotServiceToken() }
                     },
                 )
+            }
+            item {
+                // The examples of bots: the code of a program for the local API.
+                Button(onClick = onOpenTemplates, modifier = Modifier.padding(top = 4.dp)) {
+                    Text(strings.botTemplatesTitle)
+                }
             }
             items(bots, key = { it.userId }) { bot ->
                 BotCard(

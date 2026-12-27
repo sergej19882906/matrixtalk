@@ -8,6 +8,8 @@ import com.matrix.messenger.data.model.ConnectionState
 import com.matrix.messenger.data.model.UiEvent
 import com.matrix.messenger.data.model.UiState
 import com.matrix.messenger.data.repository.MatrixRepository
+import com.matrix.messenger.data.repository.ChatSortMode
+import com.matrix.messenger.data.repository.DeviceSettings
 import com.matrix.messenger.data.repository.StoredAccount
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.i18n.withDetail
@@ -52,7 +54,19 @@ data class HomeUiState(
     /** True while another account's client replaces the running one. */
     val isSwitchingAccount: Boolean = false,
     /** Signed-out account the user asked to forget; awaits confirmation. */
-    val accountToRemove: StoredAccount? = null
+    val accountToRemove: StoredAccount? = null,
+    /** Rooms the user archived (they leave the main chat list). */
+    val archivedRoomIds: Set<String> = emptySet(),
+    /** The archived rooms themselves (shown in the archive filter). */
+    val archivedRooms: List<ChatRoom> = emptyList(),
+    /** Rooms the user pinned to the top of the chat list. */
+    val pinnedRoomIds: Set<String> = emptySet(),
+    /** Muted rooms are hidden from the chat list. */
+    val hideMutedChats: Boolean = false,
+    /** Sort mode of the chat list. */
+    val chatSortMode: ChatSortMode = ChatSortMode.ACTIVITY,
+    /** Unsent drafts of the composer per room id. */
+    val drafts: Map<String, String> = emptyMap()
 )
 
 class HomeViewModel(
@@ -111,6 +125,43 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             matrixRepository.accountNotices.collect { _events.send(UiEvent.ShowSnackbar(it)) }
+        }
+        observeDeviceSettings()
+    }
+
+    /**
+     * The chat-list preferences of the device (archive, pinning, sorting and
+     * the hidden muted chats) change the list, not the rooms themselves.
+     */
+    private fun observeDeviceSettings() {
+        viewModelScope.launch {
+            DeviceSettings.archivedRooms.collect { archived ->
+                _uiState.value = _uiState.value.copy(archivedRoomIds = archived)
+                refreshRoomLists()
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.pinnedRooms.collect { pinned ->
+                _uiState.value = _uiState.value.copy(pinnedRoomIds = pinned)
+                refreshRoomLists()
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.hideMutedChats.collect { hidden ->
+                _uiState.value = _uiState.value.copy(hideMutedChats = hidden)
+                refreshRoomLists()
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.chatSortMode.collect { mode ->
+                _uiState.value = _uiState.value.copy(chatSortMode = mode)
+                refreshRoomLists()
+            }
+        }
+        viewModelScope.launch {
+            DeviceSettings.chatDrafts.collect { drafts ->
+                _uiState.value = _uiState.value.copy(drafts = drafts)
+            }
         }
     }
 
@@ -191,6 +242,7 @@ class HomeViewModel(
                     com.matrix.messenger.platform.logError("Home", "Rooms flow failed", e)
                 }
                 .collect { rooms ->
+                    allRooms = rooms
                     val filteredRooms = runCatching { filterRooms(rooms, _uiState.value.searchQuery) }
                         .onFailure { e ->
                             com.matrix.messenger.platform.logError("Home", "filterRooms failed", e)
@@ -199,6 +251,7 @@ class HomeViewModel(
                         ?: return@collect
                     _uiState.value = _uiState.value.copy(
                         rooms = filteredRooms,
+                        archivedRooms = rooms.filter { it.roomId in _uiState.value.archivedRoomIds },
                         isLoading = false
                     )
                     _uiStateSealed.value = UiState.Success(filteredRooms)
@@ -206,17 +259,23 @@ class HomeViewModel(
         }
     }
 
+    /** Every room of the account (before the archive, mute and search filters). */
+    private var allRooms: List<ChatRoom> = emptyList()
+
+    /** Applies the archive, mute, search and sort rules to the room list again. */
+    private fun refreshRoomLists() {
+        val state = _uiState.value
+        val filtered = runCatching { filterRooms(allRooms, state.searchQuery) }.getOrNull() ?: return
+        _uiState.value = state.copy(
+            rooms = filtered,
+            archivedRooms = allRooms.filter { it.roomId in state.archivedRoomIds }
+        )
+        _uiStateSealed.value = UiState.Success(filtered)
+    }
+
     fun onSearchQueryChange(query: String) {
         _uiState.value = _uiState.value.copy(searchQuery = query)
-        viewModelScope.launch {
-            val rooms = try {
-                matrixRepository.getRoomsFlow().first()
-            } catch (e: Exception) {
-                emptyList()
-            }
-            val filteredRooms = filterRooms(rooms, query)
-            _uiState.value = _uiState.value.copy(rooms = filteredRooms)
-        }
+        refreshRoomLists()
     }
 
     fun onContactSearchQueryChange(query: String) {
@@ -353,15 +412,82 @@ class HomeViewModel(
     }
 
     private fun filterRooms(rooms: List<ChatRoom>, query: String): List<ChatRoom> {
-        val sorted = rooms.sortedWith(
-            compareByDescending<ChatRoom> { it.isFavorite }
-                .thenByDescending { it.lastMessage?.timestamp ?: 0L }
-        )
-        if (query.isBlank()) return sorted
-        return sorted.filter {
-            it.name?.contains(query, ignoreCase = true) == true ||
-            it.topic?.contains(query, ignoreCase = true) == true
+        val state = _uiState.value
+        val visible = rooms.filter { room ->
+            // The archived rooms leave the chat list; the muted ones only when
+            // the user asked to hide them.
+            if (room.roomId in state.archivedRoomIds) return@filter false
+            if (state.hideMutedChats && room.roomId in state.mutedRooms) return@filter false
+            true
         }
+        val searched = if (query.isBlank()) {
+            visible
+        } else {
+            visible.filter {
+                it.name?.contains(query, ignoreCase = true) == true ||
+                    it.topic?.contains(query, ignoreCase = true) == true
+            }
+        }
+        return sortRooms(searched)
+    }
+
+    /** The order of the chat list: pinned rooms first, then the sort mode. */
+    private fun sortRooms(rooms: List<ChatRoom>): List<ChatRoom> {
+        val state = _uiState.value
+        val pinned = state.pinnedRoomIds
+        return when (state.chatSortMode) {
+            ChatSortMode.ACTIVITY -> rooms.sortedWith(
+                compareByDescending<ChatRoom> { it.roomId in pinned }
+                    .thenByDescending { it.isFavorite }
+                    .thenByDescending { it.lastMessage?.timestamp ?: 0L }
+            )
+            ChatSortMode.UNREAD -> rooms.sortedWith(
+                compareByDescending<ChatRoom> { it.roomId in pinned }
+                    .thenByDescending { it.unreadCount > 0 }
+                    .thenByDescending { it.unreadCount }
+                    .thenByDescending { it.lastMessage?.timestamp ?: 0L }
+            )
+            ChatSortMode.NAME -> rooms.sortedWith(
+                compareByDescending<ChatRoom> { it.roomId in pinned }
+                    .thenBy { it.name?.lowercase() ?: it.roomId.lowercase() }
+            )
+        }
+    }
+
+    /** Moves a room into the archive or brings it back to the chat list. */
+    fun toggleArchive(roomId: String) {
+        viewModelScope.launch {
+            val archived = roomId in _uiState.value.archivedRoomIds
+            runCatching { DeviceSettings.setRoomArchived(roomId, !archived) }
+                .onFailure { e ->
+                    _events.send(
+                        UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToChangeFavorite, e.message))
+                    )
+                }
+        }
+    }
+
+    /** Pins a room to the top of the chat list or unpins it. */
+    fun togglePin(roomId: String) {
+        viewModelScope.launch {
+            val pinned = roomId in _uiState.value.pinnedRoomIds
+            runCatching { DeviceSettings.setRoomPinned(roomId, !pinned) }
+                .onFailure { e ->
+                    _events.send(
+                        UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToChangeFavorite, e.message))
+                    )
+                }
+        }
+    }
+
+    /** Hides the muted chats (or shows them again). */
+    fun setHideMutedChats(enabled: Boolean) {
+        viewModelScope.launch { runCatching { DeviceSettings.setHideMutedChats(enabled) } }
+    }
+
+    /** Changes the order of the chat list. */
+    fun setSortMode(mode: ChatSortMode) {
+        viewModelScope.launch { runCatching { DeviceSettings.setChatSortMode(mode) } }
     }
 
     /** Polls presence of direct-chat peers every minute (Element shows online dots). */

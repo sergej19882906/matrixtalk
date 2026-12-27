@@ -17,6 +17,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.matrix.messenger.data.model.RoomNotificationLevel
+import com.matrix.messenger.data.model.currentHourOfDay
 import com.matrix.messenger.data.push.AccountNotifications
 import com.matrix.messenger.data.push.AndroidPushStateStore
 import com.matrix.messenger.data.push.BackgroundNotification
@@ -34,6 +35,8 @@ import org.koin.core.context.GlobalContext
 import java.util.concurrent.TimeUnit
 
 private const val CHANNEL_MESSAGES = "message_channel"
+/** The channel of the messages of an account whose sound is turned off. */
+private const val CHANNEL_MESSAGES_SILENT = "message_channel_silent"
 const val MESSAGE_SYNC_WORK = "push_background_sync"
 private const val PERIODIC_WORK = "message_notifications"
 private const val GROUP_KEY_PREFIX = "com.matrix.messenger.account."
@@ -79,10 +82,17 @@ class MessageNotificationWorker(context: Context, params: WorkerParameters) : Co
         // The token may have been rejected during this very pass.
         if (AccountRegistry.read().account(account.id)?.needsAuth != false) return
         val preferences = AccountStorage.preferences(account.id)
+        // Every account has its own notification settings: one account can be
+        // silent while the others still speak.
+        val notificationSettings = preferences.readNotificationSettings()
+        if (!notificationSettings.notificationsOn) return
+        // The quiet hours of the account: the messages wait for the morning.
+        val quiet = notificationSettings.isQuiet(currentHourOfDay())
         val muted = preferences.readMutedRooms().toSet()
         val levels = preferences.readRoomNotificationLevels()
         val defaultLevel = preferences.readDefaultNotificationLevel()
         for (event in result.notifications) {
+            if (quiet) continue
             val level = RoomNotificationLevel.fromStored(levels[event.roomId] ?: defaultLevel)
             if (!shouldNotify(event, account.userId, notificationsAllowed(applicationContext), level,
                     event.roomId in muted, target)) continue
@@ -115,7 +125,7 @@ class MessageNotificationWorker(context: Context, params: WorkerParameters) : Co
                     it.startsWith("${account.userId}|")
                 }
                 // Do not advance dedup on notification posting failure.
-                postNotification(account, event, id, history, timestamp, accountRooms)
+                postNotification(account, event, id, history, timestamp, accountRooms, notificationSettings.soundOn)
                 AndroidPushStateStore.save(applicationContext, updatedState)
             }
         }
@@ -128,6 +138,7 @@ class MessageNotificationWorker(context: Context, params: WorkerParameters) : Co
         history: List<StoredNotificationMessage>,
         timestamp: Long,
         accountRooms: Map<String, List<StoredNotificationMessage>>,
+        soundOn: Boolean = true,
     ) {
         val strings = Localization.strings.value
         val context = applicationContext
@@ -169,7 +180,9 @@ class MessageNotificationWorker(context: Context, params: WorkerParameters) : Co
             messagingStyle.addMessage(stored.body, stored.timestamp, person)
         }
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+        // The account may have turned the sound of its notifications off.
+        val channel = if (soundOn) CHANNEL_MESSAGES else CHANNEL_MESSAGES_SILENT
+        val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setSubText(accountLabel)
             .setContentTitle(roomLabel)
@@ -197,7 +210,7 @@ class MessageNotificationWorker(context: Context, params: WorkerParameters) : Co
             .sortedByDescending { it.second.timestamp }
             .take(5)
         summaryLines.forEach { (label, message) -> summaryStyle.addLine("$label: ${message.body}") }
-        val summary = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+        val summary = NotificationCompat.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setContentTitle(accountLabel)
             .setContentText(summaryLines.firstOrNull()?.let { "${it.first}: ${it.second.body}" } ?: roomLabel)

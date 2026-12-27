@@ -61,6 +61,8 @@ override val eglContext: Any?
     private var peerConnection: PeerConnection? = null
     private var eglBase: EglBase? = null
     private var audioSource: AudioSource? = null
+    /** The noise suppression of the microphone (device preference). */
+    private var noiseSuppressionEnabled = true
     private var localAudioTrack: AudioTrack? = null
     private var videoSource: VideoSource? = null
     private var localVideoTrackInternal: VideoTrack? = null
@@ -200,6 +202,10 @@ override val eglContext: Any?
         audioManager.isSpeakerphoneOn = speakerOn
     }
 
+    override fun setNoiseSuppression(enabled: Boolean) {
+        noiseSuppressionEnabled = enabled
+    }
+
     override fun release() {
         cleanupCall()
         val context = appContext ?: return
@@ -270,7 +276,19 @@ override val eglContext: Any?
         val factory = factory ?: return
         val pc = peerConnection ?: return
 
-        val source = factory.createAudioSource(MediaConstraints())
+        // The noise suppression of the microphone is a device preference.
+        val constraints = MediaConstraints().apply {
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googEchoCancellation", noiseSuppressionEnabled.toString())
+            )
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googNoiseSuppression", noiseSuppressionEnabled.toString())
+            )
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googAutoGainControl", noiseSuppressionEnabled.toString())
+            )
+        }
+        val source = factory.createAudioSource(constraints)
         audioSource = source
         val audioTrack = factory.createAudioTrack("ARDAMSa0", source)
         localAudioTrack = audioTrack

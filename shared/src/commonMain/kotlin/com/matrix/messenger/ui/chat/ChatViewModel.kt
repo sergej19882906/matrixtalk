@@ -46,6 +46,15 @@ import kotlinx.coroutines.launch
 /** Delay before a read receipt is sent, so a burst of messages produces one receipt. */
 private const val READ_RECEIPT_DELAY_MS = 1_000L
 
+/** Delay before the draft of the composer is written to the settings. */
+private const val DRAFT_SAVE_DELAY_MS = 400L
+
+/** How often the messages of a room with a message timer are checked for expiry. */
+private const val RETENTION_CHECK_INTERVAL_MS = 30_000L
+
+/** How many failed uploads are kept for a retry. */
+private const val FAILED_UPLOAD_LIMIT = 5
+
 data class ChatUiState(
     val roomId: String = "",
     val roomName: String? = null,
@@ -85,7 +94,11 @@ data class ChatUiState(
     /** Messages of muted bots that are hidden from the list. */
     val hiddenBotMessages: Int = 0,
     /** The messages of the muted bots are shown (the user asked for them). */
-    val showHiddenBotMessages: Boolean = false
+    val showHiddenBotMessages: Boolean = false,
+    /** Message timer of the room (m.room.retention) in millis; null = no timer. */
+    val retentionMaxLifetimeMs: Long? = null,
+    /** Files whose upload failed and can be sent again. */
+    val failedUploads: List<FailedUpload> = emptyList()
 ) {
     /** Custom emoji (MSC2545 usage "emoticon") usable in reactions, deduped by shortcode. */
     val reactionEmotes: List<StickerItem>
@@ -93,6 +106,18 @@ data class ChatUiState(
             .flatMap { pack -> pack.stickers.filter { it.isEmoticon } }
             .distinctBy { it.shortcode }
 }
+
+/** A file whose upload failed: the user can send it again. */
+data class FailedUpload(
+    /** Id of the entry in the retry queue. */
+    val id: String,
+    /** Local path of the file. */
+    val filePath: String,
+    /** Mime type of the file. */
+    val mimeType: String?,
+    /** Caption of the message (may be null). */
+    val caption: String? = null,
+)
 
 /** One currently-broadcasting live location beacon (MSC3488), latest per sender. */
 data class ActiveBeaconInfo(
@@ -171,12 +196,24 @@ class ChatViewModel(
     private var readReceiptJob: Job? = null
     private var lastReceiptEventId: String? = null
 
+    /** Pending write of the composer draft (debounced while typing). */
+    private var draftJob: Job? = null
+
     /** How many people are in the group call of this room; zero when there is none. */
     private val _groupCallParticipants = MutableStateFlow(0)
     val groupCallParticipants: StateFlow<Int> = _groupCallParticipants.asStateFlow()
 
     fun setRoomId(roomId: String) {
         if (_uiState.value.roomId != roomId) {
+            // The draft of the room we leave is kept: it is written before the
+            // room scope (and with it the pending save) is cancelled.
+            val previousRoomId = _uiState.value.roomId
+            val previousDraft = _uiState.value.messageInput
+            if (previousRoomId.isNotBlank() && previousDraft.isNotBlank()) {
+                viewModelScope.launch {
+                    runCatching { DeviceSettings.setChatDraft(previousRoomId, previousDraft) }
+                }
+            }
             roomScope?.cancel()
             recordingTimerJob?.cancel()
             voiceRecorder?.cancel()
@@ -185,7 +222,12 @@ class ChatViewModel(
             readReceiptJob?.cancel()
             readReceiptJob = null
             lastReceiptEventId = null
-            _uiState.value = ChatUiState(roomId = roomId)
+            draftJob?.cancel()
+            // The composer of the room starts with the draft the user left there.
+            _uiState.value = ChatUiState(
+                roomId = roomId,
+                messageInput = DeviceSettings.chatDrafts.value[roomId].orEmpty()
+            )
             _uiStateSealed.value = UiState.Loading
             _readReceipts.value = emptyMap()
             _chatListPreview.value = emptyList()
@@ -282,7 +324,7 @@ class ChatViewModel(
                         messages.filterNot { rules.hidesMessages(it.senderId, it.senderName) }
                     }
                     val state = _uiState.value.copy(
-                        messages = visible.sortedBy { it.timestamp }.map { it.withBotRules(rules) },
+                        messages = applyRetention(visible.sortedBy { it.timestamp }.map { it.withBotRules(rules) }),
                         hiddenBotMessages = hidden.size,
                         showHiddenBotMessages = showHidden,
                         isLoading = false,
@@ -312,6 +354,26 @@ class ChatViewModel(
                 _uiState.value = state.copy(initialUnreadEventId = unreadAnchor(state))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.failedToLoadRoomInfo, e.message))) }
+        }
+
+        // Message timer of the room (m.room.retention): the messages that are
+        // older than the timer are not shown anymore.
+        launchRoomAction(currentStrings.failedToLoadRoomInfo) {
+            matrixRepository.getRoomSettingsFlow(roomId).flowOn(Dispatchers.Default).collect { info ->
+                _uiState.value = _uiState.value.copy(retentionMaxLifetimeMs = info.retentionMaxLifetimeMs)
+            }
+        }
+
+        // The messages of a room with a timer expire while the chat is open.
+        roomScope?.launch {
+            while (true) {
+                kotlinx.coroutines.delay(RETENTION_CHECK_INTERVAL_MS)
+                val current = _uiState.value.messages
+                val filtered = applyRetention(current)
+                if (filtered.size != current.size) {
+                    _uiState.value = _uiState.value.copy(messages = filtered)
+                }
+            }
         }
 
         launchRoomAction(currentStrings.failedToLoadRoomTrust) {
@@ -372,11 +434,32 @@ class ChatViewModel(
         }
     }
 
+    /** Removes the messages the message timer of the room already deleted. */
+    private fun applyRetention(messages: List<Message>): List<Message> {
+        val lifetime = _uiState.value.retentionMaxLifetimeMs ?: return messages
+        if (lifetime <= 0L) return messages
+        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        return messages.filter { now - it.timestamp <= lifetime }
+    }
+
+    /** Removes the draft of the room (the message was sent). */
+    private suspend fun clearDraft(roomId: String) {
+        runCatching { DeviceSettings.clearChatDraft(roomId) }
+    }
+
     fun onMessageInputChange(input: String) {
         _uiState.value = _uiState.value.copy(
             messageInput = input,
             isTyping = input.isNotBlank()
         )
+
+        // The draft of the room survives leaving the chat and a restart of the app.
+        val roomId = _uiState.value.roomId
+        draftJob?.cancel()
+        draftJob = roomScope?.launch {
+            kotlinx.coroutines.delay(DRAFT_SAVE_DELAY_MS)
+            runCatching { DeviceSettings.setChatDraft(roomId, input) }
+        }
 
         launchRoomAction(currentStrings.failedToSendTyping) {
             matrixRepository.sendTypingNotification(
@@ -417,6 +500,7 @@ class ChatViewModel(
                 if (handleSlashCommand(message)) {
                     if (_uiState.value.messageInput == state.messageInput) {
                         _uiState.value = _uiState.value.copy(messageInput = "", isTyping = false)
+                        clearDraft(state.roomId)
                     }
                     return@launch
                 }
@@ -446,6 +530,7 @@ class ChatViewModel(
                         isTyping = false,
                         replyingTo = null
                     )
+                    clearDraft(state.roomId)
                 }
                 matrixRepository.sendTypingNotification(_uiState.value.roomId, false)
             } catch (e: CancellationException) {
@@ -827,19 +912,114 @@ class ChatViewModel(
     fun sendFile(filePath: String, mimeType: String?) {
         roomScope?.launch {
             try {
+                val type = mimeType.orEmpty()
+                // Images are compressed before the upload: a photo of a modern
+                // camera is much bigger than a chat needs.
+                val compressed = if (type.startsWith("image/") && DeviceSettings.compressImages.value) {
+                    com.matrix.messenger.platform.compressImage(filePath)
+                } else {
+                    null
+                }
+                val path = compressed ?: filePath
                 matrixRepository.sendFileMessage(
                     roomId = _uiState.value.roomId,
-                    filePath = filePath,
-                    mimeType = mimeType.orEmpty()
+                    filePath = path,
+                    mimeType = type,
+                    // The name of the compressed copy must not become the name
+                    // of the attachment in the chat.
+                    caption = if (compressed != null) fileNameOf(filePath) else null
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 com.matrix.messenger.platform.logError("Chat", "File send failed ($filePath)", e)
+                addFailedUpload(filePath, mimeType)
                 _events.send(UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.fileSendError, e.message)))
             }
         }
     }
+
+    /** The name of a local file (the last part of its path). */
+    private fun fileNameOf(path: String): String =
+        path.substringAfterLast('/').substringAfterLast('\\').ifBlank { "file" }
+
+    /** Puts a file into the retry queue after a failed upload. */
+    private fun addFailedUpload(filePath: String, mimeType: String?, caption: String? = null) {
+        val entry = FailedUpload(
+            id = "upload-" + System.currentTimeMillis() + "-" + filePath.hashCode(),
+            filePath = filePath,
+            mimeType = mimeType,
+            caption = caption,
+        )
+        _uiState.value = _uiState.value.copy(
+            failedUploads = (_uiState.value.failedUploads + entry).takeLast(FAILED_UPLOAD_LIMIT)
+        )
+    }
+
+    /** Sends a failed file again. */
+    fun retryUpload(upload: FailedUpload) {
+        dismissFailedUpload(upload)
+        sendFile(upload.filePath, upload.mimeType)
+    }
+
+    /** Removes a file from the retry queue. */
+    fun dismissFailedUpload(upload: FailedUpload) {
+        _uiState.value = _uiState.value.copy(
+            failedUploads = _uiState.value.failedUploads.filterNot { it.id == upload.id }
+        )
+    }
+
+    /** Saves an attachment into the gallery of the device (the Pictures folder). */
+    fun saveToGallery(message: Message) {
+        roomScope?.launch {
+            try {
+                val path = matrixRepository.resolveMediaFile(
+                    message.eventId,
+                    message.body,
+                    _uiState.value.roomId
+                )
+                if (path == null) {
+                    _events.send(UiEvent.ShowSnackbar(currentStrings.failedToOpenFile))
+                    return@launch
+                }
+                val name = message.body.substringAfterLast('/').substringAfterLast('\\')
+                    .ifBlank { "matrixtalk-" + message.eventId.take(8) }
+                val saved = com.matrix.messenger.platform.saveMediaToGallery(
+                    path = path,
+                    fileName = name,
+                    mimeType = mimeTypeForFileName(name)
+                )
+                _events.send(
+                    UiEvent.ShowSnackbar(
+                        if (saved) currentStrings.imageSaved else currentStrings.imageSaveFailed
+                    )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _events.send(
+                    UiEvent.ShowSnackbar(currentStrings.withDetail(currentStrings.imageSaveFailed, e.message))
+                )
+            }
+        }
+    }
+
+    /** Mime type of a file name (by its extension); used for the gallery. */
+    private fun mimeTypeForFileName(name: String): String =
+        when (name.substringAfterLast('.', "").lowercase()) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "mp4" -> "video/mp4"
+            "webm" -> "video/webm"
+            "mkv" -> "video/x-matroska"
+            "mp3" -> "audio/mpeg"
+            "ogg" -> "audio/ogg"
+            "wav" -> "audio/wav"
+            "pdf" -> "application/pdf"
+            else -> "application/octet-stream"
+        }
 
     // --- Voice messages ---
 

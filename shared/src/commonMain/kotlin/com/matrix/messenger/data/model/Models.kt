@@ -67,7 +67,9 @@ data class RoomSettingsInfo(
     /** The network of the bridge this room is connected to; null for an ordinary room. */
     val bridgeNetwork: String? = null,
     /** The bot of the bridge of this room; null for an ordinary room. */
-    val bridgeBot: String? = null
+    val bridgeBot: String? = null,
+    /** Message timer of the room (m.room.retention) in millis; null = no timer. */
+    val retentionMaxLifetimeMs: Long? = null
 )
 
 /** Outbound proxy for all Matrix traffic (settings → network). */

@@ -1,7 +1,9 @@
 package com.matrix.messenger.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +25,9 @@ import com.matrix.messenger.config.FeatureFlags
 import com.matrix.messenger.data.repository.CallRepository
 import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.data.repository.SsoCallbackBus
+import com.matrix.messenger.data.share.ShareInbox
+import com.matrix.messenger.data.share.SharedFile
+import com.matrix.messenger.data.share.SharedPayload
 import com.matrix.messenger.i18n.Localization
 import com.matrix.messenger.receiver.NotificationChannels
 import com.matrix.messenger.receiver.OemBatteryHelper
@@ -68,6 +73,8 @@ class MainActivity : ComponentActivity() {
         intent?.dataString?.let { uri ->
             if (uri.startsWith("matrixtalk://sso")) SsoCallbackBus.offer(uri) else pendingDeepLink = uri
         }
+        // The share sheet of another app: the content waits for a chat.
+        handleShareIntent(intent)
 
         lifecycleScope.launch {
             ThemeManager.load()
@@ -135,9 +142,79 @@ class MainActivity : ComponentActivity() {
         intent.dataString?.let { uri ->
             if (uri.startsWith("matrixtalk://sso")) SsoCallbackBus.offer(uri) else pendingDeepLink = uri
         }
+        handleShareIntent(intent)
         val target = notificationTarget(intent) ?: return
         lifecycleScope.launch { openNotification(target) }
     }
+
+    /**
+     * The Android share sheet (ACTION_SEND / ACTION_SEND_MULTIPLE): the text and
+     * the files of another app are copied into the app and wait for a chat.
+     */
+    private fun handleShareIntent(intent: Intent?) {
+        val source = intent ?: return
+        val action = source.action ?: return
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+        val text = source.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        val uris = mutableListOf<Uri>()
+        if (action == Intent.ACTION_SEND) {
+            @Suppress("DEPRECATION")
+            val stream = source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            stream?.let { uris.add(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            val streams = source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            streams?.let { uris.addAll(it) }
+        }
+        val files = uris.mapNotNull { copySharedFile(it) }
+        if (text.isBlank() && files.isEmpty()) return
+        ShareInbox.offer(SharedPayload(text = text, files = files))
+    }
+
+    /** Copies a shared file into the cache of the app (the share uri is temporary). */
+    private fun copySharedFile(uri: Uri): SharedFile? {
+        return try {
+            val name = sharedFileName(uri) ?: "shared-" + System.currentTimeMillis()
+            val mimeType = contentResolver.getType(uri) ?: guessMimeType(name)
+            val dir = java.io.File(cacheDir, "shared").apply { mkdirs() }
+            val target = java.io.File(dir, System.currentTimeMillis().toString() + "-" + name)
+            contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            SharedFile(path = target.absolutePath, name = name, mimeType = mimeType)
+        } catch (e: Exception) {
+            Log.w(TAG, "Shared file could not be copied", e)
+            null
+        }
+    }
+
+    /** The name of the shared file (as the sending app knows it). */
+    private fun sharedFileName(uri: Uri): String? {
+        var name: String? = null
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) name = cursor.getString(index)
+            }
+        }
+        return name?.takeIf { it.isNotBlank() }
+    }
+
+    /** Mime type by the extension of the file name. */
+    private fun guessMimeType(name: String): String =
+        when (name.substringAfterLast('.', "").lowercase()) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "mp4" -> "video/mp4"
+            "webm" -> "video/webm"
+            "mkv" -> "video/x-matroska"
+            "mp3" -> "audio/mpeg"
+            "ogg" -> "audio/ogg"
+            "pdf" -> "application/pdf"
+            else -> "application/octet-stream"
+        }
 
     private fun notificationTarget(intent: Intent?): NotificationTarget? {
         val roomId = intent?.getStringExtra(MessageNotificationWorker.KEY_ROOM) ?: return null

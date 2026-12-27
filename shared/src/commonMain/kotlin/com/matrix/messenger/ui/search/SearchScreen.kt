@@ -1,6 +1,7 @@
 package com.matrix.messenger.ui.search
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +13,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,10 +25,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +51,11 @@ fun SearchScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val strings = rememberAppStrings()
+    var filtersExpanded by remember { mutableStateOf(false) }
+    var roomMenuExpanded by remember { mutableStateOf(false) }
+    var dateMenuExpanded by remember { mutableStateOf(false) }
+
+    val selectedRoomName = uiState.rooms.firstOrNull { it.roomId == uiState.roomId }?.name
 
     Scaffold(
         topBar = {
@@ -66,6 +79,90 @@ fun SearchScreen(
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge
             )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { filtersExpanded = !filtersExpanded }) {
+                    Icon(Icons.Default.FilterList, contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(strings.searchFilters)
+                }
+                if (filtersExpanded) {
+                    Box {
+                        TextButton(onClick = { roomMenuExpanded = true }) {
+                            Text(selectedRoomName ?: strings.searchFilterAllRooms)
+                        }
+                        DropdownMenu(
+                            expanded = roomMenuExpanded,
+                            onDismissRequest = { roomMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(strings.searchFilterAllRooms) },
+                                onClick = {
+                                    roomMenuExpanded = false
+                                    viewModel.setRoomFilter(null)
+                                }
+                            )
+                            uiState.rooms.forEach { room ->
+                                DropdownMenuItem(
+                                    text = { Text(room.name ?: room.roomId) },
+                                    onClick = {
+                                        roomMenuExpanded = false
+                                        viewModel.setRoomFilter(room.roomId)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        TextButton(onClick = { dateMenuExpanded = true }) {
+                            Text(
+                                when (uiState.dateRange) {
+                                    SearchDateRange.ANY -> strings.searchDateAny
+                                    SearchDateRange.TODAY -> strings.searchDateToday
+                                    SearchDateRange.WEEK -> strings.searchDateWeek
+                                    SearchDateRange.MONTH -> strings.searchDateMonth
+                                }
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = dateMenuExpanded,
+                            onDismissRequest = { dateMenuExpanded = false }
+                        ) {
+                            SearchDateRange.entries.forEach { range ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            when (range) {
+                                                SearchDateRange.ANY -> strings.searchDateAny
+                                                SearchDateRange.TODAY -> strings.searchDateToday
+                                                SearchDateRange.WEEK -> strings.searchDateWeek
+                                                SearchDateRange.MONTH -> strings.searchDateMonth
+                                            }
+                                        )
+                                    },
+                                    onClick = {
+                                        dateMenuExpanded = false
+                                        viewModel.setDateRange(range)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    TextButton(onClick = viewModel::clearFilters) { Text(strings.searchClearFilters) }
+                }
+            }
+            if (filtersExpanded) {
+                OutlinedTextField(
+                    value = uiState.senderQuery,
+                    onValueChange = viewModel::setSenderFilter,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    placeholder = { Text(strings.searchFilterSender) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.extraLarge
+                )
+            }
             when {
                 uiState.isSearching -> Text(
                     text = strings.searching,
@@ -79,7 +176,7 @@ fun SearchScreen(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(16.dp)
                 )
-                uiState.searched && uiState.results.isEmpty() -> Text(
+                uiState.searched && uiState.visibleResults.isEmpty() -> Text(
                     text = strings.nothingFound,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -87,7 +184,7 @@ fun SearchScreen(
                 )
                 else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(
-                        items = uiState.results,
+                        items = uiState.visibleResults,
                         key = { it.eventId }
                     ) { item ->
                         SearchResultRow(item = item, onClick = { onOpenRoom(item.roomId) })

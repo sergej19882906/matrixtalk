@@ -37,35 +37,10 @@ import com.matrix.messenger.data.repository.MatrixRepository
 import com.matrix.messenger.i18n.rememberAppStrings
 import org.koin.compose.koinInject
 
-private data class BridgeInfo(
-    val name: String,
-    val protocol: String,
-    /** Bridge id (telegram, whatsapp, ...) used for localization. */
-    val id: String,
-    /** Category id: "messengers", "networks", "integrations". */
-    val category: String,
-    /** Our GHCR image slug (matrixtalk-<image>), null when none is published. */
-    val image: String? = null
-)
-
-private val bridges = listOf(
-    BridgeInfo("Telegram", "mautrix-telegram", "telegram", "messengers", image = "mautrix-telegram"),
-    BridgeInfo("WhatsApp", "mautrix-whatsapp", "whatsapp", "messengers", image = "mautrix-whatsapp"),
-    BridgeInfo("Signal", "mautrix-signal", "signal", "messengers", image = "mautrix-signal"),
-    BridgeInfo("Meta (Facebook, Instagram)", "mautrix-meta", "meta", "messengers", image = "mautrix-meta"),
-    BridgeInfo("Google Messages", "mautrix-gmessages", "gmessages", "messengers", image = "mautrix-gmessages"),
-    BridgeInfo("Discord", "mautrix-discord", "discord", "messengers", image = "mautrix-discord"),
-    BridgeInfo("Slack", "mautrix-slack", "slack", "messengers"),
-    BridgeInfo("IRC", "heisenbridge", "irc", "networks", image = "heisenbridge"),
-    BridgeInfo("XMPP", "biboumi / matrix-xmpp", "xmpp", "networks"),
-    BridgeInfo("Email", "mautrix-email", "email", "networks"),
-    BridgeInfo("GitHub / GitLab / Jira", "matrix-hookshot", "hookshot", "integrations", image = "hookshot"),
-    BridgeInfo("RSS / Atom", "mautrix-rss", "rss", "integrations")
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BridgesScreen(onNavigateBack: () -> Unit) {
+fun BridgesScreen(onNavigateBack: () -> Unit, onOpenWizard: (String) -> Unit = {}) {
     var selectedBridge by remember { mutableStateOf<BridgeInfo?>(null) }
     val strings = rememberAppStrings()
 
@@ -155,7 +130,11 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
                         bridge.name.contains(network, ignoreCase = true) ||
                             bridge.protocol.contains(network, ignoreCase = true)
                     }
-                    BridgeCard(bridge = bridge, isRunning = isRunning, onSetup = { selectedBridge = bridge })
+                    BridgeCard(
+                        bridge = bridge,
+                        isRunning = isRunning,
+                        onSetup = { selectedBridge = bridge }
+                    )
                 }
             }
             item { Spacer(modifier = Modifier.height(8.dp)) }
@@ -180,6 +159,15 @@ fun BridgesScreen(onNavigateBack: () -> Unit) {
                 }
             },
             confirmButton = {
+                TextButton(onClick = {
+                    // The wizard writes the registration of the application.
+                    selectedBridge = null
+                    onOpenWizard(bridge.id)
+                }) {
+                    Text(strings.bridgesConfigureAction)
+                }
+            },
+            dismissButton = {
                 TextButton(onClick = { selectedBridge = null }) {
                     Text(strings.gotIt)
                 }

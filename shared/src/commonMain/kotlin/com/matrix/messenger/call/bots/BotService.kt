@@ -20,6 +20,9 @@ internal class BotService(
     private val settings: BotServiceSettings,
     private val log: (String, Throwable?) -> Unit,
 ) {
+    /** The events of the bot: the stream and the transactions of the API. */
+    private val hub = BotEventHub(repository.asBotTimelineSource())
+
     /** Stops the server of the service; null while it does not listen. */
     private var stopServer: (() -> Unit)? = null
 
@@ -36,8 +39,9 @@ internal class BotService(
         }
         runCatching {
             stopServer = startBotServer(settings.port) {
-                routing { botApi(repository, token) }
+                routing { botApi(repository, token, hub) }
             }
+            hub.start()
             log("The local API of the bot listens on $LOOPBACK:${settings.port}", null)
         }.onFailure { failure ->
             log("The local API of the bot could not be started", failure)
@@ -49,6 +53,7 @@ internal class BotService(
     fun stop() {
         stopServer?.let { stop -> runCatching { stop() } }
         stopServer = null
+        hub.stop()
     }
 
     private companion object {

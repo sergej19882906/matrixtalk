@@ -26,18 +26,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MarkChatRead
 import androidx.compose.material.icons.filled.MarkChatUnread
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -62,6 +69,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -86,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import com.matrix.messenger.data.model.ChatRoom
 import com.matrix.messenger.data.model.MatrixUser
 import com.matrix.messenger.data.model.UiEvent
+import com.matrix.messenger.data.repository.ChatSortMode
 import com.matrix.messenger.data.repository.DeviceSettings
 import com.matrix.messenger.data.repository.StoredAccount
 import com.matrix.messenger.i18n.rememberAppStrings
@@ -99,7 +108,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 /** Client-side room-list filters (Element X chips). */
 private enum class RoomFilter {
-    ALL, DIRECT, GROUPS, FAVORITES, UNREAD
+    ALL, DIRECT, GROUPS, FAVORITES, UNREAD, ARCHIVED
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,6 +123,12 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onRoomsCatalog: () -> Unit,
     onOpenSpace: (String) -> Unit,
+    /** Every thread of the account in one list. */
+    onOpenThreads: () -> Unit = {},
+    /** The calls of this device. */
+    onOpenCallHistory: () -> Unit = {},
+    /** The notification settings of one account. */
+    onOpenAccountNotifications: (String) -> Unit = {},
     /** Room currently open in the two-pane right pane, highlighted in the list. */
     selectedRoomId: String? = null,
     /** Sign in to one more account (Element X «Add account»); the current one stays. */
@@ -136,6 +151,7 @@ fun HomeScreen(
     var avatarMenuExpanded by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(0) }
     var selectedFilter by remember { mutableStateOf(RoomFilter.ALL) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     var roomToLeave by remember { mutableStateOf<ChatRoom?>(null) }
     var displayName by remember(uiState.currentUser?.displayName) {
         mutableStateOf(uiState.currentUser?.displayName.orEmpty())
@@ -144,13 +160,20 @@ fun HomeScreen(
         viewModel.uploadAvatar(file.path, file.mimeType)
     }
 
-    val filteredRooms = remember(uiState.rooms, selectedFilter, uiState.selectedSpaceId, uiState.selectedSpaceRoomIds) {
+    val filteredRooms = remember(
+        uiState.rooms,
+        selectedFilter,
+        uiState.selectedSpaceId,
+        uiState.selectedSpaceRoomIds,
+        uiState.archivedRooms
+    ) {
         val byFilter = when (selectedFilter) {
             RoomFilter.ALL -> uiState.rooms
             RoomFilter.DIRECT -> uiState.rooms.filter { it.isDirect }
             RoomFilter.GROUPS -> uiState.rooms.filter { !it.isDirect }
             RoomFilter.FAVORITES -> uiState.rooms.filter { it.isFavorite }
             RoomFilter.UNREAD -> uiState.rooms.filter { it.unreadCount > 0 }
+            RoomFilter.ARCHIVED -> uiState.archivedRooms
         }
         if (uiState.selectedSpaceId != null) {
             byFilter.filter { it.roomId in uiState.selectedSpaceRoomIds }
@@ -278,6 +301,10 @@ fun HomeScreen(
                                         onRemove = {
                                             avatarMenuExpanded = false
                                             viewModel.askToRemoveAccount(account)
+                                        },
+                                        onNotifications = {
+                                            avatarMenuExpanded = false
+                                            onOpenAccountNotifications(account.id)
                                         }
                                     )
                                 }
@@ -321,6 +348,22 @@ fun HomeScreen(
                                 onClick = {
                                     avatarMenuExpanded = false
                                     onBridges()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.threadsTitle) },
+                                leadingIcon = { Icon(Icons.Default.Forum, contentDescription = null) },
+                                onClick = {
+                                    avatarMenuExpanded = false
+                                    onOpenThreads()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.callHistoryTitle) },
+                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                                onClick = {
+                                    avatarMenuExpanded = false
+                                    onOpenCallHistory()
                                 }
                             )
                             DropdownMenuItem(
@@ -403,10 +446,61 @@ fun HomeScreen(
                         onValueChange = viewModel::onSearchQueryChange,
                         placeholder = strings.searchChats
                     )
-                    FilterChipsRow(
-                        selected = selectedFilter,
-                        onSelect = { selectedFilter = it }
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilterChipsRow(
+                            selected = selectedFilter,
+                            onSelect = { selectedFilter = it },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box {
+                            IconButton(onClick = { sortMenuExpanded = true }) {
+                                Icon(
+                                    Icons.Default.Sort,
+                                    contentDescription = strings.sortChats,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.sortByActivity) },
+                                    onClick = {
+                                        sortMenuExpanded = false
+                                        viewModel.setSortMode(ChatSortMode.ACTIVITY)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.sortByUnread) },
+                                    onClick = {
+                                        sortMenuExpanded = false
+                                        viewModel.setSortMode(ChatSortMode.UNREAD)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.sortByName) },
+                                    onClick = {
+                                        sortMenuExpanded = false
+                                        viewModel.setSortMode(ChatSortMode.NAME)
+                                    }
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(strings.hideMutedChats) },
+                                    trailingIcon = {
+                                        Switch(
+                                            checked = uiState.hideMutedChats,
+                                            onCheckedChange = { viewModel.setHideMutedChats(it) }
+                                        )
+                                    },
+                                    onClick = {
+                                        viewModel.setHideMutedChats(!uiState.hideMutedChats)
+                                    }
+                                )
+                            }
+                        }
+                    }
                     if (uiState.invites.isNotEmpty()) {
                         InvitesSection(
                             invites = uiState.invites,
@@ -474,10 +568,15 @@ fun HomeScreen(
                                         isSelected = room.roomId == selectedRoomId,
                                         showUnreadCounts = showUnreadCounts,
                                         compact = compactChatList,
+                                        draft = uiState.drafts[room.roomId],
+                                        isPinned = room.roomId in uiState.pinnedRoomIds,
+                                        isArchived = room.roomId in uiState.archivedRoomIds,
                                         onClick = { viewModel.onRoomClick(room.roomId) },
                                         onLeave = { roomToLeave = room },
                                         onToggleFavorite = { viewModel.toggleFavorite(room.roomId) },
-                                        onMarkUnread = { unread -> viewModel.setRoomMarkedUnread(room.roomId, unread) }
+                                        onMarkUnread = { unread -> viewModel.setRoomMarkedUnread(room.roomId, unread) },
+                                        onTogglePin = { viewModel.togglePin(room.roomId) },
+                                        onToggleArchive = { viewModel.toggleArchive(room.roomId) }
                                     )
                                 }
                             }
@@ -683,7 +782,8 @@ private fun AccountMenuItem(
     account: StoredAccount,
     showUnreadCounts: Boolean = true,
     onClick: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onNotifications: () -> Unit = {}
 ) {
     val strings = rememberAppStrings()
     DropdownMenuItem(
@@ -721,18 +821,29 @@ private fun AccountMenuItem(
                 }
             }
         },
-        // A signed-out account has no usable session: the only way to drop it is here.
-        trailingIcon = if (account.needsAuth) {
-            {
-                IconButton(onClick = onRemove) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = strings.deleteAccount,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        // The notification settings of the account and the way to drop it.
+        trailingIcon = {
+            Row {
+                if (!account.needsAuth) {
+                    IconButton(onClick = onNotifications) {
+                        Icon(
+                            Icons.Default.Notifications,
+                            contentDescription = strings.accountNotificationsTitle,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (account.needsAuth) {
+                    IconButton(onClick = onRemove) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = strings.deleteAccount,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
-        } else null,
+        },
         onClick = onClick
     )
 }
@@ -785,12 +896,12 @@ private fun ModernSearchField(
 @Composable
 private fun FilterChipsRow(
     selected: RoomFilter,
-    onSelect: (RoomFilter) -> Unit
+    onSelect: (RoomFilter) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val strings = rememberAppStrings()
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -814,6 +925,7 @@ private fun FilterChipsRow(
                         RoomFilter.GROUPS -> strings.filterGroups
                         RoomFilter.FAVORITES -> strings.filterFavorites
                         RoomFilter.UNREAD -> strings.filterUnread
+                        RoomFilter.ARCHIVED -> strings.archivedChats
                     },
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1014,10 +1126,18 @@ private fun RoomItem(
     isSelected: Boolean = false,
     showUnreadCounts: Boolean = true,
     compact: Boolean = false,
+    /** Unsent text of the composer of this room (the draft of the chat). */
+    draft: String? = null,
+    /** The room is pinned to the top of the chat list. */
+    isPinned: Boolean = false,
+    /** The room is archived (it left the chat list). */
+    isArchived: Boolean = false,
     onClick: () -> Unit,
     onLeave: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onMarkUnread: (Boolean) -> Unit = {}
+    onMarkUnread: (Boolean) -> Unit = {},
+    onTogglePin: () -> Unit = {},
+    onToggleArchive: () -> Unit = {}
 ) {
     val strings = rememberAppStrings()
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1079,6 +1199,16 @@ private fun RoomItem(
                         modifier = Modifier.weight(1f)
                     )
 
+                    if (isPinned) {
+                        Icon(
+                            Icons.Default.PushPin,
+                            contentDescription = strings.pinRoom,
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+
                     if (room.bridge != null) {
                         Icon(
                             Icons.Default.Link,
@@ -1116,9 +1246,11 @@ private fun RoomItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = room.lastMessage?.let { msg ->
-                            "${msg.senderName?.substringBefore(":") ?: strings.unknownSender}: ${msg.body}"
-                        } ?: strings.noMessagesYet,
+                        text = draft?.let { "${strings.draftLabel} $it" }
+                            ?: room.lastMessage?.let { msg ->
+                                "${msg.senderName?.substringBefore(":") ?: strings.unknownSender}: ${msg.body}"
+                            }
+                            ?: strings.noMessagesYet,
                         style = if (compact) {
                             MaterialTheme.typography.bodySmall
                         } else {
@@ -1195,6 +1327,32 @@ private fun RoomItem(
                                 onClick = {
                                     menuExpanded = false
                                     onMarkUnread(!room.isMarkedUnread)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isPinned) strings.unpinRoom else strings.pinRoom) },
+                                leadingIcon = {
+                                    Icon(
+                                        if (isPinned) Icons.Default.PushPin else Icons.Default.PushPin,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onTogglePin()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isArchived) strings.unarchiveRoom else strings.archiveRoom) },
+                                leadingIcon = {
+                                    Icon(
+                                        if (isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggleArchive()
                                 }
                             )
                             DropdownMenuItem(

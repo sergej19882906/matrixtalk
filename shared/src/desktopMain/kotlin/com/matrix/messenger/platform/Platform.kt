@@ -210,6 +210,58 @@ actual fun startIncomingCallRingtone(): () -> Unit {
 
 actual fun appVersionName(): String = com.matrix.messenger.build.BuildVersion.NAME
 
+actual fun vibrateIncomingCall() {
+    // Desktop has no vibration motor; the ringtone is the only signal.
+    runCatching { java.awt.Toolkit.getDefaultToolkit().beep() }
+}
+
+actual suspend fun compressImage(path: String, maxDimension: Int, quality: Int): String? {
+    return runCatching {
+        val source = javax.imageio.ImageIO.read(File(path)) ?: return@runCatching null
+        val longest = maxOf(source.width, source.height)
+        val scale = if (longest > maxDimension) maxDimension.toDouble() / longest else 1.0
+        val width = (source.width * scale).toInt().coerceAtLeast(1)
+        val height = (source.height * scale).toInt().coerceAtLeast(1)
+        val scaled = java.awt.image.BufferedImage(
+            width,
+            height,
+            java.awt.image.BufferedImage.TYPE_INT_RGB
+        )
+        val graphics = scaled.createGraphics()
+        try {
+            graphics.drawImage(source, 0, 0, width, height, null)
+        } finally {
+            graphics.dispose()
+        }
+        val out = File(System.getProperty("java.io.tmpdir"), "matrixtalk-image-${System.currentTimeMillis()}.jpg")
+        javax.imageio.ImageIO.write(scaled, "jpg", out)
+        out.absolutePath
+    }.getOrNull()
+}
+
+actual suspend fun saveMediaToGallery(path: String, fileName: String, mimeType: String): Boolean {
+    return runCatching {
+        val home = System.getProperty("user.home") ?: error("user.home is not set")
+        val dir = File(home, "Pictures/MatrixTalk").apply { mkdirs() }
+        File(dir, fileName).writeBytes(readFileBytes(path))
+        true
+    }.getOrDefault(false)
+}
+
+actual fun botsDirectory(): String {
+    val home = System.getProperty("user.home") ?: error("user.home is not set")
+    return File(home, ".matrixtalk/bots").apply { mkdirs() }.absolutePath
+}
+
+actual fun saveBotTemplate(fileName: String, content: String): String? {
+    return runCatching {
+        val dir = botsDirectory()
+        val file = File(dir, fileName)
+        file.writeText(content)
+        file.absolutePath
+    }.getOrNull()
+}
+
 actual fun setMessageNotificationsEnabled(enabled: Boolean) = Unit
 
 actual suspend fun listScreenSources(): List<ScreenSource> = runCatching {

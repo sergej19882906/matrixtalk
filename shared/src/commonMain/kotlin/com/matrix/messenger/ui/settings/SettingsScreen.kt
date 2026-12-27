@@ -28,11 +28,16 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,12 +89,18 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onOpenSecurityPrivacy: () -> Unit,
     onLogout: () -> Unit = {},
+    /** The notification settings of the active account (quiet hours and the like). */
+    onOpenAccountNotifications: (String) -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val strings = rememberAppStrings()
     val uiState by viewModel.uiState.collectAsState()
     val pickAvatar = rememberFilePicker(listOf("image/*")) { file ->
         viewModel.uploadAvatar(file.path, file.mimeType)
+    }
+    // The import of the settings of the device: the user picks the backup file.
+    val pickSettingsFile = rememberFilePicker(listOf("application/json")) { file ->
+        viewModel.importDeviceSettings(file.path)
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -620,6 +631,27 @@ fun SettingsScreen(
                     onCheckedChange = viewModel::setCompactChatList
                 )
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.setHideMutedChats(!uiState.hideMutedChats) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.NotificationsOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.hideMutedChats, style = MaterialTheme.typography.bodyLarge)
+                }
+                Switch(
+                    checked = uiState.hideMutedChats,
+                    onCheckedChange = viewModel::setHideMutedChats
+                )
+            }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
@@ -704,6 +736,89 @@ fun SettingsScreen(
                 Switch(
                     checked = uiState.callNotificationsEnabled,
                     onCheckedChange = viewModel::setCallNotificationsEnabled
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.setCallRingtoneEnabled(!uiState.callRingtoneEnabled) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.callRingtoneLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = strings.callRingtoneDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = uiState.callRingtoneEnabled,
+                    onCheckedChange = viewModel::setCallRingtoneEnabled
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.setCallVibrationEnabled(!uiState.callVibrationEnabled) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Vibration, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.callVibrationLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = strings.callVibrationDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = uiState.callVibrationEnabled,
+                    onCheckedChange = viewModel::setCallVibrationEnabled
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.setNoiseSuppressionEnabled(!uiState.noiseSuppressionEnabled) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.noiseSuppressionLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = strings.noiseSuppressionDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = uiState.noiseSuppressionEnabled,
+                    onCheckedChange = viewModel::setNoiseSuppressionEnabled
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.setCompressImages(!uiState.compressImages) }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.compressImages, style = MaterialTheme.typography.bodyLarge)
+                }
+                Switch(
+                    checked = uiState.compressImages,
+                    onCheckedChange = viewModel::setCompressImages
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -977,7 +1092,40 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
-            // Уведомления
+            // Настройки устройства: уведомления аккаунта, экспорт и импорт.
+            SettingsSectionHeader(strings.sectionDeviceSettings)
+            val activeAccountId = uiState.activeAccountId
+            if (activeAccountId != null) {
+                TextButton(
+                    onClick = { onOpenAccountNotifications(activeAccountId) },
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                ) {
+                    Text(strings.accountNotificationsTitle)
+                }
+            }
+            Text(
+                text = strings.deviceSettingsBackupDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                OutlinedButton(
+                    onClick = viewModel::exportDeviceSettings,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(strings.exportDeviceSettings)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = { pickSettingsFile() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(strings.importDeviceSettings)
+                }
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
             SettingsSectionHeader(strings.sectionAbout)
             Text(
                 text = "MatrixTalk ${appVersionName()}",

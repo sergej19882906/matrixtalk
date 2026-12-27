@@ -11,6 +11,12 @@ sealed class Screen(val route: String) {
     object Bridges : Screen("bridges")
     /** The bots of the account and the rules for them. */
     object Bots : Screen("bots")
+    /** The examples of bots (the code of a program for the local API). */
+    object BotTemplates : Screen("bots/templates")
+    /** The wizard of a bridge: the registration and the command to start it. */
+    object BridgeWizard : Screen("bridges/wizard/{bridgeId}") {
+        fun createRoute(bridgeId: String): String = "bridges/wizard/$bridgeId"
+    }
     object Chat : Screen("chat/{roomId}") {
         fun createRoute(roomId: String): String {
             return "chat/$roomId"
@@ -30,10 +36,20 @@ sealed class Screen(val route: String) {
     object Settings : Screen("settings")
     /** The users the account does not want to hear from. */
     object BlockedUsers : Screen("settings/blocked_users")
+    /** The notification settings of one account (quiet hours and the like). */
+    object AccountNotifications : Screen("settings/notifications/{accountId}") {
+        fun createRoute(accountId: String): String = "settings/notifications/$accountId"
+    }
     /** Recovery key, verification, sessions, PIN and blocked users. */
     object SecurityPrivacy : Screen("settings/security")
     object Search : Screen("search")
     object RoomsCatalog : Screen("rooms_catalog")
+    /** Every thread of the account in one list. */
+    object Threads : Screen("threads")
+    /** The calls of this device. */
+    object CallHistory : Screen("call_history")
+    /** The target of the Android share sheet: the chat the content belongs to. */
+    object Share : Screen("share")
     object Thread : Screen("chat/{roomId}/thread/{rootId}") {
         fun createRoute(roomId: String, rootId: String): String {
             return "chat/$roomId/thread/$rootId"
