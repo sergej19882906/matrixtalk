@@ -100,7 +100,7 @@ kotlin {
             implementation("androidx.datastore:datastore-preferences:1.1.1")
 
             // Logging (Trixnity 5 logs through lognity)
-            implementation("de.connect2x.lognity:lognity-api:2.2.0")
+            implementation("de.connect2x.lognity:lognity-api:2.4.0")
             implementation("de.connect2x.lognity:lognity-core:2.2.0")
         }
 
