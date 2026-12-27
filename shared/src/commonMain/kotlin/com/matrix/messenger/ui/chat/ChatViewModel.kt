@@ -268,11 +268,13 @@ class ChatViewModel(
         roomScope?.launch {
             // The banner of the group call is a convenience: a failing read of the
             // room state must never take the chat down with it.
-            runCatching {
+            try {
                 matrixRepository.getRtcMembersFlow(roomId).collect { members ->
                     _groupCallParticipants.value = members.map { it.userId }.distinct().size
                 }
-            }.onFailure { failure ->
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
                 com.matrix.messenger.platform.logError("Chat", "The members of the call are unknown", failure)
             }
         }

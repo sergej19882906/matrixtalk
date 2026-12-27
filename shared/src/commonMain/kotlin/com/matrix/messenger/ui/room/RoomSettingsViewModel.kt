@@ -65,6 +65,12 @@ class RoomSettingsViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    // The link of the room is declared before the init block: the coroutine of
+    // the init block runs right away (the dispatcher of the view model scope is
+    // immediate), and it would find a not yet initialized field.
+    private val _shareLink = MutableStateFlow<String?>(null)
+    val shareLink: StateFlow<String?> = _shareLink.asStateFlow()
+
     init {
         viewModelScope.launch {
             _notificationLevel.value = runCatching {
@@ -75,9 +81,6 @@ class RoomSettingsViewModel(
             _shareLink.value = runCatching { matrixRepository.getRoomShareLink(roomId) }.getOrNull()
         }
     }
-
-    private val _shareLink = MutableStateFlow<String?>(null)
-    val shareLink: StateFlow<String?> = _shareLink.asStateFlow()
 
     /** Server-side ignored senders (account data "m.ignored_user_list"). */
     val ignoredUsers: StateFlow<Set<String>> =

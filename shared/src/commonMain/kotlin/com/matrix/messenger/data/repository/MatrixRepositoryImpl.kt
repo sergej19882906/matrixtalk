@@ -95,6 +95,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.serialization.json.JsonObject
@@ -1798,12 +1799,17 @@ class MatrixRepositoryImpl : MatrixRepository {
                     val topicFlow = c.room.getState<TopicEventContent>(rId).map { it?.content?.topic }
                     val avatarFlow = c.room.getState<AvatarEventContent>(rId).map { it?.content?.url }
                     val plsFlow = c.room.getState<PowerLevelsEventContent>(rId)
-                    val bridgeFlow = c.room.getAllState(rId, com.matrix.messenger.data.bridge.BridgeEventContent::class)
-                        .map { state -> state.values.firstNotNullOfOrNull { it.first()?.content } }
-                    val retentionFlow = c.room.getAllState(
-                        rId,
-                        com.matrix.messenger.data.retention.RoomRetentionEventContent::class
-                    ).map { state -> state.values.firstNotNullOfOrNull { it.first()?.content?.maxLifetimeMs } }
+                    // The state of the bridge and the message timer are custom types:
+                    // they are read like the other state events, and a broken read
+                    // must not take the settings of the room down with it.
+                    val bridgeFlow = c.room
+                        .getState<com.matrix.messenger.data.bridge.BridgeEventContent>(rId)
+                        .map { it?.content }
+                        .catch { emit(null) }
+                    val retentionFlow = c.room
+                        .getState<com.matrix.messenger.data.retention.RoomRetentionEventContent>(rId)
+                        .map { it?.content?.maxLifetimeMs }
+                        .catch { emit(null) }
                     combine(
                         nameFlow,
                         topicFlow,
@@ -1849,6 +1855,9 @@ class MatrixRepositoryImpl : MatrixRepository {
                             info.copy(retentionMaxLifetimeMs = retention)
                         }
                 }
+                // The settings of the room are a convenience: a failing read of the
+                // state must never close the screen of the room.
+                .catch { emit(RoomSettingsInfo(roomId, null, null, null, false, 0, canEdit = false)) }
             }
         }
     }
