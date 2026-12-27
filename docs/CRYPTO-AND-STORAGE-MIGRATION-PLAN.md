@@ -112,6 +112,9 @@ GitLab-репозиторий пакетов (`publishAllPublicationsToGitLabRep
 Оценки — в человеко-днях, для одного разработчика, без учёта ревью и Releases.
 
 ### Этап 0. Разведка (1–2 дня)
+> **Выполнено 2026-12-27 — отчёт в §9.** Проверены: инвентаризация контактов с SDK, импорт
+> olm-pickle в vodozemac, выбор версии 5.x и таргетов, выбор хранилища. Решения и уточнённые
+> оценки — в §9.3–§9.5.
 - Инвентаризация всех точек контакта с SDK (список в §1) — он уже почти готов, нужно проверить по
   5.0.0 API.
 - Проверить в vodozemac: импорт olm-аккаунта (pickle) и сессий; поведение при дегидратированном устройстве.
@@ -168,6 +171,9 @@ GitLab-репозиторий пакетов (`publishAllPublicationsToGitLabRep
 
 ## 6. Открытые вопросы (проверить на этапах 0–3)
 
+> Пункты 1, 3 и 5 закрыты разведкой 2026-12-27 — см. §9.2 (импорт pickle), §9.3 (версия и таргеты),
+> §9.4 (хранилище). Остальные перечислены ниже.
+
 1. **Импорт olm-аккаунта в vodozemac.** Есть ли в vodozemac API импорта pickle/сессий? Если нет — нужен
    безопасный путь «потерять только сессии, но не ключи», и это надо согласовать с поведением Element.
 2. **Совместимость с Element.** Element (libolm) и мы (vodozemac) должны читать друг друга: протокол
@@ -205,3 +211,160 @@ GitLab-репозиторий пакетов (`publishAllPublicationsToGitLabRep
    при переезде на `de.connect2x` меняется один блок, а не 40 файлов.
 4. **Не накапливать привязку к Realm.** Данные приложения (настройки, черновики, история звонков) уже
    лежат в JSON, а не в Realm, — это правильно: при смене хранилища они не пострадают.
+
+---
+
+## 9. Этап 0. Разведка — отчёт (2026-12-27)
+
+Разведка выполнена без правок кода приложения. Ниже — проверенные факты и принятые решения.
+
+### 9.1. Инвентаризация контактов с SDK
+
+| Модуль SDK | Импортов | Что берём |
+|------------|---------|-----------|
+| `net.folivo.trixnity.core` | 177 | классы содержимого событий (`NameEventContent`, `PowerLevelsEventContent`, `EncryptedFile`, `MessageEventContent`…), API сериализации (`DefaultEventContentSerializerMappings`, `EventContentSerializerMapping`), модели (`EventId`, `UserId`, `RoomId`, `Membership`, `PushRule`…) |
+| `net.folivo.trixnity.client` | 65 | `MatrixClient`, `fromStore`, `AccountStore`, `KeyStore`, `KeyService`, `KeyBackupService`, `VerificationService`, `UserService`, `Room`, `TimelineEvent`, `OlmCryptoStore`, `InMemoryMediaStore`, `createDefaultTrixnityModules`, DSL-хелперы (`room`, `encrypt`, `react`, `replace`, `reply`, `emote`) |
+| `net.folivo.trixnity.clientserverapi` | 17 | модели запросов/ответов клиент-серверного API |
+| `net.folivo.trixnity.crypto` | 13 | **olm-API**: `OlmEncryptionService`, `OlmDecrypter`, `OlmInboundGroupSession`; core-утилиты: `SecureRandom`, `StoredInboundMegolmSession`, `encryptAes256Ctr`, `decryptAes256Ctr`, `generatePbkdf2Sha512`, `hmacSha256`, `sha256` |
+| `net.folivo.trixnity.utils` | 4 | утилиты |
+| `net.folivo.trixnity.olm` | 1 | `import net.folivo.trixnity.olm.*` в `MatrixRepositoryImpl.kt:150` |
+
+Итого **277 строк импортов в 40 файлах**; 105 из них — в одном `MatrixRepositoryImpl.kt`.
+
+**Точки, где правка не механическая** (их 9, всё остальное — перенос пакета `net.folivo` → `de.connect2x`):
+
+1. `MatrixClient.fromStore(...)` — 3 вызова: `Accounts.kt:344` (чтение записи аккаунта при миграции), `MatrixRepositoryImpl.kt:803` (восстановление сессии), `:1382` (вход). В 5.0.0 — «New API for creating a MatrixClient».
+2. `createRealmRepositoriesModule { directory(...) }` и `createInMemoryRepositoriesModule()` — по одному месту в `androidMain` и `desktopMain` (`platform/Platform.kt`).
+3. `createDefaultTrixnityModules()` + `scope.koinModule` — сборка DI клиента; в 5.x добавляется `Migration` (миграции БД, регистрируемые в DI) — это то, что нам нужно для этапа 2.
+4. `AccountStore.getAccount()` — чтение аккаунта из хранилища.
+5. `OlmCryptoStore` — хранилище крипто; в 5.x оно становится драйвер-специфичным.
+6. **`OlmInboundGroupSession.unpickle(pickleKey, stored.pickled)`** (`MatrixRepositoryImpl.kt:2870`) — чтение сохранённых входящих megolm-сессий.
+7. **`OlmInboundGroupSession.import(sessionKey)`** (`:2895`) — импорт megolm-сессии из экспортированного ключа.
+8. `OlmEncryptionService` / `OlmDecrypter` — `call/e2ee/TrixnityRtcKeyTransport.kt:21,24` (ключи групповых звонков, MSC4143).
+9. `Room`/`TimelineEvent`/`getState`/… — чтение таймлайна и состояния комнат (5.x переходит на `room3`).
+
+**Хорошая новость:** olm-API используется только в двух местах, и оба уже за нашими интерфейсами
+(`RtcKeyTransport` — для ключей звонков; `MatrixRepositoryImpl` — для сессий). Прямого
+«просочивания» olm в UI нет.
+
+### 9.2. Импорт olm-pickle и сессий в vodozemac — главный результат разведки
+
+**На стороне Rust-библиотеки всё есть:**
+
+- `vodozemac::olm::Account::from_libolm_pickle()` — появился в **0.11.0** (2026-09-11): принимает
+  pickle-аккаунт libolm и восстанавливает ключи (в CHANGELOG vodozemac 0.11.0 — починка счётчика
+  one-time-ключей именно в этом методе).
+- `InboundGroupSession` умеет распаковывать **libolm-pickle мегалм-сессий** (vodozemac 0.3.0, «Allow
+  GroupSessions to be unpickled from libolm pickles»).
+- `src/utilities/libolm_compat.rs` — модуль `unpickle_libolm(pickle, pickle_key, pickle_version)`:
+  расшифровка и разбор libolm-pickle (за feature-флагом `libolm-compat`).
+- Актуальная версия библиотеки — **0.12.0** (2026-12-02); Trixnity 5.11.1 использует биндинг
+  `libvodozemac 0.2.0`.
+
+**На стороне опубликованного Kotlin-биндинга — этого НЕТ.** Публичный API `trixnity-vodozemac`
+(проверено по klib-дампу `trixnity-vodozemac/api/trixnity-vodozemac.klib.api`):
+
+| Класс | Есть | Нет (а нужно нам) |
+|-------|------|------------------|
+| `Account` | `pickle()`, `createInboundSession()`, `createOutboundSession()`, `dehydratedDevice()`, `sign()`, `generateOneTimeKeys()`, `markKeysAsPublished()`, `identityKeys`, `oneTimeKeys`, `fallbackKey` | **`fromLibolmPickle()` / `fromPickle()`** — нет |
+| `Session` (olm) | `pickle()`, `createOutboundSession()`, `sign()` | **`fromPickle()`** — нет |
+| `InboundGroupSession` | `pickle()`, `unpickle` нет, `decrypt()`, `exportAt()`, `advanceTo()`, `merge()`, `compare()` | **`unpickle()` и `import()`** — нет |
+| `PickleKey`, `ExportedSessionKey`, `SessionKey`, `GroupSession`, `SasBytes`, ключи curve/ed25519 | есть | — |
+
+**Следствие (важно для продукта):** переключение драйвера на vodozemac **опубликованными**
+средствами = **новое устройство** у пользователя:
+- нельзя импортировать olm-аккаунт → меняются ed25519/curve25519-ключи → сервер видит новое устройство →
+  нужна повторная верификация (SAS) и новая идентичность в комнатах;
+- нельзя распаковать сохранённые входящие megolm-сессии → история E2EE-комнат недоступна сразу.
+
+**Что спасает историю:** **бэкап ключей** (`m.megolm_backup`) — у нас он есть (своя реализация
+экспорта в `data/crypto/RoomKeysExport.kt`, свой бэкап на стороне сервера). После смены идентичности
+сессии восстанавливаются из бэкапа, а не пересылаются заново. Это обязательный сценарий этапа 3
+(и он же объясняет пользователю, что происходит).
+
+**Варианты, как снять блокер (в порядке предпочтения):**
+
+1. **Апстрим (правильный путь).** Попросить maintainers Trixnity (и/или vodozemac) выставить в биндинг
+   `from_libolm_pickle` / `unpickle` / `import` — в Rust они уже есть, нужен только uniffi-экспорт.
+   Задача — в апстрим, не у нас; наш код при этом не меняется.
+2. **Собственный шим.** Собрать маленький uniffi/Rust-модуль с этими тремя функциями (libvodozemac уже
+   собран как зависимость Trixnity — нужен только свой слой). Оценка: 2–4 дня + своя сборка нативных
+   библиотек под Android/desktop → **отклоняем**: это своя крипто-зависимость, которую придётся
+   поддерживать.
+3. **Принять «новое устройство».** Переключаем драйвер без импорта; историю поднимаем из бэкапа ключей,
+   предупреждаем пользователя и просим пере-верифицироваться. Реализуемо на текущих биндингах.
+
+**Рекомендация:** идти по варианту 1, а до его появления — вариант 3 как «рабочий, но с потерей
+идентичности». Вариант 2 не берём.
+
+### 9.3. Версия 5.x и KMP-таргеты — решение
+
+**Доступность версий:**
+
+| Источник | Что доступно |
+|----------|--------------|
+| Maven Central (`de.connect2x`) | **только 5.0.0** (2026-01-23) — `trixnity-client`, `trixnity-crypto-driver-vodozemac`, `trixnity-client-cryptodriver-vodozemac`, `trixnity-client-repository-room`, `trixnity-client-repository-exposed`, `trixnity-vodozemac` + бинарники |
+| GitLab (`gitlab.com/connect2x/trixnity/trixnity`) | main = **5.13.0** (CHANGELOG), снапшоты — в репозитории пакетов GitLab (`publishAllPublicationsToGitLabRepository`), релизы — в Central |
+| `net.folivo` (старая группа) | до 4.22.7 (2025-11-07) — последняя с libolm |
+
+**Решение по версии:** **фиксируемся на 5.0.0 из Central** (Kotlin 2.2.21, Koin 4.1.1, lognity 1.2.1,
+androidx.room 2.8.4) и **подписываемся на публикацию 5.x в Central** (она идёт автоматически по
+тегу). Зеркало GitLab не подключаем: оно сделает сборку невоспроизводимой. Если в 5.x-релизе
+появится поддержка импорта pickle (п. 9.2) — обновляемся и берём вариант 1.
+
+**Таргеты (наши нужны: Android + desktop JVM):**
+
+| Модуль | Цели |
+|--------|-------|
+| `trixnity-client` 5.0.0 | common + jvm + android + ios + js + wasm |
+| `trixnity-vodozemac` (API) | **только android + jvm** — ровно наши два таргета; **iOS-таргетов нет** |
+| `trixnity-libolm` | android, jvm, ios, js, linux, macos, mingw — iOS есть |
+| `trixnity-client-repository-room` | common + **android** + **jvm** + ios + linux/macos native |
+| `trixnity-client-repository-exposed` | **только jvm** (SQLDelight/`sqlitenity`) |
+
+**Следствие для плана iOS** (`docs/IOS-PORT-PLAN.md`): iOS-версия **не может** перейти на vodozemac —
+биндинга под iOS нет. Для iOS остаётся libolm до тех пор, пока биндинг не получит iOS-таргет. Это
+следствие надо внести в план iOS-порта.
+
+**Тулчейн (следствие версии SDK):** 5.0.0 требует **Kotlin 2.2.21** (у нас 2.1.21) и **Koin 4.1.1**
+(у нас 4.0.4). Compose-плагин версионируется вместе с Kotlin, поэтому Compose придётся поднять
+(сейчас 1.7.3; coil 3.1.0 у нас закреплён именно потому, что coil 3.2+ требует Compose 1.8).
+**Решение:** тулчейн — отдельный подэтап 1a (Kotlin 2.2.21 + Compose 1.9.x + Ktor 3.x + Koin 4.1.1),
+с обязательным регрессионным прогоном (341 unit-тест + сборка Android и desktop).
+
+### 9.4. Хранилище — решение
+
+Выбираем **AndroidX Room (`trixnity-client-repository-room`) для обеих платформ**: модуль имеет
+jvm- и android-варианты, то есть один код магазина и **один путь миграции** для Android и desktop.
+`exposed` (SQLDelight) — только jvm, то есть только desktop; два разных магазина = две миграции,
+лишняя работа.
+
+Дополнительно: в 5.0.0 появился интерфейс `Migration` с регистрацией миграций в DI — наш этап 2
+может использовать его для переноса данных на уровне SDK (а не вручную через «экспорт из Realm»).
+Это нужно проверить в пилоте: умеет ли `Migration` переносить произвольные данные (olm-аккаунт,
+сессии, outbox) или только схему.
+
+### 9.5. Что изменилось в плане после разведки
+
+| Было в плане | Стало |
+|---------------|--------|
+| «проверить импорт pickle в vodozemac» | **Проверено:** в Rust есть (`Account::from_libolm_pickle`, `unpickle` мегалм-сессий), в опубликованном Kotlin-биндинге — **нет**. Блокер внешний, снимается апстримом |
+| «выбрать версию 5.x» | **5.0.0 из Central**; 5.x-релизы — по подписке; зеркало GitLab не используем |
+| «выбрать KMP-таргеты» | Android + desktop JVM; **vodozemac не имеет iOS-таргета** → план iOS-порта надо править |
+| «выбрать хранилище» | **AndroidX Room** для обеих платформ |
+| отдельный этап «миграция данных» | миграцию делаем через `Migration` из 5.x, если он переносит нужные данные; иначе — экспорт из Realm |
+| «5–8 дней на крипто» | **оценка растёт**: без импорта pickle это не «переключение драйвера», а «новая идентичность + восстановление из бэкапа» → 7–12 дней |
+| — | новый пункт: **сверить с Element** (второй клиент) — обязателен в этапе 3 |
+
+### 9.6. Открытые вопросы, которые остались (для этапа 1 и дальше)
+
+1. Умеет ли `Migration` из 5.x переносить произвольные данные (olm-аккаунт, сессии, outbox) —
+   проверить в пилоте этапа 1.
+2. Какая версия Compose нужна для Kotlin 2.2.21 (проверить совместимость плагина) и когда можно
+   поднять coil обратно до 3.3+ (нужен Compose 1.8+).
+3. Меняется ли `AccountStore`/`KeyStore`/`OlmCryptoStore` в 5.x настолько, что наш код миграции
+   аккаунта (`Accounts.kt`) придётся переписывать (а не только переименовать).
+4. Что именно делает новая `NotificationService` SDK и не дублирует ли она нашу
+   (`MessageNotificationWorker`) — если дублирует, часть нашей логики можно убрать.
+5. Формат `m.room_key.withheld` и `excludeUntrustedDevices` (5.12.0) — нужно ли нам включать
+   `excludeUntrustedDevices`, чтобы вести себя как Element.
