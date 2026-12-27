@@ -42,6 +42,8 @@ jobs:
 
       - run: chmod +x gradlew
 
+      - uses: android-actions/setup-android@v3
+
       - name: Install Android SDK 37
         run: |
           yes | sdkmanager --licenses > /dev/null
