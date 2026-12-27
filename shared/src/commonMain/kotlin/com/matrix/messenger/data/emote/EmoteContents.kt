@@ -3,12 +3,12 @@ package com.matrix.messenger.data.emote
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
-import net.folivo.trixnity.core.model.events.GlobalAccountDataEventContent
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.serialization.events.DefaultEventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappingImpl
-import net.folivo.trixnity.core.serialization.events.StateEventContentSerializerMapping
+import de.connect2x.trixnity.core.model.events.GlobalAccountDataEventContent
+import de.connect2x.trixnity.core.model.events.StateEventContent
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappings
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingImpl
+import de.connect2x.trixnity.core.serialization.events.StateEventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingsBuilder
 
 /**
  * MSC2545 image packs. One shortcode -> emote/sticker map entry; the wire format
@@ -83,19 +83,20 @@ data class RoomEmotesEventContent(
 }
 
 val emoteEventContentSerializerMappings: EventContentSerializerMappings =
-    object : EventContentSerializerMappings by DefaultEventContentSerializerMappings {
-        override val globalAccountData =
-            DefaultEventContentSerializerMappings.globalAccountData + setOf(
-                EventContentSerializerMappingImpl<GlobalAccountDataEventContent>(
-                    UserEmotesEventContent.TYPE, UserEmotesEventContent::class, UserEmotesEventContent.serializer(),
-                ),
-                EventContentSerializerMappingImpl<GlobalAccountDataEventContent>(
-                    EmoteRoomsEventContent.TYPE, EmoteRoomsEventContent::class, EmoteRoomsEventContent.serializer(),
-                ),
-            )
-        override val state = DefaultEventContentSerializerMappings.state + setOf(
+    EventContentSerializerMappingsBuilder().apply {
+        globalAccountData.add(
+            EventContentSerializerMappingImpl<GlobalAccountDataEventContent>(
+                UserEmotesEventContent.TYPE, UserEmotesEventContent::class, UserEmotesEventContent.serializer(),
+            ),
+        )
+        globalAccountData.add(
+            EventContentSerializerMappingImpl<GlobalAccountDataEventContent>(
+                EmoteRoomsEventContent.TYPE, EmoteRoomsEventContent::class, EmoteRoomsEventContent.serializer(),
+            ),
+        )
+        state.add(
             StateEventContentSerializerMapping(
                 RoomEmotesEventContent.TYPE, RoomEmotesEventContent::class, RoomEmotesEventContent.serializer(),
             ),
         )
-    }
+    }.build()

@@ -11,7 +11,6 @@ import com.matrix.messenger.platform.writeFileBytesAtomic
 import com.matrix.messenger.platform.joinPath
 import com.matrix.messenger.platform.ensureDirectory
 import com.matrix.messenger.platform.moveDirectory
-import com.matrix.messenger.platform.openTrixnityRepositoriesModule
 import com.matrix.messenger.platform.deleteDirectory
 import com.matrix.messenger.platform.deleteFileIfExists
 import com.matrix.messenger.platform.accountsRootDirectory
@@ -30,11 +29,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import net.folivo.trixnity.client.MatrixClient
-import net.folivo.trixnity.client.createDefaultTrixnityModules
-import net.folivo.trixnity.client.fromStore
-import net.folivo.trixnity.client.media.InMemoryMediaStore
-import net.folivo.trixnity.client.store.AccountStore
 import java.security.MessageDigest
 
 /**
@@ -309,12 +303,15 @@ data class StoreAccount(
 object AccountStorage {
     private const val REGISTRY_FILE = "accounts.json"
     private const val PREFERENCES_FILE = "settings.json"
-    private const val REALM_DIRECTORY = "realm"
+    private const val STORE_DIRECTORY = "store"
     private const val UNREADABLE_FILE = "legacy-store-unreadable"
 
     fun registryPath(): String = joinPath(accountsRootDirectory(), REGISTRY_FILE)
     fun accountDirectory(accountId: String): String = joinPath(accountsRootDirectory(), accountId)
-    fun realmDirectory(accountId: String): String = joinPath(accountDirectory(accountId), REALM_DIRECTORY)
+    fun storeDirectory(accountId: String): String = joinPath(accountDirectory(accountId), STORE_DIRECTORY)
+
+    /** Old name kept for source compatibility during the storage migration. */
+    fun realmDirectory(accountId: String): String = storeDirectory(accountId)
     fun preferencesPath(accountId: String): String = joinPath(accountDirectory(accountId), PREFERENCES_FILE)
 
     fun preferences(accountId: String): AccountPreferencesStore = AccountPreferencesStore(
@@ -327,46 +324,6 @@ object AccountStorage {
     fun deleteAccountData(accountId: String): Boolean {
         require(AccountRegistryStore.ACCOUNT_ID.matches(accountId)) { "Invalid account id" }
         return deleteDirectory(accountDirectory(accountId))
-    }
-
-    /**
-     * Opens a store directory only to read its account record. This is the very call the
-     * single-account app made on every start: [MatrixClient.fromStore] answers with a client
-     * exactly when that version treated the installation as signed in. (Querying the Realm
-     * record directly is not reliable: a freshly opened Realm reports "no such object" for
-     * the first query outside a transaction, which silently lost a signed-in installation.)
-     * A store that cannot be opened is an error, never "no session": the regular module
-     * factory would quietly continue with an empty in-memory store.
-     * The store is closed again before returning, so the directory can be moved afterwards.
-     */
-    suspend fun readStoreAccount(directory: String): StoreAccount? {
-        val client = withClientScope { scope ->
-            MatrixClient.fromStore(
-                repositoriesModule = openTrixnityRepositoriesModule(directory),
-                mediaStore = InMemoryMediaStore(),
-                // Never syncs and has no network: the migration only reads what is already on disk.
-                configuration = {
-                    httpClientFactory = offlineHttpClientFactory()
-                    modulesFactory = { createDefaultTrixnityModules() + listOf(scope.koinModule) }
-                },
-            ).getOrThrow()
-        } ?: return null
-        return try {
-            val account = client.di.get<AccountStore>().getAccount()
-            // Without a token the session cannot be used by anything, client included.
-            account?.accessToken?.let { token ->
-                StoreAccount(
-                    homeServer = account.baseUrl,
-                    userId = account.userId.full,
-                    deviceId = account.deviceId,
-                    accessToken = token,
-                    displayName = account.displayName,
-                    avatarUrl = account.avatarUrl,
-                )
-            }
-        } finally {
-            releaseMatrixClient(client)
-        }
     }
 
     private fun legacySettingsPath(): String =
@@ -428,7 +385,7 @@ class AccountsMigration(
         fun registryFileExists(): Boolean
         /** Copies settings.json aside before anything is changed. */
         fun backupLegacySettings()
-        /** Creates accounts/<id>/realm and moves the legacy store there; false leaves data in place. */
+        /** Creates the empty Room directory; the legacy Realm is left untouched. */
         fun moveLegacyStore(accountId: String): Boolean
         /** Account record of the legacy store: absent when there is no store or no session in it. */
         suspend fun readLegacyStoreAccount(): StoreLookup
@@ -530,24 +487,13 @@ object AccountsDisk {
         }
 
         override fun moveLegacyStore(accountId: String): Boolean = runCatching {
-            ensureDirectory(AccountStorage.accountDirectory(accountId)) &&
-                moveDirectory(legacyRealmDirectory(), AccountStorage.realmDirectory(accountId))
+            // Realm data is deliberately not migrated to Room. Only create the new location;
+            // the first client start initializes a fresh identity from the persisted session.
+            ensureDirectory(AccountStorage.storeDirectory(accountId))
         }.getOrDefault(false)
 
-        override suspend fun readLegacyStoreAccount(): AccountsMigration.StoreLookup {
-            if (!pathExists(legacyRealmDirectory())) return AccountsMigration.StoreLookup.Read(null)
-            return try {
-                val account = AccountStorage.readStoreAccount(legacyRealmDirectory())
-                // The store opens again, so earlier failures were temporary.
-                AccountStorage.forgetUnreadableLegacyStore()
-                AccountsMigration.StoreLookup.Read(account)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (t: Throwable) {
-                logError("Accounts", "Legacy store could not be read", t)
-                AccountsMigration.StoreLookup.Unreadable
-            }
-        }
+        override suspend fun readLegacyStoreAccount(): AccountsMigration.StoreLookup =
+            AccountsMigration.StoreLookup.Read(null)
 
         /**
          * Two failed starts can be bad luck (a scanner holding the file, a full disk), so the

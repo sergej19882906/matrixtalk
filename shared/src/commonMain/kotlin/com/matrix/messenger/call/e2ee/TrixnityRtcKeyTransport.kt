@@ -2,10 +2,10 @@ package com.matrix.messenger.call.e2ee
 
 import com.matrix.messenger.data.call.RtcEncryptionKeyEventContent
 import com.matrix.messenger.data.call.RtcEncryptionKeysEventContent
-import net.folivo.trixnity.client.MatrixClient
-import net.folivo.trixnity.core.model.UserId
-import net.folivo.trixnity.crypto.olm.OlmDecrypter
-import net.folivo.trixnity.crypto.olm.OlmEncryptionService
+import de.connect2x.trixnity.client.MatrixClient
+import de.connect2x.trixnity.core.model.UserId
+import de.connect2x.trixnity.crypto.olm.OlmEventHandler
+import de.connect2x.trixnity.crypto.olm.OlmEncryptionService
 
 /**
  * The key transport over the Matrix to-device API (MSC4143).
@@ -21,7 +21,7 @@ internal class TrixnityRtcKeyTransport(
     private val olmEncryptionService: OlmEncryptionService
         get() = client.di.get()
 
-    private val olmDecrypter: OlmDecrypter
+    private val olmEventHandler: OlmEventHandler
         get() = client.di.get()
 
     override suspend fun send(message: RtcEncryptionKeyMessage, targets: List<RtcKeyTarget>) {
@@ -38,8 +38,8 @@ internal class TrixnityRtcKeyTransport(
     }
 
     /** Encrypts the content for every target and sends it in one request per user. */
-    private suspend fun sendTo(content: net.folivo.trixnity.core.model.events.ToDeviceEventContent, targets: List<RtcKeyTarget>) {
-        val byUser = mutableMapOf<UserId, MutableMap<String, net.folivo.trixnity.core.model.events.ToDeviceEventContent>>()
+    private suspend fun sendTo(content: de.connect2x.trixnity.core.model.events.ToDeviceEventContent, targets: List<RtcKeyTarget>) {
+        val byUser = mutableMapOf<UserId, MutableMap<String, de.connect2x.trixnity.core.model.events.ToDeviceEventContent>>()
         for (target in targets) {
             val encrypted = olmEncryptionService
                 .encryptOlm(content, UserId(target.userId), target.deviceId)
@@ -52,7 +52,7 @@ internal class TrixnityRtcKeyTransport(
     }
 
     override fun subscribe(handler: suspend (message: RtcEncryptionKeyMessage, senderUserId: String) -> Unit): () -> Unit =
-        olmDecrypter.subscribe { container ->
+        olmEventHandler.subscribe { container ->
             val content = container.decrypted.content
             val message = when (content) {
                 is RtcEncryptionKeyEventContent -> content.message

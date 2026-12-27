@@ -5,9 +5,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.serialization.json.JsonObject
-import net.folivo.trixnity.crypto.core.SecureRandom
+import de.connect2x.trixnity.crypto.core.SecureRandom
 
 /** How often the membership is written again, so that it does not expire. */
 internal const val EXPIRY_REFRESH_MS = 55L * 60 * 1000

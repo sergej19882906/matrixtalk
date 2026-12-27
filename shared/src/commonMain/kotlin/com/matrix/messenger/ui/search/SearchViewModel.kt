@@ -130,7 +130,7 @@ class SearchViewModel(
     /** Applies the filters to the results of the server. */
     private fun applyFilters() {
         val state = _uiState.value
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val minimum = state.dateRange.minimumTimestamp(now)
         val sender = state.senderQuery.trim()
         val visible = state.results.filter { item ->

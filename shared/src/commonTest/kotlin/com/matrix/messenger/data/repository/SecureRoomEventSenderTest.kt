@@ -1,11 +1,12 @@
 package com.matrix.messenger.data.repository
 
 import kotlinx.coroutines.test.runTest
-import net.folivo.trixnity.core.model.RoomId
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.core.model.events.m.room.EncryptedFile
-import net.folivo.trixnity.core.model.events.m.room.EncryptedMessageEventContent
-import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContent
+import de.connect2x.trixnity.core.model.RoomId
+import de.connect2x.trixnity.core.model.keys.MegolmMessageValue
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.core.model.events.m.room.EncryptedFile
+import de.connect2x.trixnity.core.model.events.m.room.EncryptedMessageEventContent
+import de.connect2x.trixnity.core.model.events.m.room.RoomMessageEventContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -22,7 +23,10 @@ class SecureRoomEventSenderTest {
     @Test
     fun encryptedRoomSendsOnlyEncryptedEnvelope() = runTest {
         var sent: MessageEventContent? = null
-        val envelope = EncryptedMessageEventContent.MegolmEncryptedMessageEventContent("opaque ciphertext", sessionId = "session")
+        val envelope = EncryptedMessageEventContent.MegolmEncryptedMessageEventContent(
+            MegolmMessageValue("opaque ciphertext"),
+            sessionId = "session",
+        )
         sendUploadedRoomEvent(room, plaintext, true,
             encrypt = { content, id -> assertEquals(plaintext, content); assertEquals(room, id); Result.success(envelope) },
             send = { _, content -> sent = content })

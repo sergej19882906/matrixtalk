@@ -8,7 +8,7 @@ import coil3.fetch.Fetcher
 import coil3.fetch.FetchResult
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
-import net.folivo.trixnity.core.model.events.m.room.EncryptedFile
+import de.connect2x.trixnity.core.model.events.m.room.EncryptedFile
 import okio.Buffer
 import okio.FileSystem
 

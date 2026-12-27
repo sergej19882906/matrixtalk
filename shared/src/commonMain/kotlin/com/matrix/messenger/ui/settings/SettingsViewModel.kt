@@ -82,7 +82,7 @@ data class SettingsUiState(
     val accountMode: com.matrix.messenger.data.repository.AccountNotificationMode =
         com.matrix.messenger.data.repository.AccountNotificationMode.ALL_MESSAGES,
     /** Keyword notification rules (content rules). */
-    val keywords: List<net.folivo.trixnity.core.model.push.PushRule.Content> = emptyList(),
+    val keywords: List<de.connect2x.trixnity.core.model.push.PushRule.Content> = emptyList(),
     /** Server push rules (debug list). */
     val pushRules: List<com.matrix.messenger.data.repository.PushRuleView> = emptyList(),
     /** Registered pushers (debug list). */
@@ -505,7 +505,7 @@ class SettingsViewModel(
         }
     }
 
-    fun toggleRule(kind: net.folivo.trixnity.core.model.push.PushRuleKind, ruleId: String, enabled: Boolean) {
+    fun toggleRule(kind: de.connect2x.trixnity.core.model.push.PushRuleKind, ruleId: String, enabled: Boolean) {
         changeNotificationRule {
             matrixRepository.setRuleEnabled(kind, ruleId, enabled)
             loadPushRules()

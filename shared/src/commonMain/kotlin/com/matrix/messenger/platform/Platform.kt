@@ -71,13 +71,13 @@ expect fun sessionStorePath(): String
  * opened (damaged, locked, not a file). Never falls back to an in-memory store: callers
  * that must not mistake "unreadable" for "empty" depend on the failure.
  */
-expect fun openTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module
+expect fun openTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule
 
 /**
  * Trixnity store bound to [directory] (one directory per account); falls back to an
  * in-memory store when it cannot be opened, so the app stays usable without persistence.
  */
-expect fun createTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module
+expect fun createTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule
 
 /** Logs an error with optional stack trace (logcat on Android, file + stderr on Desktop). */
 expect fun logError(tag: String, message: String, throwable: Throwable? = null)

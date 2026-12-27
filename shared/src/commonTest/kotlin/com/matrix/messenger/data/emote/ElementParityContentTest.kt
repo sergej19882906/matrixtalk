@@ -9,13 +9,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.model.events.UnknownEventContent
-import net.folivo.trixnity.core.model.events.m.RelatesTo
-import net.folivo.trixnity.core.model.events.m.room.EncryptedFile
-import net.folivo.trixnity.core.model.events.m.room.ImageInfo
-import net.folivo.trixnity.core.serialization.createMatrixEventJson
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.core.model.events.StateEventContent
+import de.connect2x.trixnity.core.model.events.UnknownEventContent
+import de.connect2x.trixnity.core.model.events.m.RelatesTo
+import de.connect2x.trixnity.core.model.events.m.room.EncryptedFile
+import de.connect2x.trixnity.core.model.events.m.room.ImageInfo
+import de.connect2x.trixnity.core.serialization.createMatrixEventJson
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,7 +28,7 @@ class ElementParityContentTest {
     // Account data has no content-level contextual serializer: dispatch happens on the
     // event wrapper (type field at event level), unlike message/state content.
     private val globalEvent =
-        requireNotNull(json.serializersModule.getContextual(net.folivo.trixnity.core.model.events.ClientEvent.GlobalAccountDataEvent::class))
+        requireNotNull(json.serializersModule.getContextual(de.connect2x.trixnity.core.model.events.ClientEvent.GlobalAccountDataEvent::class))
     private val state = requireNotNull(json.serializersModule.getContextual(StateEventContent::class))
     private val message = requireNotNull(json.serializersModule.getContextual(MessageEventContent::class))
 
@@ -101,7 +101,7 @@ class ElementParityContentTest {
         val beacon: MessageEventContent = BeaconEventContent(
             location = BeaconEventContent.BeaconLocation("geo:55.7,37.6;u=5"),
             ts = 2000L,
-            relatesTo = RelatesTo.Reference(net.folivo.trixnity.core.model.EventId("\$info1:example.org")),
+            relatesTo = RelatesTo.Reference(de.connect2x.trixnity.core.model.EventId("\$info1:example.org")),
         )
         val beaconRaw = json.encodeToJsonElement(message, beacon).jsonObject
         assertEquals(JsonPrimitive("geo:55.7,37.6;u=5"), beaconRaw["m.location"]?.jsonObject?.get("geo_uri"))

@@ -1,6 +1,9 @@
 package com.matrix.messenger.platform
 
 import com.matrix.messenger.i18n.currentStrings
+import de.connect2x.trixnity.client.RepositoriesModule
+import de.connect2x.trixnity.client.store.repository.inMemory
+import de.connect2x.trixnity.client.store.repository.room.room
 import java.awt.Desktop
 import com.matrix.messenger.data.call.CallSignalingCommand
 import java.awt.FileDialog
@@ -132,19 +135,25 @@ actual fun sessionStorePath(): String {
     return File(dir, "session.preferences_pb").absolutePath
 }
 
-actual fun openTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module {
+actual fun openTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule {
     val dir = File(directory).apply { mkdirs() }
-    return net.folivo.trixnity.client.store.repository.realm.createRealmRepositoriesModule {
-        directory(dir.absolutePath)
-    }
+    val builder = androidx.room3.Room.databaseBuilder<
+        de.connect2x.trixnity.client.store.repository.room.TrixnityRoomDatabase
+    >(
+        name = File(dir, "trixnity.db").absolutePath,
+        factory = {
+            de.connect2x.trixnity.client.store.repository.room.TrixnityRoomDatabaseConstructor.initialize()
+        },
+    ).setDriver(androidx.sqlite.driver.bundled.BundledSQLiteDriver())
+    return de.connect2x.trixnity.client.RepositoriesModule.room(builder)
 }
 
-actual fun createTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module =
+actual fun createTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule =
     try {
         openTrixnityRepositoriesModule(directory)
     } catch (t: Throwable) {
-        // e.g. missing native Realm library on this platform: stay functional without persistence
-        net.folivo.trixnity.client.store.repository.createInMemoryRepositoriesModule()
+        logError("Platform", "Could not open the Room store; using memory instead", t)
+        de.connect2x.trixnity.client.RepositoriesModule.inMemory()
     }
 
 actual fun readAppLogs(): ByteArray? {

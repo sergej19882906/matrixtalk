@@ -1,8 +1,8 @@
 package com.matrix.messenger.data.repository
 
-import net.folivo.trixnity.core.model.RoomId
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.core.model.events.m.room.EncryptedMessageEventContent
+import de.connect2x.trixnity.core.model.RoomId
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.core.model.events.m.room.EncryptedMessageEventContent
 
 /** Direct upload must never bypass encryption of the room event carrying its key. */
 internal suspend fun sendUploadedRoomEvent(

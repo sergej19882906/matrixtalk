@@ -3,20 +3,13 @@ package com.matrix.messenger.data.call
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.core.model.events.m.Mentions
-import net.folivo.trixnity.core.model.events.m.RelatesTo
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMapping
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.MessageEventContentSerializerMapping
-import net.folivo.trixnity.core.serialization.events.StateEventContentSerializerMapping
-import net.folivo.trixnity.core.serialization.events.DefaultEventContentSerializerMappings
-import net.folivo.trixnity.core.model.events.EphemeralEventContent
-import net.folivo.trixnity.core.model.events.EphemeralDataUnitContent
-import net.folivo.trixnity.core.model.events.GlobalAccountDataEventContent
-import net.folivo.trixnity.core.model.events.RoomAccountDataEventContent
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.model.events.ToDeviceEventContent
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.core.model.events.m.Mentions
+import de.connect2x.trixnity.core.model.events.m.RelatesTo
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappings
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingsBuilder
+import de.connect2x.trixnity.core.serialization.events.MessageEventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.default
 import org.koin.core.module.Module
 
 /**
@@ -26,7 +19,7 @@ import org.koin.core.module.Module
  * 1. megolm-encrypted m.call.* events from Element decrypt into typed contents
  *    (in encrypted rooms Element DROPS plaintext call signaling, so calls there
  *    must go through the encrypted pipeline);
- * 2. the Realm outbox can persist call signaling, so it can be sent through
+ * 2. the Room outbox can persist call signaling, so it can be sent through
  *    room.sendMessage (outbox retry included).
  */
 @Serializable
@@ -46,7 +39,9 @@ data class CallInviteEventContent(
     @SerialName("m.relates_to") override val relatesTo: RelatesTo? = null,
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     override val externalUrl: String? = null,
-) : MessageEventContent
+) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+}
 
 @Serializable
 data class CallAnswerEventContent(
@@ -57,7 +52,9 @@ data class CallAnswerEventContent(
     @SerialName("m.relates_to") override val relatesTo: RelatesTo? = null,
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     override val externalUrl: String? = null,
-) : MessageEventContent
+) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+}
 
 @Serializable
 data class CallCandidatePayload(
@@ -75,7 +72,9 @@ data class CallCandidatesEventContent(
     @SerialName("m.relates_to") override val relatesTo: RelatesTo? = null,
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     override val externalUrl: String? = null,
-) : MessageEventContent
+) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+}
 
 @Serializable
 data class CallHangupEventContent(
@@ -85,7 +84,9 @@ data class CallHangupEventContent(
     @SerialName("m.relates_to") override val relatesTo: RelatesTo? = null,
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     override val externalUrl: String? = null,
-) : MessageEventContent
+) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+}
 
 @Serializable
 data class CallRejectEventContent(
@@ -95,7 +96,9 @@ data class CallRejectEventContent(
     @SerialName("m.relates_to") override val relatesTo: RelatesTo? = null,
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     override val externalUrl: String? = null,
-) : MessageEventContent
+) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+}
 
 @OptIn(kotlinx.serialization.InternalSerializationApi::class)
 private inline fun <reified T : MessageEventContent> callMapping(type: String): MessageEventContentSerializerMapping =
@@ -109,19 +112,14 @@ internal val callMessageMappings: Set<MessageEventContentSerializerMapping> = se
     callMapping<CallRejectEventContent>("m.call.reject"),
 )
 
-val callEventContentSerializerMappings = object : EventContentSerializerMappings {
-    override val message = callMessageMappings
-    override val state = emptySet<StateEventContentSerializerMapping>()
-    override val ephemeral = emptySet<EventContentSerializerMapping<EphemeralEventContent>>()
-    override val ephemeralDataUnit = emptySet<EventContentSerializerMapping<EphemeralDataUnitContent>>()
-    override val toDevice = emptySet<EventContentSerializerMapping<ToDeviceEventContent>>()
-    override val globalAccountData = emptySet<EventContentSerializerMapping<GlobalAccountDataEventContent>>()
-    override val roomAccountData = emptySet<EventContentSerializerMapping<RoomAccountDataEventContent>>()
-}
+val callEventContentSerializerMappings: EventContentSerializerMappings =
+    EventContentSerializerMappingsBuilder().apply {
+        message.addAll(callMessageMappings)
+    }.build()
 
 /** Injected via MatrixClientConfiguration.modules: adds typed m.call.* mappings. */
 val callEventContentSerializerMappingsModule: Module = org.koin.dsl.module {
     single<EventContentSerializerMappings> {
-        DefaultEventContentSerializerMappings + callEventContentSerializerMappings + rtcEventContentSerializerMappings
+        EventContentSerializerMappings.default + callEventContentSerializerMappings + rtcEventContentSerializerMappings
     }
 }

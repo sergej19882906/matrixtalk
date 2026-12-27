@@ -128,11 +128,11 @@ class CallViewModel(
     }
 
     private fun startCallTimer() {
-        callStartTime = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        callStartTime = kotlin.time.Clock.System.now().toEpochMilliseconds()
         callTimerJob?.cancel()
         callTimerJob = viewModelScope.launch {
             while (true) {
-                _callDuration.value = (kotlinx.datetime.Clock.System.now().toEpochMilliseconds() - callStartTime) / 1000
+                _callDuration.value = (kotlin.time.Clock.System.now().toEpochMilliseconds() - callStartTime) / 1000
                 delay(1000)
             }
         }

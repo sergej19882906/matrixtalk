@@ -1,11 +1,12 @@
 package com.matrix.messenger.ui.components
 
 import com.matrix.messenger.i18n.Localization
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 
 /**
@@ -20,7 +21,7 @@ object TimeFormat {
             .date
 
     private fun todayDate(): LocalDate =
-        kotlinx.datetime.Clock.System.now()
+        kotlin.time.Clock.System.now()
             .toLocalDateTime(TimeZone.currentSystemDefault())
             .date
 
@@ -45,7 +46,7 @@ object TimeFormat {
             0 -> timeOnly(timestamp)
             1 -> strings.yesterday
             in 2..6 -> strings.weekdayName(date.dayOfWeek.isoDayNumber)
-            else -> "${two(date.dayOfMonth)}.${two(date.monthNumber)}.${two(date.year % 100)}"
+            else -> "${two(date.day)}.${two(date.month.number)}.${two(date.year % 100)}"
         }
     }
 
@@ -60,7 +61,7 @@ object TimeFormat {
             0 -> strings.today
             1 -> strings.yesterday
             else -> {
-                val base = "${date.dayOfMonth} ${strings.monthName(date.monthNumber)}"
+                val base = "${date.day} ${strings.monthName(date.month.number)}"
                 if (date.year == today.year) base else "$base ${date.year}"
             }
         }

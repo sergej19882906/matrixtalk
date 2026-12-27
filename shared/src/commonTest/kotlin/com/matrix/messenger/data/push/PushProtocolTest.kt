@@ -7,7 +7,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import net.folivo.trixnity.clientserverapi.model.push.SetPushers
+import kotlin.test.assertIs
+import de.connect2x.trixnity.clientserverapi.model.push.SetPushers
 
 class PushProtocolTest {
     private val base = "https://ntfy.example.test"
@@ -26,7 +27,9 @@ class PushProtocolTest {
     }
 
     @Test fun requestHasHttpKindGatewayAndEventIdOnly() {
-        val request = httpPusherRequest(endpoint, "$base/_matrix/push/v1/notify", MATRIX_PUSH_APP_ID, "Mock Android")
+        val request = assertIs<SetPushers.Request.Set>(
+            httpPusherRequest(endpoint, "$base/_matrix/push/v1/notify", MATRIX_PUSH_APP_ID, "Mock Android")
+        )
         assertEquals("http", request.kind)
         assertEquals(endpoint, request.pushkey)
         assertEquals("$base/_matrix/push/v1/notify", request.data.url)

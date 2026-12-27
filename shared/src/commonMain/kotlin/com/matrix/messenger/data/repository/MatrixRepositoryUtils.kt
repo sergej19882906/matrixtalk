@@ -6,16 +6,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.Serializable
-import net.folivo.trixnity.client.MatrixClient
-import net.folivo.trixnity.client.room
-import net.folivo.trixnity.client.serverDiscovery
-import net.folivo.trixnity.client.store.RoomUser
-import net.folivo.trixnity.client.user
-import net.folivo.trixnity.core.model.RoomId
-import net.folivo.trixnity.core.model.UserId
-import net.folivo.trixnity.core.model.events.RoomEventContent
-import net.folivo.trixnity.core.model.events.m.room.Membership
-import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContent
+import de.connect2x.trixnity.client.MatrixClient
+import de.connect2x.trixnity.client.room
+import de.connect2x.trixnity.client.serverDiscovery
+import de.connect2x.trixnity.client.store.RoomUser
+import de.connect2x.trixnity.client.user
+import de.connect2x.trixnity.core.model.RoomId
+import de.connect2x.trixnity.core.model.UserId
+import de.connect2x.trixnity.core.model.events.RoomEventContent
+import de.connect2x.trixnity.core.model.events.m.room.CreateEventContent
+import de.connect2x.trixnity.core.model.events.m.room.Membership
+import de.connect2x.trixnity.core.model.events.m.room.RoomMessageEventContent
 
 /**
  * Pure helpers extracted from [MatrixRepositoryImpl] as part of the god-class
@@ -50,7 +51,7 @@ internal data class UserDirectoryEntry(
     val avatar_url: String? = null
 )
 
-internal fun net.folivo.trixnity.clientserverapi.model.rooms.GetHierarchy.Response.PublicRoomsChunk.toPublicRoomItem() =
+internal fun de.connect2x.trixnity.clientserverapi.model.room.GetHierarchy.Response.SpaceHierarchyRoomsChunk.toPublicRoomItem() =
     PublicRoomItem(
         roomId = roomId.full,
         name = name,
@@ -58,10 +59,12 @@ internal fun net.folivo.trixnity.clientserverapi.model.rooms.GetHierarchy.Respon
         topic = topic,
         avatarUrl = avatarUrl,
         joinedMembers = joinedMembersCount,
-        joinRule = joinRule.toString()
+        joinRule = joinRule.name,
+        isSpace = roomType is CreateEventContent.RoomType.Space,
+        roomTypeKnown = roomType != null,
     )
 
-internal fun net.folivo.trixnity.clientserverapi.model.rooms.GetPublicRoomsResponse.PublicRoomsChunk.toPublicRoomItem() =
+internal fun de.connect2x.trixnity.clientserverapi.model.room.GetPublicRoomsResponse.PublicRoomsChunk.toPublicRoomItem() =
     PublicRoomItem(
         roomId = roomId.full,
         name = name,
@@ -69,15 +72,17 @@ internal fun net.folivo.trixnity.clientserverapi.model.rooms.GetPublicRoomsRespo
         topic = topic,
         avatarUrl = avatarUrl,
         joinedMembers = joinedMembersCount,
-        joinRule = joinRule.toString()
+        joinRule = joinRule.name,
+        isSpace = roomType is CreateEventContent.RoomType.Space,
+        roomTypeKnown = roomType != null,
     )
 
 /** A random id for the sticky map: it names us on the SFU and is never reused. */
 internal fun randomMemberId(): String =
-    net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(16)
+    de.connect2x.trixnity.crypto.core.SecureRandom.nextBytes(16)
         .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
-internal fun rtcTxnId(): String = "mtx" + net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(12)
+internal fun rtcTxnId(): String = "mtx" + de.connect2x.trixnity.crypto.core.SecureRandom.nextBytes(12)
     .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
 /** The users that are in the room; the membership of somebody else does not count. */
@@ -125,7 +130,15 @@ internal suspend fun normalizeHomeServer(homeServer: String): String {
         val domain = input.removePrefix("@").substringBefore(":")
         val discovered = runCatching {
             val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
-            domain.serverDiscovery(createProxyHttpClientFactory(proxy)).getOrNull()
+            val engine = createProxyHttpClientEngine(proxy)
+            try {
+                domain.serverDiscovery(
+                    httpClientEngine = engine,
+                    httpClientConfig = createProxyHttpClientConfig {},
+                ).getOrNull()
+            } finally {
+                engine.close()
+            }
         }.getOrNull()
         if (discovered != null) return discovered.toString().trimEnd('/')
     }

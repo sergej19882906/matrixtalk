@@ -10,7 +10,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import net.folivo.trixnity.core.model.events.UnknownEventContent
+import de.connect2x.trixnity.core.model.events.UnknownEventContent
+import de.connect2x.trixnity.core.model.events.block.EventContentBlocks
 
 /** MSC3381 poll support (manual parsing — no models in Trixnity 4.9.2). */
 
@@ -107,6 +108,7 @@ fun buildPollStartContent(
         answers.forEachIndexed { index, text -> append("\n").append(index + 1).append(". ").append(text) }
     }
     return UnknownEventContent(
+        blocks = EventContentBlocks(),
         eventType = POLL_START_UNSTABLE,
         raw = buildJsonObject {
             putJsonObject(POLL_START_UNSTABLE) {
@@ -134,6 +136,7 @@ fun buildPollStartContent(
 
 fun buildPollResponseContent(pollEventId: String, answerIds: List<String>): UnknownEventContent =
     UnknownEventContent(
+        blocks = EventContentBlocks(),
         eventType = POLL_RESPONSE_UNSTABLE,
         raw = buildJsonObject {
             putJsonObject(POLL_RESPONSE_UNSTABLE) {
@@ -163,5 +166,9 @@ fun buildPollEndContent(pollEventId: String, unstable: Boolean = false): Unknown
         put("org.matrix.msc1767.text", currentStrings.pollEndedMessage)
         put("body", currentStrings.pollFallbackEnded)
     }
-    return UnknownEventContent(raw, type)
+    return UnknownEventContent(
+        raw = raw,
+        blocks = EventContentBlocks(),
+        eventType = type,
+    )
 }

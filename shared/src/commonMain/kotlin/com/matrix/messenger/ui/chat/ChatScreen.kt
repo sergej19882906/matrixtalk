@@ -2842,13 +2842,13 @@ private fun LocationCard(
     val strings = rememberAppStrings()
     // Ticking clock for the live beacon countdown (updates once a second).
     var nowMs by remember(liveBeacon?.infoEventId) {
-        mutableStateOf(kotlinx.datetime.Clock.System.now().toEpochMilliseconds())
+        mutableStateOf(kotlin.time.Clock.System.now().toEpochMilliseconds())
     }
     LaunchedEffect(liveBeacon?.infoEventId) {
         if (liveBeacon == null) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(1000)
-            nowMs = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+            nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
         }
     }
     val beaconEnded = liveBeacon != null &&
@@ -3040,11 +3040,11 @@ private fun ActiveBeaconsDialog(
 ) {
     val strings = rememberAppStrings()
     // Ticking clock so the "осталось …" labels stay fresh.
-    var nowMs by remember { mutableStateOf(kotlinx.datetime.Clock.System.now().toEpochMilliseconds()) }
+    var nowMs by remember { mutableStateOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) }
     LaunchedEffect(beacons) {
         while (true) {
             kotlinx.coroutines.delay(1000)
-            nowMs = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+            nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
         }
     }
     AlertDialog(

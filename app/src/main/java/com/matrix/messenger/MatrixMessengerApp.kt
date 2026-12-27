@@ -5,6 +5,7 @@ import androidx.work.Configuration
 import com.matrix.messenger.di.sharedModule
 import com.matrix.messenger.media.setupImageLoader
 import com.matrix.messenger.platform.appContext
+import com.matrix.messenger.platform.installLognityLogging
 import com.matrix.messenger.receiver.NotificationChannels
 import com.matrix.messenger.platform.reconcilePushRegistration
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ class MatrixMessengerApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        installLognityLogging()
         appContext = this
         // Uncaught crashes land in files/logs/crash.log so they can be shared
         // from Settings -> "Поделиться журналами".

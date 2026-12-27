@@ -1,12 +1,11 @@
 plugins {
-    id("com.android.application") version "8.11.2" apply false
-    id("com.android.library") version "8.11.2" apply false
-    id("org.jetbrains.kotlin.android") version "2.1.21" apply false
-    id("org.jetbrains.kotlin.multiplatform") version "2.1.21" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.1.21" apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.1.21" apply false
-    id("org.jetbrains.compose") version "1.7.3" apply false
-    id("com.google.devtools.ksp") version "2.0.21-1.0.28" apply false
+    id("com.android.application") version "9.1.1" apply false
+    id("com.android.library") version "9.1.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.3.21" apply false
+    id("org.jetbrains.kotlin.multiplatform") version "2.3.21" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.3.21" apply false
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.3.21" apply false
+    id("org.jetbrains.compose") version "1.13.0" apply false
     // Code-style gate (ktlint). Version pinned deliberately: bumping it lands
     // new rules as a separate, reviewable cleanup commit instead of silently
     // breaking CI. Tasks run only on demand / in the Lint workflow.
@@ -17,7 +16,7 @@ plugins {
 //
 // The plugin is opt-in (`-Pktlint`, used by the Lint workflow): it drags a
 // newer Kotlin compiler into the buildscript classpath, and the Android lint
-// of AGP 8.7 is built against the older analysis API, so the release build
+// of AGP 9.1 is built against the older analysis API, so the release build
 // must not see it.
 subprojects {
     if (name == "shared" || name == "app" || name == "desktop-app") {

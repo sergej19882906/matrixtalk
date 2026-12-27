@@ -12,7 +12,7 @@ import com.matrix.messenger.call.rtc.TRANSPORT_LIVEKIT
 import com.matrix.messenger.call.rtc.TRANSPORT_M_LIVEKIT
 import com.matrix.messenger.data.call.StickyMemberEventContent
 import com.matrix.messenger.data.model.IceServer
-import net.folivo.trixnity.client.store.TimelineEvent
+import de.connect2x.trixnity.client.store.TimelineEvent
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -21,10 +21,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import net.folivo.trixnity.client.MatrixClient
-import net.folivo.trixnity.client.room
-import net.folivo.trixnity.client.room.toFlowList
-import net.folivo.trixnity.core.model.RoomId
+import de.connect2x.trixnity.client.MatrixClient
+import de.connect2x.trixnity.client.room
+import de.connect2x.trixnity.client.room.toFlowList
+import de.connect2x.trixnity.core.model.RoomId
 
 /**
  * MatrixRTC domain of [MatrixRepositoryImpl], extracted as part of the god-class
@@ -43,16 +43,16 @@ internal class RtcDomain(
     /** The client of the focus: it is not the homeserver and must not see the access token. */
     private var focusHttpClient: HttpClient? = null
 
-    /** Trixnity 4.9.2 has no VoIP API client; baseClient already carries base URL and auth. */
+    /** The SDK base client already carries the base URL and authentication. */
     suspend fun getTurnServers(): List<IceServer> {
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         turnServersCache?.let { (expiresAt, servers) ->
             if (now < expiresAt) return servers
         }
         val c = client() ?: return emptyList()
         return runCatching {
             val response: TurnServerResponse =
-                c.api.httpClient.baseClient.get("/_matrix/client/v3/voip/turnServer").body()
+                c.api.baseClient.baseClient.get("/_matrix/client/v3/voip/turnServer").body()
             val servers = if (response.uris.isEmpty()) {
                 emptyList()
             } else {
@@ -70,7 +70,7 @@ internal class RtcDomain(
             val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
             createProxyHttpClientFactory(proxy).invoke {}.also { focusHttpClient = it }
         }
-        return MatrixRtcApi(c.api.httpClient.baseClient, focus)
+        return MatrixRtcApi(c.api.baseClient.baseClient, focus)
     }
 
     fun clearCaches() {
@@ -91,7 +91,7 @@ internal class RtcDomain(
     /** The members of the room call, from the room state and the sticky map. */
     suspend fun readRtcMembers(api: MatrixRtcApi, roomId: String, c: MatrixClient): List<RtcMember> {
         val joined = joinedUserIds(c, roomId)
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val legacy = MatrixRtcSession.collectMembers(
             events = api.stateEvents(roomId, EVENT_MEMBERSHIP),
             joinedUserIds = joined,

@@ -7,13 +7,13 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import net.folivo.trixnity.crypto.core.SecureRandom
-import net.folivo.trixnity.crypto.core.decryptAes256Ctr
-import net.folivo.trixnity.crypto.core.encryptAes256Ctr
-import net.folivo.trixnity.crypto.core.generatePbkdf2Sha512
-import net.folivo.trixnity.crypto.core.hmacSha256
-import net.folivo.trixnity.utils.toByteArray
-import net.folivo.trixnity.utils.toByteArrayFlow
+import de.connect2x.trixnity.crypto.core.SecureRandom
+import de.connect2x.trixnity.crypto.core.decryptAes256Ctr
+import de.connect2x.trixnity.crypto.core.encryptAes256Ctr
+import de.connect2x.trixnity.crypto.core.generatePbkdf2Sha512
+import de.connect2x.trixnity.crypto.core.hmacSha256
+import de.connect2x.trixnity.utils.toByteArray
+import de.connect2x.trixnity.utils.toByteArrayFlow
 
 /**
  * Element-compatible megolm room key export ("m.megolm_backup.v1.export").

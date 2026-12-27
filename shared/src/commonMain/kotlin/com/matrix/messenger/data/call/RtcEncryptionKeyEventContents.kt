@@ -7,9 +7,9 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonObject
-import net.folivo.trixnity.core.model.events.ToDeviceEventContent
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMapping
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappingImpl
+import de.connect2x.trixnity.core.model.events.ToDeviceEventContent
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingImpl
 
 /**
  * The stable `m.rtc.encryption_key` to-device event (MSC4143).

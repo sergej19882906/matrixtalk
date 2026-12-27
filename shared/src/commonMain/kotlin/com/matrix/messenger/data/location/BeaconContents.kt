@@ -2,14 +2,14 @@ package com.matrix.messenger.data.location
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.model.events.m.Mentions
-import net.folivo.trixnity.core.model.events.m.RelatesTo
-import net.folivo.trixnity.core.serialization.events.DefaultEventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.MessageEventContentSerializerMapping
-import net.folivo.trixnity.core.serialization.events.StateEventContentSerializerMapping
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.core.model.events.StateEventContent
+import de.connect2x.trixnity.core.model.events.m.Mentions
+import de.connect2x.trixnity.core.model.events.m.RelatesTo
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappings
+import de.connect2x.trixnity.core.serialization.events.MessageEventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.StateEventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingsBuilder
 
 /**
  * MSC3488 live location. `m.beacon_info` is room state with the sender id as state key;
@@ -42,6 +42,8 @@ data class BeaconEventContent(
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     @SerialName("external_url") override val externalUrl: String? = null,
 ) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+
     @Serializable
     data class BeaconLocation(@SerialName("geo_uri") val geoUri: String)
 
@@ -51,18 +53,15 @@ data class BeaconEventContent(
 }
 
 val beaconEventContentSerializerMappings: EventContentSerializerMappings =
-    object : EventContentSerializerMappings by DefaultEventContentSerializerMappings {
-        override val state = DefaultEventContentSerializerMappings.state + setOf(
+    EventContentSerializerMappingsBuilder().apply {
+        state.add(
             StateEventContentSerializerMapping(
                 BeaconInfoEventContent.TYPE, BeaconInfoEventContent::class, BeaconInfoEventContent.serializer(),
             ),
         )
-        override val message = (
-            DefaultEventContentSerializerMappings.message.filterNot { it.type == BeaconEventContent.TYPE } +
-                setOf(
-                    MessageEventContentSerializerMapping(
-                        BeaconEventContent.TYPE, BeaconEventContent::class, BeaconEventContent.serializer(),
-                    ),
-                )
-            ).toSet()
-    }
+        message.add(
+            MessageEventContentSerializerMapping(
+                BeaconEventContent.TYPE, BeaconEventContent::class, BeaconEventContent.serializer(),
+            ),
+        )
+    }.build()

@@ -14,6 +14,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven {
+            url = uri("https://gitlab.com/api/v4/projects/26519650/packages/maven")
+            content {
+                includeGroupByRegex("de\\.connect2x\\.trixnity.*")
+            }
+        }
         maven { url = uri("https://jitpack.io") }
         maven { url = uri("https://s3.eu-central-1.amazonaws.com/matrix-sdk-android/matrix-sdk-android") }
     }

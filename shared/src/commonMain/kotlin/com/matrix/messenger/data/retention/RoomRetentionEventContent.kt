@@ -2,8 +2,8 @@ package com.matrix.messenger.data.retention
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.serialization.events.StateEventContentSerializerMapping
+import de.connect2x.trixnity.core.model.events.StateEventContent
+import de.connect2x.trixnity.core.serialization.events.StateEventContentSerializerMapping
 
 /**
  * m.room.retention state event: how long the messages of a room live.

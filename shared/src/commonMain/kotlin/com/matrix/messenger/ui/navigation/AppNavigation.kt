@@ -1,5 +1,6 @@
 package com.matrix.messenger.ui.navigation
 
+import androidx.savedstate.read
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Box
@@ -180,7 +181,7 @@ fun AppNavigation(
             arguments = listOf(navArgument("add") { type = NavType.BoolType; defaultValue = false })
         ) { backStackEntry ->
             LoginScreen(
-                addAccount = backStackEntry.arguments?.getBoolean("add") == true,
+                addAccount = backStackEntry.arguments?.read { getBooleanOrNull("add") } == true,
                 onCancel = { navController.popBackStack() },
                 onLoginSuccess = rebuildAfterSwitch,
                 onForgotPassword = { navController.navigate(Screen.ForgotPassword.route) },
@@ -236,7 +237,7 @@ fun AppNavigation(
                 navArgument("bridgeId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val bridgeId = backStackEntry.arguments?.getString("bridgeId") ?: return@composable
+            val bridgeId = backStackEntry.arguments?.read { getStringOrNull("bridgeId") } ?: return@composable
             com.matrix.messenger.ui.bridges.BridgeWizardScreen(
                 bridgeId = bridgeId,
                 onNavigateBack = { navController.popBackStack() }
@@ -249,7 +250,7 @@ fun AppNavigation(
                 navArgument("roomId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            val roomId = backStackEntry.arguments?.read { getStringOrNull("roomId") } ?: return@composable
             ChatScreen(
                 roomId = roomId,
                 onNavigateBack = {
@@ -275,8 +276,8 @@ fun AppNavigation(
                 navArgument("rootId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
-            val rootId = backStackEntry.arguments?.getString("rootId") ?: return@composable
+            val roomId = backStackEntry.arguments?.read { getStringOrNull("roomId") } ?: return@composable
+            val rootId = backStackEntry.arguments?.read { getStringOrNull("rootId") } ?: return@composable
             com.matrix.messenger.ui.chat.ThreadScreen(
                 roomId = roomId,
                 rootId = rootId,
@@ -299,7 +300,7 @@ fun AppNavigation(
                 navArgument("spaceId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val spaceId = backStackEntry.arguments?.getString("spaceId") ?: return@composable
+            val spaceId = backStackEntry.arguments?.read { getStringOrNull("spaceId") } ?: return@composable
             com.matrix.messenger.ui.spaces.SpaceDetailScreen(
                 spaceId = spaceId,
                 onNavigateBack = { navController.popBackStack() },
@@ -316,7 +317,7 @@ fun AppNavigation(
                 navArgument("roomId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            val roomId = backStackEntry.arguments?.read { getStringOrNull("roomId") } ?: return@composable
             com.matrix.messenger.ui.room.RoomSettingsScreen(
                 roomId = roomId,
                 onNavigateBack = { navController.popBackStack() },
@@ -333,7 +334,7 @@ fun AppNavigation(
                 navArgument("roomId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            val roomId = backStackEntry.arguments?.read { getStringOrNull("roomId") } ?: return@composable
             com.matrix.messenger.ui.room.RoomMediaScreen(
                 roomId = roomId,
                 onNavigateBack = { navController.popBackStack() }
@@ -346,7 +347,7 @@ fun AppNavigation(
                 navArgument("roomId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            val roomId = backStackEntry.arguments?.read { getStringOrNull("roomId") } ?: return@composable
             com.matrix.messenger.ui.widgets.WidgetScreen(
                 roomId = roomId,
                 onNavigateBack = { navController.popBackStack() }
@@ -359,7 +360,7 @@ fun AppNavigation(
                 navArgument("roomId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            val roomId = backStackEntry.arguments?.read { getStringOrNull("roomId") } ?: return@composable
             var homeServer by remember(roomId) { mutableStateOf<String?>(null) }
             var sessionLoaded by remember(roomId) { mutableStateOf(false) }
             var sessionError by remember(roomId) { mutableStateOf<String?>(null) }
@@ -401,7 +402,7 @@ fun AppNavigation(
                 navArgument("roomId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val roomId = backStackEntry.arguments?.getString("roomId") ?: return@composable
+            val roomId = backStackEntry.arguments?.read { getStringOrNull("roomId") } ?: return@composable
             GroupCallScreen(
                 roomId = roomId,
                 onCallEnded = { navController.popBackStack() },
@@ -438,7 +439,7 @@ fun AppNavigation(
                 navArgument("accountId") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val accountId = backStackEntry.arguments?.getString("accountId") ?: return@composable
+            val accountId = backStackEntry.arguments?.read { getStringOrNull("accountId") } ?: return@composable
             com.matrix.messenger.ui.settings.AccountNotificationsScreen(
                 accountId = accountId,
                 onNavigateBack = { navController.popBackStack() }
@@ -499,8 +500,8 @@ fun AppNavigation(
                 navArgument("spaceName") { type = NavType.StringType }
             )
         ) { entry ->
-            val spaceId = entry.arguments?.getString("spaceId") ?: return@composable
-            val spaceName = entry.arguments?.getString("spaceName") ?: ""
+            val spaceId = entry.arguments?.read { getStringOrNull("spaceId") } ?: return@composable
+            val spaceName = entry.arguments?.read { getStringOrNull("spaceName") } ?: ""
             com.matrix.messenger.ui.rooms.SpaceChildrenScreen(
                 spaceId = spaceId,
                 spaceName = spaceName,

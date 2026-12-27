@@ -89,6 +89,10 @@ jobs:
         run: |
           python -c "p='gradle/wrapper/gradle-wrapper.properties'; s=open(p,encoding='utf-8').read(); open(p,'w',encoding='utf-8',newline='').write(s.replace('https\\://services.gradle.org/distributions','https://mirrors.cloud.tencent.com/gradle'))"
           grep distributionUrl gradle/wrapper/gradle-wrapper.properties
+      - name: Install Android SDK 37
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-37.0"
       - name: Set up Android signing
         run: python -I scripts/android-release.py prepare
       - name: Build APK and validate release metadata

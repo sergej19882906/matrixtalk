@@ -14,17 +14,12 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import net.folivo.trixnity.core.model.events.EphemeralDataUnitContent
-import net.folivo.trixnity.core.model.events.EphemeralEventContent
-import net.folivo.trixnity.core.model.events.GlobalAccountDataEventContent
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.core.model.events.RoomAccountDataEventContent
-import net.folivo.trixnity.core.model.events.ToDeviceEventContent
-import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContent
-import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContentSerializer
-import net.folivo.trixnity.core.serialization.events.DefaultEventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.MessageEventContentSerializerMapping
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.core.model.events.m.RelatesTo
+import de.connect2x.trixnity.core.model.events.m.room.RoomMessageEventContent
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappings
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingsBuilder
+import de.connect2x.trixnity.core.serialization.events.MessageEventContentSerializerMapping
 
 const val VOICE_MESSAGE_KEY = "org.matrix.msc3245.voice"
 const val VOICE_AUDIO_KEY = "org.matrix.msc1767.audio"
@@ -38,6 +33,9 @@ data class VoiceAudioContent(
     internal val audioMetadata: JsonObject? = null,
     internal val voiceMetadata: JsonObject = JsonObject(emptyMap()),
 ) : MessageEventContent by stockAudio {
+    override fun copyWith(relatesTo: RelatesTo?): VoiceAudioContent =
+        copy(stockAudio = stockAudio.copy(relatesTo = relatesTo))
+
     companion object {
         fun fromAudio(
             stockAudio: RoomMessageEventContent.FileBased.Audio,
@@ -49,7 +47,7 @@ data class VoiceAudioContent(
 
 /** One dispatcher must serve BOTH classes registered for the m.room.message wire type. */
 object VoiceRoomMessageEventContentSerializer : KSerializer<MessageEventContent> {
-    override val descriptor = RoomMessageEventContentSerializer.descriptor
+    override val descriptor = RoomMessageEventContent.Serializer.descriptor
 
     override fun deserialize(decoder: Decoder): MessageEventContent {
         val jsonDecoder = decoder as? JsonDecoder
@@ -57,7 +55,7 @@ object VoiceRoomMessageEventContentSerializer : KSerializer<MessageEventContent>
         val raw = jsonDecoder.decodeJsonElement() as? JsonObject
             ?: throw SerializationException("Room message content must be an object")
         val stockRaw = JsonObject(raw.filterKeys { it != VOICE_MESSAGE_KEY && it != VOICE_AUDIO_KEY })
-        val stock = jsonDecoder.json.decodeFromJsonElement(RoomMessageEventContentSerializer, stockRaw)
+        val stock = jsonDecoder.json.decodeFromJsonElement(RoomMessageEventContent.Serializer, stockRaw)
         val voice = raw[VOICE_MESSAGE_KEY] as? JsonObject
         if (stock !is RoomMessageEventContent.FileBased.Audio || voice == null) return stock
         val audio = raw[VOICE_AUDIO_KEY] as? JsonObject
@@ -82,7 +80,7 @@ object VoiceRoomMessageEventContentSerializer : KSerializer<MessageEventContent>
             is RoomMessageEventContent -> value
             else -> throw SerializationException("Not an m.room.message content: ${value::class}")
         }
-        val stockRaw = jsonEncoder.json.encodeToJsonElement(RoomMessageEventContentSerializer, stock) as JsonObject
+        val stockRaw = jsonEncoder.json.encodeToJsonElement(RoomMessageEventContent.Serializer, stock) as JsonObject
         if (value !is VoiceAudioContent) {
             jsonEncoder.encodeJsonElement(stockRaw)
             return
@@ -111,15 +109,17 @@ object VoiceAudioContentSerializer : KSerializer<VoiceAudioContent> {
 }
 
 val voiceEventContentSerializerMappings: EventContentSerializerMappings =
-    object : EventContentSerializerMappings by (DefaultEventContentSerializerMappings - DefaultEventContentSerializerMappings) {
-        // Trixnity looks up the first mapping by class, but associates the last by wire type.
-        // Both entries deliberately share this dispatcher; stock text/files retain SDK typing.
-        override val message = linkedSetOf(
-            MessageEventContentSerializerMapping(
-                "m.room.message", RoomMessageEventContent::class, VoiceRoomMessageEventContentSerializer,
-            ),
-            MessageEventContentSerializerMapping(
-                "m.room.message", VoiceAudioContent::class, VoiceRoomMessageEventContentSerializer,
+    EventContentSerializerMappingsBuilder().apply {
+        // Both classes deliberately share this dispatcher; stock text/files retain SDK typing.
+        // Keep both entries: mapping-level `plus` would collapse them by their shared wire type.
+        message.addAll(
+            linkedSetOf(
+                MessageEventContentSerializerMapping(
+                    "m.room.message", RoomMessageEventContent::class, VoiceRoomMessageEventContentSerializer,
+                ),
+                MessageEventContentSerializerMapping(
+                    "m.room.message", VoiceAudioContent::class, VoiceRoomMessageEventContentSerializer,
+                ),
             ),
         )
-    }
+    }.build()

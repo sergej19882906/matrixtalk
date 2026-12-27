@@ -14,14 +14,14 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.model.events.m.Mentions
-import net.folivo.trixnity.core.model.events.m.RelatesTo
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMapping
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.MessageEventContentSerializerMapping
-import net.folivo.trixnity.core.serialization.events.StateEventContentSerializerMapping
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.core.model.events.StateEventContent
+import de.connect2x.trixnity.core.model.events.m.Mentions
+import de.connect2x.trixnity.core.model.events.m.RelatesTo
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappings
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingsBuilder
+import de.connect2x.trixnity.core.serialization.events.MessageEventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.StateEventContentSerializerMapping
 
 /**
  * Typed contents of the MatrixRTC events.
@@ -56,7 +56,9 @@ data class RtcNotificationEventContent(
     @SerialName("m.relates_to") override val relatesTo: RelatesTo? = null,
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     override val externalUrl: String? = null,
-) : MessageEventContent
+) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+}
 
 /** The decline of a call notification (MSC4310). */
 @Serializable
@@ -65,7 +67,9 @@ data class RtcDeclineEventContent(
     @SerialName("m.relates_to") override val relatesTo: RelatesTo? = null,
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     override val externalUrl: String? = null,
-) : MessageEventContent
+) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+}
 
 /**
  * A sticky MatrixRTC membership (MSC4143 over MSC4354).
@@ -87,6 +91,7 @@ data class StickyMemberEventContent(val raw: JsonObject) : MessageEventContent {
     override val relatesTo: RelatesTo? get() = null
     override val mentions: Mentions? get() = null
     override val externalUrl: String? get() = null
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = this
 }
 
 /** The content is the JSON object itself; unknown fields survive the round trip. */
@@ -121,15 +126,9 @@ internal val rtcStateMappings: Set<StateEventContentSerializerMapping> = setOf(
 )
 
 /** The mappings of the MatrixRTC events, added to the ones of the app. */
-val rtcEventContentSerializerMappings = object : EventContentSerializerMappings {
-    override val message = rtcMessageMappings
-    override val state = rtcStateMappings
-    override val ephemeral = emptySet<EventContentSerializerMapping<net.folivo.trixnity.core.model.events.EphemeralEventContent>>()
-    override val ephemeralDataUnit =
-        emptySet<EventContentSerializerMapping<net.folivo.trixnity.core.model.events.EphemeralDataUnitContent>>()
-    override val toDevice = rtcEncryptionKeyMappings
-    override val globalAccountData =
-        emptySet<EventContentSerializerMapping<net.folivo.trixnity.core.model.events.GlobalAccountDataEventContent>>()
-    override val roomAccountData =
-        emptySet<EventContentSerializerMapping<net.folivo.trixnity.core.model.events.RoomAccountDataEventContent>>()
-}
+val rtcEventContentSerializerMappings: EventContentSerializerMappings =
+    EventContentSerializerMappingsBuilder().apply {
+        message.addAll(rtcMessageMappings)
+        state.addAll(rtcStateMappings)
+        toDevice.addAll(rtcEncryptionKeyMappings)
+    }.build()

@@ -164,7 +164,7 @@ class DevicesViewModel(
         viewModelScope.launch {
             try {
                 val bytes = matrixRepository.exportRoomKeys(passphrase)
-                val stamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+                val stamp = kotlin.time.Clock.System.now().toEpochMilliseconds()
                 com.matrix.messenger.platform.exportFile("matrixtalk-keys-$stamp.txt", bytes)
                 _events.send(UiEvent.ShowSnackbar(currentStrings.keysExported))
             } catch (e: kotlinx.coroutines.CancellationException) {
