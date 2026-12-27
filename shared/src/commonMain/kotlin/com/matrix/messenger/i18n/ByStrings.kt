@@ -1100,4 +1100,20 @@ object ByStrings : AppStrings {
     override val bridgeWizardCopyYaml = "Скапіяваць YAML"
     override val bridgeWizardCopyCommand = "Скапіяваць каманду"
     override val bridgeWizardCopied = "Скапіявана"
+
+    // The updates of the app (GitHub)
+    override val sectionUpdates = "Абнаўленні"
+    override val appVersionLabel = "Цяперашняя версія"
+    override val checkForUpdates = "Праверыць абнаўленні"
+    override val checkingForUpdates = "Правяраем абнаўленні…"
+    override val upToDate = "У вас апошняя версія"
+    override val updateAvailable = "Даступна абнаўленне"
+    override val updateVersion = "Версія"
+    override val updateSize = "Памер"
+    override val downloadUpdate = "Спампаваць"
+    override val downloadingUpdate = "Спампоўваем абнаўленне…"
+    override val installUpdate = "Усталяваць"
+    override val openReleasePage = "Адкрыць старонку рэліза"
+    override val updateCheckFailed = "Не ўдалося праверыць абнаўленні"
+    override val updateDownloadFailed = "Не ўдалося спампаваць абнаўленне"
 }

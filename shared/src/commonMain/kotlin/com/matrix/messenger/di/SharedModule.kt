@@ -19,6 +19,7 @@ import com.matrix.messenger.ui.login.ForgotPasswordViewModel
 import com.matrix.messenger.ui.rooms.RoomsCatalogViewModel
 import com.matrix.messenger.ui.search.SearchViewModel
 import com.matrix.messenger.ui.share.ShareTargetViewModel
+import com.matrix.messenger.ui.update.UpdateViewModel
 import com.matrix.messenger.ui.settings.DevicesViewModel
 import com.matrix.messenger.ui.settings.SettingsViewModel
 import org.koin.compose.viewmodel.dsl.viewModel
@@ -51,6 +52,7 @@ val sharedModule = module {
     viewModelOf(::ThreadsViewModel)
     viewModelOf(::CallHistoryViewModel)
     viewModelOf(::ShareTargetViewModel)
+    viewModelOf(::UpdateViewModel)
     viewModel { (roomId: String) ->
         com.matrix.messenger.ui.room.RoomSettingsViewModel(get(), roomId)
     }

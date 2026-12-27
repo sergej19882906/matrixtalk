@@ -1100,5 +1100,21 @@ object RuStrings : AppStrings {
     override val bridgeWizardCopyYaml = "Скопировать YAML"
     override val bridgeWizardCopyCommand = "Скопировать команду"
     override val bridgeWizardCopied = "Скопировано"
+
+    // The updates of the app (GitHub)
+    override val sectionUpdates = "Обновления"
+    override val appVersionLabel = "Текущая версия"
+    override val checkForUpdates = "Проверить обновления"
+    override val checkingForUpdates = "Проверяем обновления…"
+    override val upToDate = "У вас последняя версия"
+    override val updateAvailable = "Доступно обновление"
+    override val updateVersion = "Версия"
+    override val updateSize = "Размер"
+    override val downloadUpdate = "Скачать"
+    override val downloadingUpdate = "Скачиваем обновление…"
+    override val installUpdate = "Установить"
+    override val openReleasePage = "Открыть страницу релиза"
+    override val updateCheckFailed = "Не удалось проверить обновления"
+    override val updateDownloadFailed = "Не удалось скачать обновление"
 }
 

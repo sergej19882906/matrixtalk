@@ -76,6 +76,69 @@ def _check_sizes(paths, sizes):
             raise ValueError(f"Missing or truncated uploaded package: {path.name}")
 
 
+def _published_releases():
+    """The published releases with their version and their publication date."""
+    releases = _json(gh("release", "list", "--limit", "1000", "--json", "tagName,isDraft,isPrerelease,publishedAt"))
+    if not isinstance(releases, list):
+        raise ValueError("Invalid GitHub latest-release list response")
+    result = []
+    for release in releases:
+        if (not isinstance(release, dict) or not isinstance(release.get("tagName"), str)
+                or type(release.get("isDraft")) is not bool or type(release.get("isPrerelease")) is not bool):
+            raise ValueError("Invalid GitHub latest-release list entry")
+        if release["isDraft"] or release["isPrerelease"]:
+            continue
+        match = _metadata.VERSION_PATTERN.fullmatch(release["tagName"][1:]) if release["tagName"].startswith("v") else None
+        # Only canonical, MSI-compatible stable tags can be built by this pipeline.
+        if match and all(len(part) <= len(str(limit)) and int(part) <= limit
+                         for part, limit in zip(match.groups(), (255, 255, 65535))):
+            published = release.get("publishedAt")
+            if published is not None and not isinstance(published, str):
+                raise ValueError("Invalid GitHub release publication date")
+            result.append((tuple(map(int, match.groups())), published))
+    return result
+
+
+def _latest_flag(tag, releases=None):
+    """
+    Whether this release may take the badge of the latest release.
+
+    The badge belongs to the newest version of the current line. A release of
+    another line (an old release from before the numbering changed, like
+    v17.1.2 of an earlier scheme) must not hold the badge of a newer release
+    of the current line; only a release without a date is treated as unknown
+    and keeps the badge where it is.
+    """
+    current = tuple(map(int, tag[1:].split(".")))
+    for version, published in (releases if releases is not None else _published_releases()):
+        if version <= current:
+            continue
+        if version[0] == current[0]:
+            # A newer version of the same line: the badge belongs to it.
+            return "--latest=false"
+        if published is None:
+            # A newer line without a date: it cannot be ruled out as an old
+            # release of another numbering, so the badge stays where it is.
+            return "--latest=false"
+    return "--latest"
+
+
+def _ensure_latest_badge(tag):
+    """The badge of the latest release is checked and set through the API."""
+    info = _json(gh("release", "view", tag, "--json", "isLatest"))
+    if not isinstance(info, dict) or type(info.get("isLatest")) is not bool:
+        raise ValueError("Invalid GitHub release state")
+    if info["isLatest"]:
+        return
+    release_id = _json(gh("release", "view", tag, "--json", "id"))["id"]
+    repository = gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").strip()
+    gh("api", "--method", "PATCH", "repos/{}/releases/{}".format(repository, release_id),
+       "-f", "make_latest=true")
+    after = _json(gh("release", "view", tag, "--json", "isLatest"))
+    if after.get("isLatest") is not True:
+        raise ValueError("The release did not become the latest one")
+
+
 def publish(tag, directory, notes):
     root = Path(directory).resolve()
     files, manifest_path = _checked_files(tag, root, notes)
@@ -111,24 +174,12 @@ def publish(tag, directory, notes):
     _check_sizes([*files, manifest_path], _asset_sizes(info))
     if info.get("isDraft") is not True:
         raise ValueError("Release is no longer a draft; refusing to change public metadata")
-    releases = _json(gh("release", "list", "--limit", "1000", "--json", "tagName,isDraft,isPrerelease"))
-    if not isinstance(releases, list):
-        raise ValueError("Invalid GitHub latest-release list response")
-    versions = []
-    for release in releases:
-        if (not isinstance(release, dict) or not isinstance(release.get("tagName"), str)
-                or type(release.get("isDraft")) is not bool or type(release.get("isPrerelease")) is not bool):
-            raise ValueError("Invalid GitHub latest-release list entry")
-        if release["isDraft"] or release["isPrerelease"]:
-            continue
-        match = _metadata.VERSION_PATTERN.fullmatch(release["tagName"][1:]) if release["tagName"].startswith("v") else None
-        # Only canonical, MSI-compatible stable tags can be built by this pipeline.
-        if match and all(len(part) <= len(str(limit)) and int(part) <= limit
-                         for part, limit in zip(match.groups(), (255, 255, 65535))):
-            versions.append(tuple(map(int, match.groups())))
-    current = tuple(map(int, tag[1:].split(".")))
-    latest = "--latest=false" if versions and max(versions) > current else "--latest"
+    latest = _latest_flag(tag)
     gh("release", "edit", tag, "--draft=false", "--notes-file", notes, latest)
+    if latest == "--latest":
+        # The badge of the latest release is checked: the CLI does not always
+        # move it, and a release that was published by hand may miss it.
+        _ensure_latest_badge(tag)
     print(f"Published {tag} with APK, MSI, DMG and DEB")
 
 

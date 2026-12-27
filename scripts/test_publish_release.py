@@ -92,15 +92,17 @@ class PublishReleaseTests(unittest.TestCase):
         self.assertEqual(before, {path.name: path.read_bytes() for path in self.assets.iterdir()})
 
     def test_existing_draft_upload_then_publish(self):
-        self.responses = [self.response(), (0, "", ""), self.response(), (0, "[]", ""), (0, "", "")]
+        self.responses = [self.response(), (0, "", ""), self.response(), (0, "[]", ""), (0, "", ""),
+                          (0, '{"isLatest": true}', "")]
         self.invoke()
-        self.assertEqual(["view", "upload", "view", "list", "edit"], [call[2] for call in self.calls])
+        self.assertEqual(["view", "upload", "view", "list", "edit", "view"], [call[2] for call in self.calls])
         upload = self.calls[1]
         self.assertEqual(5, len(upload[4:-1]))
         self.assertIn(str(self.manifest), upload)
         self.assertEqual("--clobber", upload[-1])
-        self.assertIn("--draft=false", self.calls[-1])
-        self.assertIn("--latest", self.calls[-1])
+        edit = next(call for call in self.calls if call[2] == "edit")
+        self.assertIn("--draft=false", edit)
+        self.assertIn("--latest", edit)
 
     def test_latest_numeric_lower_equal_higher_and_nonstable_versions(self):
         for tag, draft, prerelease, expected in (
@@ -115,10 +117,43 @@ class PublishReleaseTests(unittest.TestCase):
                 self.calls.clear()
                 listing = [{"tagName": tag, "isDraft": draft, "isPrerelease": prerelease}]
                 self.responses = [self.response(), (0, "", ""), self.response(),
-                                  (0, json.dumps(listing), ""), (0, "", "")]
+                                  (0, json.dumps(listing), ""), (0, "", ""), (0, '{"isLatest": true}', "")]
                 self.invoke()
-                self.assertEqual(expected, self.calls[-1][-1])
-                self.assertEqual(["gh", "release", "list", "--limit", "1000", "--json", "tagName,isDraft,isPrerelease"], self.calls[-2])
+                edit = next(call for call in self.calls if call[2] == "edit")
+                self.assertEqual(expected, edit[-1])
+                listing = next(call for call in self.calls if call[2] == "list")
+                self.assertEqual(["gh", "release", "list", "--limit", "1000", "--json",
+                                  "tagName,isDraft,isPrerelease,publishedAt"], listing)
+
+    def test_latest_badge_ignores_old_releases_of_another_line(self):
+        # An old release of another numbering (v17.1.2 of an earlier scheme)
+        # must not hold the badge of a newer release of the current line.
+        old_other_line = ((17, 1, 2), "2026-11-01T17:17:11Z")
+        older_same_line = ((1, 64, 0), "2026-12-27T05:44:09Z")
+        self.assertEqual("--latest", publish._latest_flag("v1.64.1", [old_other_line, older_same_line]))
+        self.assertEqual("--latest", publish._latest_flag("v1.64.1", [old_other_line]))
+        # A newer version of the same line keeps the badge where it is.
+        self.assertEqual("--latest=false", publish._latest_flag("v1.64.1",
+                                                                 [older_same_line, ((1, 64, 2), "2026-12-28T05:44:09Z")]))
+        # A newer line without a date cannot be ruled out as an old release.
+        self.assertEqual("--latest=false", publish._latest_flag("v1.64.1", [((17, 1, 2), None)]))
+        self.assertEqual("--latest", publish._latest_flag("v1.64.1", []))
+
+    def test_latest_badge_is_set_through_the_api_when_it_is_missing(self):
+        self.responses = [(0, '{"isLatest": false}', ""), (0, '{"id": 42}', ""),
+                          (0, "owner/repo\n", ""), (0, "", ""), (0, '{"isLatest": true}', "")]
+        publish._ensure_latest_badge("v1.64.1")
+        self.assertEqual(["gh", "api", "--method", "PATCH", "repos/owner/repo/releases/42",
+                          "-f", "make_latest=true"], self.calls[3])
+        # The badge is checked again after the change.
+        self.assertEqual("view", self.calls[-1][2])
+
+    def test_latest_badge_that_cannot_be_set_prevents_publication(self):
+        self.responses = [(0, '{"isLatest": false}', ""), (0, '{"id": 42}', ""),
+                          (0, "owner/repo\n", ""), (0, "", ""), (0, '{"isLatest": false}', "")]
+        with self.assertRaises(ValueError):
+            publish._ensure_latest_badge("v1.64.1")
+
 
     def test_latest_list_failure_or_invalid_schema_prevents_publication(self):
         for response in ((1, "", "network error"), (0, "{}", ""), (0, "[{}]", ""), (0, "invalid", "")):
@@ -133,9 +168,11 @@ class PublishReleaseTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.calls.clear()
                 self.responses = [(1, "", message), (0, '[{"tagName":"v1.42.0"}]', ""),
-                                  (0, "", ""), (0, "", ""), self.response(), (0, "[]", ""), (0, "", "")]
+                                  (0, "", ""), (0, "", ""), self.response(), (0, "[]", ""), (0, "", ""),
+                                  (0, '{"isLatest": true}', "")]
                 self.invoke()
-                self.assertEqual(["view", "list", "create", "upload", "view", "list", "edit"], [call[2] for call in self.calls])
+                self.assertEqual(["view", "list", "create", "upload", "view", "list", "edit", "view"],
+                                 [call[2] for call in self.calls])
                 self.assertIn("--draft", self.calls[2])
                 self.assertIn("--verify-tag", self.calls[2])
 
@@ -202,11 +239,12 @@ class PublishReleaseTests(unittest.TestCase):
     def test_local_paths_passed_to_cli_are_absolute(self):
         files, manifest = publish._checked_files(self.tag, self.assets, self.notes)
         self.assertTrue(all(path.is_absolute() for path in [*files, manifest]))
-        self.responses = [self.response(), (0, "", ""), self.response(), (0, "[]", ""), (0, "", "")]
+        self.responses = [self.response(), (0, "", ""), self.response(), (0, "[]", ""), (0, "", ""),
+                          (0, '{"isLatest": true}', "")]
         self.invoke()
         upload = self.calls[1]
         self.assertTrue(all(Path(value).is_absolute() for value in upload[4:-1]))
-        edit = self.calls[-1]
+        edit = next(call for call in self.calls if call[2] == "edit")
         self.assertTrue(Path(edit[edit.index("--notes-file") + 1]).is_absolute())
 
     def test_auth_and_network_lookup_errors_never_create(self):

@@ -19,6 +19,10 @@ build/
 .DS_Store
 Thumbs.db
 
+# Crash logs of the JVM (a crashed test run leaves them behind)
+hs_err_pid*.log
+replay_pid*.log
+
 # Local secrets and service configuration
 google-services.json
 *.properties.local

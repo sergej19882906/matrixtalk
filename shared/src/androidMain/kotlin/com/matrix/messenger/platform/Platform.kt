@@ -260,6 +260,67 @@ actual fun saveBotTemplate(fileName: String, content: String): String? {
     }.getOrNull()
 }
 
+actual val supportsDirectInstall: Boolean = true
+
+actual suspend fun downloadReleaseAsset(
+    url: String,
+    fileName: String,
+    onProgress: (Long, Long) -> Unit
+): String? {
+    val context = appContext ?: return null
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            connection.connect()
+            if (connection.responseCode !in 200..299) {
+                connection.disconnect()
+                return@runCatching null
+            }
+            val total = connection.contentLength.toLong()
+            val dir = java.io.File(context.cacheDir, "updates").apply { mkdirs() }
+            val target = java.io.File(dir, fileName)
+            connection.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        copied += read
+                        onProgress(copied, total)
+                    }
+                }
+            }
+            connection.disconnect()
+            target.absolutePath
+        }.getOrNull()
+    }
+}
+
+actual fun openInstaller(path: String, mimeType: String): Boolean {
+    val context = appContext ?: return false
+    return runCatching {
+        val file = java.io.File(path)
+        // The installer needs read access to the file: the provider of the app
+        // gives it for one intent.
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            context.packageName + ".fileprovider",
+            file,
+        )
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        true
+    }.onFailure {
+        logError("Platform", "The installer could not be opened", it)
+    }.getOrDefault(false)
+}
+
 actual suspend fun saveMediaToGallery(path: String, fileName: String, mimeType: String): Boolean {    val context = appContext ?: return false
     return runCatching {
         val bytes = readFileBytes(path)

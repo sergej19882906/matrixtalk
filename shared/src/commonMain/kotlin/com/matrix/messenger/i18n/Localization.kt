@@ -1094,6 +1094,22 @@ interface AppStrings {
     val bridgeWizardCopyYaml: String
     val bridgeWizardCopyCommand: String
     val bridgeWizardCopied: String
+
+    // The updates of the app (GitHub)
+    val sectionUpdates: String
+    val appVersionLabel: String
+    val checkForUpdates: String
+    val checkingForUpdates: String
+    val upToDate: String
+    val updateAvailable: String
+    val updateVersion: String
+    val updateSize: String
+    val downloadUpdate: String
+    val downloadingUpdate: String
+    val installUpdate: String
+    val openReleasePage: String
+    val updateCheckFailed: String
+    val updateDownloadFailed: String
 }
 
 

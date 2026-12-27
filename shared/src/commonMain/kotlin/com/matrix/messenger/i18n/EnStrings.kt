@@ -1095,6 +1095,22 @@ object EnStrings : AppStrings {
     override val bridgeWizardCopyYaml = "Copy the YAML"
     override val bridgeWizardCopyCommand = "Copy the command"
     override val bridgeWizardCopied = "Copied"
+
+    // The updates of the app (GitHub)
+    override val sectionUpdates = "Updates"
+    override val appVersionLabel = "Current version"
+    override val checkForUpdates = "Check for updates"
+    override val checkingForUpdates = "Checking for updates…"
+    override val upToDate = "You have the latest version"
+    override val updateAvailable = "An update is available"
+    override val updateVersion = "Version"
+    override val updateSize = "Size"
+    override val downloadUpdate = "Download"
+    override val downloadingUpdate = "Downloading the update…"
+    override val installUpdate = "Install"
+    override val openReleasePage = "Open the release page"
+    override val updateCheckFailed = "Failed to check for updates"
+    override val updateDownloadFailed = "Failed to download the update"
 }
 
 /** Belarusian UI strings (machine-assisted translation of the Russian locale). */

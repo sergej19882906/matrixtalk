@@ -117,6 +117,28 @@ expect fun saveBotTemplate(fileName: String, content: String): String?
 /** The directory the bot programs of the device live in. */
 expect fun botsDirectory(): String
 
+/**
+ * Downloads a file of a release into the cache of the device.
+ *
+ * [onProgress] gets the number of the bytes that are already there and the
+ * total size of the file (-1 when the server does not say). The path of the
+ * downloaded file is returned; null when the download failed.
+ */
+expect suspend fun downloadReleaseAsset(
+    url: String,
+    fileName: String,
+    onProgress: (downloaded: Long, total: Long) -> Unit
+): String?
+
+/**
+ * Opens the downloaded package for the installation.
+ * False when the platform has no installer for it.
+ */
+expect fun openInstaller(path: String, mimeType: String): Boolean
+
+/** Whether the platform can install a downloaded package itself. */
+expect val supportsDirectInstall: Boolean
+
 /** A shareable screen/window source (Desktop only; empty on Android). */
 data class ScreenSource(val id: Long, val title: String)
 

@@ -1126,6 +1126,11 @@ fun SettingsScreen(
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
+            // Обновления: поиск и загрузка новой версии с GitHub.
+            SettingsSectionHeader(strings.sectionUpdates)
+            com.matrix.messenger.ui.update.UpdateSection()
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
             SettingsSectionHeader(strings.sectionAbout)
             Text(
                 text = "MatrixTalk ${appVersionName()}",

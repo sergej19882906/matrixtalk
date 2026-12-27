@@ -262,6 +262,47 @@ actual fun saveBotTemplate(fileName: String, content: String): String? {
     }.getOrNull()
 }
 
+/** The desktop packages are installed by the user; the app only opens the page. */
+actual val supportsDirectInstall: Boolean = false
+
+actual suspend fun downloadReleaseAsset(
+    url: String,
+    fileName: String,
+    onProgress: (Long, Long) -> Unit
+): String? {
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            connection.connect()
+            if (connection.responseCode !in 200..299) {
+                connection.disconnect()
+                return@runCatching null
+            }
+            val total = connection.contentLength.toLong()
+            val home = System.getProperty("user.home") ?: error("user.home is not set")
+            val dir = File(home, ".matrixtalk/downloads").apply { mkdirs() }
+            val target = File(dir, fileName)
+            connection.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        copied += read
+                        onProgress(copied, total)
+                    }
+                }
+            }
+            connection.disconnect()
+            target.absolutePath
+        }.getOrNull()
+    }
+}
+
+actual fun openInstaller(path: String, mimeType: String): Boolean = false
+
 actual fun setMessageNotificationsEnabled(enabled: Boolean) = Unit
 
 actual suspend fun listScreenSources(): List<ScreenSource> = runCatching {
