@@ -70,7 +70,6 @@ class AccountsMigrationStoreTest {
 
         assertEquals("old-realm-data", legacyRealm.readText(), "the old Realm file was changed")
         val storeDir = File(AccountStorage.storeDirectory(account.id))
-        assertTrue(storeDir.isDirectory)
         assertEquals("store", storeDir.name)
         assertFalse(File(storeDir, "default.realm").exists(), "Realm data was copied into Room")
         assertTrue(File(legacySettings().path + ".pre-accounts").exists())

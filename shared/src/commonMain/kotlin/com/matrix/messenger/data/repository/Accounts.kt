@@ -9,15 +9,10 @@ import com.matrix.messenger.platform.randomBytes
 import com.matrix.messenger.platform.readFileBytesIfExists
 import com.matrix.messenger.platform.writeFileBytesAtomic
 import com.matrix.messenger.platform.joinPath
-import com.matrix.messenger.platform.ensureDirectory
-import com.matrix.messenger.platform.moveDirectory
 import com.matrix.messenger.platform.deleteDirectory
-import com.matrix.messenger.platform.deleteFileIfExists
 import com.matrix.messenger.platform.accountsRootDirectory
-import com.matrix.messenger.platform.legacyRealmDirectory
 import com.matrix.messenger.platform.logError
 import com.matrix.messenger.platform.sessionStorePath
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -289,29 +284,16 @@ open class AccountPreferencesStore(
     }
 }
 
-/** Identity and credentials as kept inside a Trixnity store (its single account record). */
-data class StoreAccount(
-    val homeServer: String,
-    val userId: String,
-    val deviceId: String,
-    val accessToken: String,
-    val displayName: String? = null,
-    val avatarUrl: String? = null,
-)
-
 /** Where the pre-multi-account installation kept its single store and session. */
 object AccountStorage {
     private const val REGISTRY_FILE = "accounts.json"
     private const val PREFERENCES_FILE = "settings.json"
     private const val STORE_DIRECTORY = "store"
-    private const val UNREADABLE_FILE = "legacy-store-unreadable"
 
     fun registryPath(): String = joinPath(accountsRootDirectory(), REGISTRY_FILE)
     fun accountDirectory(accountId: String): String = joinPath(accountsRootDirectory(), accountId)
     fun storeDirectory(accountId: String): String = joinPath(accountDirectory(accountId), STORE_DIRECTORY)
 
-    /** Old name kept for source compatibility during the storage migration. */
-    fun realmDirectory(accountId: String): String = storeDirectory(accountId)
     fun preferencesPath(accountId: String): String = joinPath(accountDirectory(accountId), PREFERENCES_FILE)
 
     fun preferences(accountId: String): AccountPreferencesStore = AccountPreferencesStore(
@@ -329,130 +311,52 @@ object AccountStorage {
     private fun legacySettingsPath(): String =
         sessionStorePath().removeSuffix("session.preferences_pb") + PREFERENCES_FILE
 
-    /** Written once, before anything is moved, so the original file always stays recoverable. */
+    /** Written once before the registry changes, so the original file stays recoverable. */
     fun backupLegacySettings() {
         val source = legacySettingsPath()
         val target = "$source.pre-accounts"
         if (!pathExists(source) || pathExists(target)) return
         readFileBytesIfExists(source)?.let { writeFileBytesAtomic(target, it) }
     }
-
-    private fun unreadableLegacyMarkerPath(): String = joinPath(accountsRootDirectory(), UNREADABLE_FILE)
-
-    /**
-     * Counts consecutive app starts on which the legacy store could not be opened; the
-     * number survives restarts, so a store that stays unreadable is recognised as such.
-     */
-    fun noteUnreadableLegacyStore(): Int {
-        val before = readFileBytesIfExists(unreadableLegacyMarkerPath())
-            ?.decodeToString()?.trim()?.toIntOrNull() ?: 0
-        val attempts = (before + 1).coerceAtMost(999)
-        runCatching { writeFileBytesAtomic(unreadableLegacyMarkerPath(), attempts.toString().encodeToByteArray()) }
-            .onFailure { logError("Accounts", "cannot record the unreadable store", it) }
-        return attempts
-    }
-
-    fun forgetUnreadableLegacyStore() {
-        deleteFileIfExists(unreadableLegacyMarkerPath())
-    }
-
-    /**
-     * Moves the unreadable legacy store next to itself under a new name. Nothing is deleted;
-     * false leaves everything in place for another attempt.
-     */
-    fun setAsideLegacyStore(): Boolean {
-        val source = legacyRealmDirectory()
-        if (!pathExists(source)) return true
-        val keptAside = (listOf("unreadable") + (2..20).map { "unreadable-$it" }).any { suffix ->
-            val target = "$source.$suffix"
-            !pathExists(target) && moveDirectory(source, target)
-        }
-        if (!keptAside) logError("Accounts", "unreadable legacy store could not be set aside", null)
-        return keptAside
-    }
 }
 
-/** One-time move of the single-account installation into accounts/. Restart-safe and idempotent. */
+/**
+ * One-time registration of the legacy JSON session. Restart-safe and idempotent.
+ * Realm files are never opened, moved or deleted; Room starts empty and requires re-authentication.
+ */
 class AccountsMigration(
     private val registry: AccountRegistryStore,
     private val settings: SessionPreferencesStore,
     private val preferences: (accountId: String) -> AccountPreferencesStore,
     private val layout: Layout,
 ) {
-    /** Filesystem and store side; the production wiring is [AccountsDisk.migration]. */
+    /** Filesystem side; the production wiring is [AccountsDisk.migration]. */
     interface Layout {
         /** True once accounts.json exists: the migration never runs again. */
         fun registryFileExists(): Boolean
         /** Copies settings.json aside before anything is changed. */
         fun backupLegacySettings()
-        /** Creates the empty Room directory; the legacy Realm is left untouched. */
-        fun moveLegacyStore(accountId: String): Boolean
-        /** Account record of the legacy store: absent when there is no store or no session in it. */
-        suspend fun readLegacyStoreAccount(): StoreLookup
-
-        /**
-         * The legacy store could not be opened. Keeps its files and clears the way for a
-         * fresh start; false means "not now" because the failure may be temporary.
-         */
-        fun setAsideUnreadableStore(): Boolean
     }
 
-    sealed interface StoreLookup {
-        /** The store was read; [account] is null when it holds no session. */
-        data class Read(val account: StoreAccount?) : StoreLookup
-
-        /** A store exists but could not be opened: whether its owner is signed in is unknown. */
-        data object Unreadable : StoreLookup
-    }
-
-    /**
-     * A session lives in two places: the store's account record and, right after a fresh
-     * sign-in, settings.json. The client always restored from the store first, so an
-     * installation can be signed in with empty session fields in settings.json (token
-     * invalidation, older versions). The store therefore decides who is signed in.
-     */
     suspend fun run(): AccountsSnapshot {
         if (layout.registryFileExists()) return registry.read()
-        var lookup = layout.readLegacyStoreAccount()
-        // Read before anything is moved: an unreadable settings file aborts the migration here.
         val session = settings.readLegacySession()
-        if (lookup == StoreLookup.Unreadable && session == null) {
-            // Deciding "signed out" now would write the marker and end the migration for
-            // good. The store is left untouched and the next start tries again, until the
-            // failure proves permanent: then the store is kept aside, never deleted.
-            if (!layout.setAsideUnreadableStore()) {
-                error(currentStrings.localStoreUnreadable)
-            }
+        if (session != null) {
             layout.backupLegacySettings()
-            lookup = StoreLookup.Read(null)
-        }
-        val stored = (lookup as? StoreLookup.Read)?.account
-        val userId = stored?.userId ?: session?.userId
-        val deviceId = stored?.deviceId ?: session?.deviceId
-        if (userId != null && deviceId != null) {
-            layout.backupLegacySettings()
-            val accountId = legacyAccountId(userId, deviceId)
-            // A failed move keeps everything in place, so the next start simply retries.
-            check(layout.moveLegacyStore(accountId)) { currentStrings.failedToMoveLocalAccount }
+            val accountId = legacyAccountId(session.userId, session.deviceId)
             val prefs = preferences(accountId)
             settings.readLegacyMutedRooms().takeIf { it.isNotEmpty() }?.let { prefs.saveMutedRooms(it) }
             settings.readLegacyRoomNotificationLevels().takeIf { it.isNotEmpty() }
                 ?.let { prefs.saveRoomNotificationLevels(it) }
             settings.readLegacyDefaultNotificationLevel()?.let { prefs.saveDefaultNotificationLevel(it) }
             registry.upsert(
-                if (stored != null) {
-                    StoredAccount(
-                        id = accountId, userId = stored.userId, deviceId = stored.deviceId,
-                        homeServer = stored.homeServer, accessToken = stored.accessToken,
-                        displayName = stored.displayName, avatarUrl = stored.avatarUrl,
-                    )
-                } else {
-                    val fromSettings = checkNotNull(session)
-                    StoredAccount(
-                        id = accountId, userId = fromSettings.userId, deviceId = fromSettings.deviceId,
-                        homeServer = fromSettings.homeServer, accessToken = fromSettings.accessToken,
-                    )
-                },
+                StoredAccount(
+                    id = accountId,
+                    userId = session.userId,
+                    deviceId = session.deviceId,
+                    homeServer = session.homeServer,
+                    accessToken = session.accessToken,
+                ),
                 makeActive = true,
             )
         }
@@ -463,7 +367,7 @@ class AccountsMigration(
     }
 
     companion object {
-        /** Deterministic: an interrupted migration finds the same directory on restart. */
+        /** Deterministic: an interrupted migration finds the same account on restart. */
         fun legacyAccountId(userId: String, deviceId: String): String =
             MessageDigest.getInstance("SHA-256").digest("$userId\n$deviceId".encodeToByteArray())
                 .joinToString("") { "%02x".format(it) }.take(32)
@@ -475,45 +379,14 @@ class AccountsMigration(
  * start before the UI, so every reader of the registry goes through [ensureMigrated].
  */
 object AccountsDisk {
-    private const val UNREADABLE_STORE_STARTS = 3
     private val mutex = Mutex()
 
-    /** The real files and stores: [AccountStorage] under the app data directory. */
+    /** The real files: [AccountStorage] under the app data directory. */
     internal val layout: AccountsMigration.Layout = object : AccountsMigration.Layout {
         override fun registryFileExists(): Boolean = pathExists(AccountStorage.registryPath())
         override fun backupLegacySettings() {
             runCatching { AccountStorage.backupLegacySettings() }
                 .onFailure { logError("Accounts", "settings backup failed", it) }
-        }
-
-        override fun moveLegacyStore(accountId: String): Boolean = runCatching {
-            // Realm data is deliberately not migrated to Room. Only create the new location;
-            // the first client start initializes a fresh identity from the persisted session.
-            ensureDirectory(AccountStorage.storeDirectory(accountId))
-        }.getOrDefault(false)
-
-        override suspend fun readLegacyStoreAccount(): AccountsMigration.StoreLookup =
-            AccountsMigration.StoreLookup.Read(null)
-
-        /**
-         * Two failed starts can be bad luck (a scanner holding the file, a full disk), so the
-         * migration waits for them. A store that cannot be opened on [UNREADABLE_STORE_STARTS]
-         * starts in a row is kept aside: the user gets a working app instead of a blocked one.
-         */
-        override fun setAsideUnreadableStore(): Boolean {
-            if (AccountStorage.noteUnreadableLegacyStore() < UNREADABLE_STORE_STARTS) return false
-            val keptAside = runCatching { AccountStorage.setAsideLegacyStore() }
-                .onFailure { logError("Accounts", "unreadable legacy store could not be set aside", it) }
-                .getOrDefault(false)
-            if (keptAside) {
-                logError(
-                    "Accounts",
-                    "The legacy store stayed unreadable; it was set aside and the app starts signed out",
-                    null,
-                )
-                AccountStorage.forgetUnreadableLegacyStore()
-            }
-            return keptAside
         }
     }
 

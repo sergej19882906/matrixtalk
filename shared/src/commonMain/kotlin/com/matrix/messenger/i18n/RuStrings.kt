@@ -897,6 +897,7 @@ object RuStrings : AppStrings {
     override val selectedFileEmpty = "Выбранный файл пуст"
     override val invalidStickerUrl = "Некорректный URL стикера"
     override val failedToLoadSticker = "Не удалось загрузить стикер"
+    override val mediaTooLarge = "Файл слишком большой — максимум 100 МБ"
     override val myStickers = "Мои стикеры"
     override val roomPack = "Пак комнаты"
     override fun packName(stateKey: String) = if (stateKey.isBlank()) roomPack else "Пак $stateKey"

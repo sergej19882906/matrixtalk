@@ -6,7 +6,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.matrix.messenger.i18n.currentStrings
 import de.connect2x.trixnity.client.RepositoriesModule
-import de.connect2x.trixnity.client.store.repository.inMemory
 import de.connect2x.trixnity.client.store.repository.room.room
 import com.matrix.messenger.service.enqueueMessageNotifications
 import android.webkit.MimeTypeMap
@@ -128,7 +127,7 @@ actual fun sessionStorePath(): String {
     return java.io.File(context.filesDir, "session.preferences_pb").absolutePath
 }
 
-actual fun openTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule {
+actual fun createTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule {
     val context = appContext ?: error("Application context is not initialized")
     val dir = java.io.File(directory).apply { mkdirs() }
     val builder = androidx.room3.Room.databaseBuilder<
@@ -142,14 +141,6 @@ actual fun openTrixnityRepositoriesModule(directory: String): de.connect2x.trixn
     ).setDriver(androidx.sqlite.driver.bundled.BundledSQLiteDriver())
     return de.connect2x.trixnity.client.RepositoriesModule.room(builder)
 }
-
-actual fun createTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule =
-    try {
-        openTrixnityRepositoriesModule(directory)
-    } catch (t: Throwable) {
-        logError("Platform", "Could not open the Room store; using memory instead", t)
-        de.connect2x.trixnity.client.RepositoriesModule.inMemory()
-    }
 
 fun openUrlWith(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {

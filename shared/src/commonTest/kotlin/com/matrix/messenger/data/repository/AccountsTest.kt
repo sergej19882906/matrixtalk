@@ -26,40 +26,12 @@ private const val LEGACY_SETTINGS =
         """"accessToken":"TOKEN","themeMode":"dark","mutedRooms":["!muted"],""" +
         """"roomNotificationLevels":{"!room":"MENTIONS_ONLY"},"defaultNotificationLevel":"MENTIONS_ONLY"}"""
 
-/** In-memory stand-in for the app data directory: accounts.json and the legacy store directory. */
+/** In-memory stand-in for the app data directory. */
 private class FakeLayout(private val registry: TempStore) : AccountsMigration.Layout {
-    var legacyStorePresent = true
-    var failMove = false
-    var storeUnreadable = false
-    /** Whether the layout decides the failure is permanent and keeps the store aside. */
-    var setAsideUnreadable = false
     var backups = 0
-    val moves = mutableListOf<String>()
-
-    /** Account record inside the legacy store; null = the store holds no session. */
-    var storeAccount: StoreAccount? = null
 
     override fun registryFileExists(): Boolean = registry.committed != null
     override fun backupLegacySettings() { backups++ }
-
-    override suspend fun readLegacyStoreAccount(): AccountsMigration.StoreLookup =
-        if (storeUnreadable) AccountsMigration.StoreLookup.Unreadable
-        else AccountsMigration.StoreLookup.Read(storeAccount)
-
-    override fun setAsideUnreadableStore(): Boolean {
-        if (!setAsideUnreadable) return false
-        legacyStorePresent = false
-        return true
-    }
-
-    override fun moveLegacyStore(accountId: String): Boolean {
-        if (failMove) return false
-        if (legacyStorePresent) {
-            moves += accountId
-            legacyStorePresent = false
-        }
-        return true
-    }
 }
 
 private class Installation(scope: TestScope) {
@@ -256,24 +228,25 @@ class AccountPreferencesStoreTest {
 
 class AccountsMigrationTest {
     @Test
-    fun signedInInstallationMovesIntoItsOwnAccountDirectory() = runTest {
+    fun signedInInstallationRegistersJsonSession() = runTest {
         val app = Installation(this)
         app.settings.committed = LEGACY_SETTINGS.encodeToByteArray()
+
         val snapshot = app.migration().run()
+
         val account = assertNotNull(snapshot.activeAccount)
         assertEquals(AccountsMigration.legacyAccountId(USER_A, "DEVICE"), account.id)
         assertEquals("TOKEN", account.accessToken)
         assertEquals("https://example.org", account.homeServer)
         assertEquals(listOf(account), snapshot.accounts)
         assertTrue(AccountRegistryStore.ACCOUNT_ID.matches(account.id))
-        assertEquals(listOf(account.id), app.layout.moves)
         assertEquals(1, app.layout.backups)
-        // Notification preferences follow the account.
+
         val prefs = app.prefsOf(account.id).openAccountPrefs()
         assertEquals(listOf("!muted"), prefs.readMutedRooms())
         assertEquals(mapOf("!room" to "MENTIONS_ONLY"), prefs.readRoomNotificationLevels())
         assertEquals("MENTIONS_ONLY", prefs.readDefaultNotificationLevel())
-        // The registry is the only owner of the session now; app preferences stay.
+
         val settings = app.settings.open()
         assertNull(settings.readLegacySession())
         assertEquals("dark", settings.readThemeMode())
@@ -281,90 +254,29 @@ class AccountsMigrationTest {
     }
 
     @Test
-    fun sessionKeptOnlyInTheStoreIsMigratedToo() = runTest {
-        // Real installations reach this state: the client restores from the store while
-        // settings.json no longer has any session field.
+    fun sessionOnlyInRealmIsNotRead() = runTest {
         val app = Installation(this)
         app.settings.committed = """{"themeMode":"dark","mutedRooms":["!muted"]}""".encodeToByteArray()
-        app.layout.storeAccount = StoreAccount(
-            homeServer = "https://example.org", userId = USER_A, deviceId = "DEVICE",
-            accessToken = "STORE_TOKEN", displayName = "Alice",
-        )
+
         val snapshot = app.migration().run()
-        val account = assertNotNull(snapshot.activeAccount)
-        assertEquals(AccountsMigration.legacyAccountId(USER_A, "DEVICE"), account.id)
-        assertEquals("STORE_TOKEN", account.accessToken)
-        assertEquals("Alice", account.displayName)
-        assertEquals(listOf(account.id), app.layout.moves)
-        assertEquals(listOf("!muted"), app.prefsOf(account.id).openAccountPrefs().readMutedRooms())
+
+        assertEquals(AccountsSnapshot(), snapshot)
+        assertTrue(app.layout.registryFileExists())
+        assertEquals(0, app.layout.backups)
+        assertTrue(app.accountPrefs.isEmpty())
         assertEquals("dark", app.settings.open().readThemeMode())
     }
 
     @Test
-    fun theStoreDecidesWhoIsSignedIn() = runTest {
+    fun corruptSettingsAbortBeforeRegistryChanges() = runTest {
         val app = Installation(this)
-        app.settings.committed = LEGACY_SETTINGS.encodeToByteArray()
-        app.layout.storeAccount = StoreAccount(
-            homeServer = "https://other.org", userId = USER_B, deviceId = "DEV_B", accessToken = "STORE_TOKEN",
-        )
-        val snapshot = app.migration().run()
-        // The client always restored from the store first; settings.json may be stale.
-        assertEquals(USER_B, snapshot.activeAccount?.userId)
-        assertEquals("STORE_TOKEN", snapshot.activeAccount?.accessToken)
-        assertEquals(AccountsMigration.legacyAccountId(USER_B, "DEV_B"), app.layout.moves.single())
-        assertNull(app.settings.open().readLegacySession())
-    }
+        app.settings.committed = "not-json".encodeToByteArray()
 
-    @Test
-    fun unreadableStoreWithAKnownSessionStillMigrates() = runTest {
-        val app = Installation(this)
-        app.settings.committed = LEGACY_SETTINGS.encodeToByteArray()
-        app.layout.storeUnreadable = true
-        val snapshot = app.migration().run()
-        assertEquals(USER_A, snapshot.activeAccount?.userId)
-        assertEquals("TOKEN", snapshot.activeAccount?.accessToken)
-    }
+        assertFailsWith<Exception> { app.migration().run() }
 
-    @Test
-    fun unreadableStoreIsNeverDeclaredSignedOut() = runTest {
-        val app = Installation(this)
-        // The real "signed in only in the store" installation with a store that cannot be opened.
-        app.settings.committed = """{"themeMode":"dark"}""".encodeToByteArray()
-        app.layout.storeUnreadable = true
-        assertFailsWith<IllegalStateException> { app.migration().run() }
-        // No marker (the migration runs again), nothing moved, settings untouched.
         assertTrue(!app.layout.registryFileExists())
         assertEquals(0, app.registry.writes)
-        assertTrue(app.layout.moves.isEmpty())
         assertEquals(0, app.layout.backups)
-        assertEquals("dark", app.settings.open().readThemeMode())
-    }
-
-    @Test
-    fun storeThatStaysUnreadableIsKeptAsideAndTheAppStartsSignedOut() = runTest {
-        val app = Installation(this)
-        app.settings.committed = """{"themeMode":"dark"}""".encodeToByteArray()
-        app.layout.storeUnreadable = true
-        app.layout.setAsideUnreadable = true
-        // Blocked forever would be worse than signed out: the data stays on disk next to it.
-        assertEquals(AccountsSnapshot(), app.migration().run())
-        assertTrue(app.layout.registryFileExists())
-        assertTrue(app.layout.moves.isEmpty())
-        assertEquals(1, app.layout.backups)
-        assertEquals("dark", app.settings.open().readThemeMode())
-        // The next start is an ordinary one; the store that was set aside is never looked at.
-        assertEquals(AccountsSnapshot(), app.migration().run())
-    }
-
-    @Test
-    fun storeWithoutAnAccountIsLeftAlone() = runTest {
-        val app = Installation(this)
-        app.settings.committed = """{"themeMode":"dark"}""".encodeToByteArray()
-        app.layout.storeAccount = null
-        assertEquals(AccountsSnapshot(), app.migration().run())
-        assertTrue(app.layout.registryFileExists())
-        assertTrue(app.layout.legacyStorePresent)
-        assertTrue(app.layout.moves.isEmpty())
     }
 
     @Test
@@ -373,55 +285,29 @@ class AccountsMigrationTest {
         app.settings.committed = LEGACY_SETTINGS.encodeToByteArray()
         app.migration().run()
         val writes = app.registry.writes
+
         val second = app.migration().run()
+
         assertEquals(writes, app.registry.writes)
         assertEquals(1, app.layout.backups)
-        assertEquals(1, app.layout.moves.size)
         assertEquals(second, app.registry.openRegistry().read())
     }
 
     @Test
-    fun signedOutInstallationOnlyGetsTheMarker() = runTest {
-        val app = Installation(this)
-        app.settings.committed = """{"themeMode":"dark"}""".encodeToByteArray()
-        val snapshot = app.migration().run()
-        assertEquals(AccountsSnapshot(), snapshot)
-        assertTrue(app.layout.registryFileExists())
-        assertEquals(0, app.layout.backups)
-        assertTrue(app.layout.moves.isEmpty())
-        assertTrue(app.layout.legacyStorePresent) // data nobody can use any more is not deleted
-    }
-
-    @Test
-    fun failedMoveAbortsBeforeAnythingElseChanges() = runTest {
-        val app = Installation(this)
-        app.settings.committed = LEGACY_SETTINGS.encodeToByteArray()
-        app.layout.failMove = true
-        assertFailsWith<IllegalStateException> { app.migration().run() }
-        // No marker, session still where it was: the next start retries.
-        assertTrue(!app.layout.registryFileExists())
-        assertNotNull(app.settings.open().readLegacySession())
-        assertTrue(app.accountPrefs.isEmpty())
-    }
-
-    @Test
-    fun interruptionAfterTheMoveResumesIntoTheSameDirectory() = runTest {
+    fun failedRegistryWriteCanBeRetriedWithSameAccountId() = runTest {
         val app = Installation(this)
         app.settings.committed = LEGACY_SETTINGS.encodeToByteArray()
         app.registry.failWrites = true
-        // The store was moved, then writing accounts.json failed.
         assertFailsWith<IllegalStateException> { app.migration().run() }
         assertTrue(!app.layout.registryFileExists())
-        assertEquals(1, app.layout.moves.size)
         assertNotNull(app.settings.open().readLegacySession())
+
         app.registry.failWrites = false
         val snapshot = app.migration().run()
-        // Same deterministic id: the moved store is adopted, not duplicated.
-        assertEquals(app.layout.moves.single(), snapshot.activeAccount?.id)
-        assertEquals(1, app.layout.moves.size)
-        assertTrue(snapshot.activeAccount?.needsAuth == false)
-        assertEquals(listOf("!muted"),
-            app.prefsOf(snapshot.activeAccount!!.id).openAccountPrefs().readMutedRooms())
+
+        val account = assertNotNull(snapshot.activeAccount)
+        assertEquals(AccountsMigration.legacyAccountId(USER_A, "DEVICE"), account.id)
+        assertEquals(listOf("!muted"), app.prefsOf(account.id).openAccountPrefs().readMutedRooms())
         assertNull(app.settings.open().readLegacySession())
     }
 

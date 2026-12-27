@@ -888,6 +888,7 @@ object EnStrings : AppStrings {
     override val selectedFileEmpty = "The selected file is empty"
     override val invalidStickerUrl = "Invalid sticker URL"
     override val failedToLoadSticker = "Failed to load the sticker"
+    override val mediaTooLarge = "The file is too large — the limit is 100 MiB"
     override val myStickers = "My stickers"
     override val roomPack = "Room pack"
     override fun packName(stateKey: String) = if (stateKey.isBlank()) roomPack else "Pack $stateKey"

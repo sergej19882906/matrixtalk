@@ -934,6 +934,7 @@ interface AppStrings {
     val selectedFileEmpty: String
     val invalidStickerUrl: String
     val failedToLoadSticker: String
+    val mediaTooLarge: String
     val myStickers: String
     val roomPack: String
     fun packName(stateKey: String): String

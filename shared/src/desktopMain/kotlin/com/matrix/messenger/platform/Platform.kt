@@ -2,7 +2,6 @@ package com.matrix.messenger.platform
 
 import com.matrix.messenger.i18n.currentStrings
 import de.connect2x.trixnity.client.RepositoriesModule
-import de.connect2x.trixnity.client.store.repository.inMemory
 import de.connect2x.trixnity.client.store.repository.room.room
 import java.awt.Desktop
 import com.matrix.messenger.data.call.CallSignalingCommand
@@ -135,7 +134,7 @@ actual fun sessionStorePath(): String {
     return File(dir, "session.preferences_pb").absolutePath
 }
 
-actual fun openTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule {
+actual fun createTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule {
     val dir = File(directory).apply { mkdirs() }
     val builder = androidx.room3.Room.databaseBuilder<
         de.connect2x.trixnity.client.store.repository.room.TrixnityRoomDatabase
@@ -147,14 +146,6 @@ actual fun openTrixnityRepositoriesModule(directory: String): de.connect2x.trixn
     ).setDriver(androidx.sqlite.driver.bundled.BundledSQLiteDriver())
     return de.connect2x.trixnity.client.RepositoriesModule.room(builder)
 }
-
-actual fun createTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule =
-    try {
-        openTrixnityRepositoriesModule(directory)
-    } catch (t: Throwable) {
-        logError("Platform", "Could not open the Room store; using memory instead", t)
-        de.connect2x.trixnity.client.RepositoriesModule.inMemory()
-    }
 
 actual fun readAppLogs(): ByteArray? {
     val dir = java.io.File(

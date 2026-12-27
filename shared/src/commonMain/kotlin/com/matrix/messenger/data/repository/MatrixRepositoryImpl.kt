@@ -1499,8 +1499,8 @@ class MatrixRepositoryImpl : MatrixRepository {
                 mime = it.mimeType
             }
         }
-        val bytes = encrypted?.let { c.media.getEncryptedMedia(it, maxSize = null).getOrThrow().toRequiredByteArray() }
-            ?: mxc?.let { c.media.getMedia(it, maxSize = null).getOrThrow().toRequiredByteArray() } ?: return null
+        val bytes = encrypted?.let { c.media.getEncryptedMedia(it, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray() }
+            ?: mxc?.let { c.media.getMedia(it, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray() } ?: return null
         encrypted?.let { encryptedFiles[eventId] = it }
         mxc?.let { mediaMxcCache[eventId] = it }
         val safeName = fileName.filter { it.isLetterOrDigit() || it in "._ -" }.take(120).ifBlank { "attachment" }
@@ -1981,7 +1981,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         require(mxcUrl.startsWith("mxc://")) { currentStrings.invalidStickerUrl }
         val content = if (requireJoinedRoom(c, rId).encrypted) {
             // The pack media is unencrypted: re-encrypt and re-upload for this room's key.
-            val sourceBytes = c.media.getMedia(mxcUrl, maxSize = null).getOrThrow().toRequiredByteArray()
+            val sourceBytes = c.media.getMedia(mxcUrl, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray()
             require(sourceBytes.isNotEmpty()) { currentStrings.failedToLoadSticker }
             val (fileInfo, encryptedBytes) = encryptMediaBytes(sourceBytes)
             val newMxc = uploadBytes(
@@ -2011,7 +2011,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         if (encryptedRoom) {
             // The media of the bot is not encrypted for this room: it is
             // re-encrypted and uploaded again with the key of the room.
-            val sourceBytes = c.media.getMedia(mxcUrl, maxSize = null).getOrThrow().toRequiredByteArray()
+            val sourceBytes = c.media.getMedia(mxcUrl, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray()
             val (info, encryptedBytes) = encryptMediaBytes(sourceBytes)
             url = uploadBytes(
                 c,
@@ -2519,8 +2519,8 @@ class MatrixRepositoryImpl : MatrixRepository {
                 else -> {
                     // Media: download (decrypt if needed), park in a temp file, resend per type.
                     val bytes = withContext(Dispatchers.IO) {
-                        message.encryptedFile?.let { requireClient().media.getEncryptedMedia(it, maxSize = null).getOrThrow().toRequiredByteArray() }
-                            ?: message.mediaUrl?.let { requireClient().media.getMedia(it, maxSize = null).getOrThrow().toRequiredByteArray() }
+                        message.encryptedFile?.let { requireClient().media.getEncryptedMedia(it, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray() }
+                            ?: message.mediaUrl?.let { requireClient().media.getMedia(it, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray() }
                     } ?: return@forEach
                     val mime = mediaMimeCache[message.eventId] ?: "application/octet-stream"
                     val suffix = com.matrix.messenger.data.repository.mediaSuffix(mime) ?: "bin"
@@ -3364,12 +3364,12 @@ class MatrixRepositoryImpl : MatrixRepository {
         startBotService(prefs)
         // Keep sendable messages: routine startup must not discard the outbox.
         MediaBytesProvider.resolver = { file ->
-            c.media.getEncryptedMedia(file, maxSize = null).getOrThrow().toRequiredByteArray()
+            c.media.getEncryptedMedia(file, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray()
         }
         // Plain mxc media downloads through the authenticated client (the legacy
         // unauthenticated endpoint 404s on enforcing homeservers like matrix.org).
         MediaBytesProvider.mxcResolver = { mxc ->
-            c.media.getMedia(mxc, maxSize = null).getOrThrow().toRequiredByteArray()
+            c.media.getMedia(mxc, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray()
         }
         _currentUser.value = MatrixUser(
             userId = c.userId.full,
@@ -3634,7 +3634,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     }
 
     private suspend fun PlatformMedia.toRequiredByteArray(): ByteArray =
-        checkNotNull(toByteArray()) { "Media could not be loaded into memory" }
+        checkNotNull(toByteArray(maxSize = MAX_MEDIA_BYTES)) { currentStrings.mediaTooLarge }
 
     private suspend fun uploadBytes(c: MatrixClient, bytes: ByteArray, contentType: ContentType): String {
         val cacheUri = c.media.prepareUploadMedia(bytes.toByteArrayFlow(), contentType)
@@ -4289,6 +4289,8 @@ class MatrixRepositoryImpl : MatrixRepository {
         const val STATE_FETCH_TIMEOUT_MS = 500L
         const val EVENT_ROOM_MAP_MAX = 1000
         const val DEFAULT_TURN_TTL_SECONDS = 300L
+        /** Maximum media size loaded into memory at once (100 MiB). */
+        const val MAX_MEDIA_BYTES = 100L * 1024L * 1024L
 
         /** How often the members of a call are read again, in case an event is missed. */
         const val RTC_MEMBERS_POLL_MS = 15_000L
