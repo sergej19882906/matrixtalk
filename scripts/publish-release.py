@@ -123,19 +123,35 @@ def _latest_flag(tag, releases=None):
     return "--latest"
 
 
+def _release_is_latest(tag):
+    """Whether GitHub marks this release as the latest one of the repository.
+
+    The flag is only known to the list of the releases: `gh release view` has no
+    such field.
+    """
+    releases = _json(gh("release", "list", "--limit", "1000", "--json", "tagName,isLatest"))
+    if not isinstance(releases, list):
+        raise ValueError("Invalid GitHub release list response")
+    for release in releases:
+        if not isinstance(release, dict) or not isinstance(release.get("tagName"), str):
+            raise ValueError("Invalid GitHub release list entry")
+        if release["tagName"] != tag:
+            continue
+        if type(release.get("isLatest")) is not bool:
+            raise ValueError("Invalid GitHub release state")
+        return release["isLatest"]
+    return False
+
+
 def _ensure_latest_badge(tag):
     """The badge of the latest release is checked and set through the API."""
-    info = _json(gh("release", "view", tag, "--json", "isLatest"))
-    if not isinstance(info, dict) or type(info.get("isLatest")) is not bool:
-        raise ValueError("Invalid GitHub release state")
-    if info["isLatest"]:
+    if _release_is_latest(tag):
         return
     release_id = _json(gh("release", "view", tag, "--json", "id"))["id"]
     repository = gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").strip()
     gh("api", "--method", "PATCH", "repos/{}/releases/{}".format(repository, release_id),
        "-f", "make_latest=true")
-    after = _json(gh("release", "view", tag, "--json", "isLatest"))
-    if after.get("isLatest") is not True:
+    if not _release_is_latest(tag):
         raise ValueError("The release did not become the latest one")
 
 
@@ -165,6 +181,10 @@ def publish(tag, directory, notes):
         sizes = _asset_sizes(info)
         if not info["isDraft"]:
             _check_sizes(files, sizes)
+            # A release that was published by hand (or by a failed run) may still
+            # miss the badge of the latest release: it is checked and set here.
+            if _latest_flag(tag) == "--latest":
+                _ensure_latest_badge(tag)
             # A successful publish followed by a failed AppImage dispatch can be
             # rerun safely. Never clobber assets of an already public release.
             print(f"Release {tag} already published with all four packages; leaving assets unchanged")
