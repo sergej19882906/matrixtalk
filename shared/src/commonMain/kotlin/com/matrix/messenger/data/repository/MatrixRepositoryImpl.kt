@@ -545,7 +545,13 @@ class MatrixRepositoryImpl : MatrixRepository {
                 }
             }
             merge(fromTimeline, ticker)
-                .map { rtc.readRtcMembers(rtcApi(c), roomId, c).map { member -> member.toInfo() } }
+                // A failing read (no call in the room, a refused request) must not
+                // break the chat: the banner simply shows no participants.
+                .map { roomId ->
+                    runCatching { rtc.readRtcMembers(rtcApi(c), roomId, c).map { member -> member.toInfo() } }
+                        .onFailure { logError("Rtc", "Could not read the members of the call", it) }
+                        .getOrDefault(emptyList())
+                }
 
                 .flowOn(Dispatchers.IO)
         }

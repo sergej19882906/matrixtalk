@@ -1,6 +1,7 @@
 package com.matrix.messenger.call.rtc
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -40,10 +41,25 @@ internal class MatrixRtcApi(
 
     // ---- the room state ----
 
-    /** The state events of one type in the room, as the server has them. */
+    /**
+     * The state events of one type in the room, as the server has them.
+     *
+     * A room without a call has no such event: the server answers 404
+     * ("Event not found"), which is not an error but an empty room state.
+     * The Ktor client throws on it, so it is caught here.
+     */
     suspend fun stateEvents(roomId: String, eventType: String): List<JsonObject> {
         val path = "/_matrix/client/v3/rooms/${roomId.encodeURLPathPart()}/state/${eventType.encodeURLPathPart()}"
-        val response = homeserver.get(path)
+        val response = try {
+            homeserver.get(path)
+        } catch (failure: ClientRequestException) {
+            // The client of the SDK refuses the answer: a 404 means that the room
+            // has no state event of this type (a room without a call).
+            if (failure.response.status.value == 404) return emptyList()
+            throw failure
+        }
+        // The same answer, when the client passes it through.
+        if (response.status.value == 404) return emptyList()
         if (!response.status.isSuccess()) throw response.readError()
         val element = runCatching { json.parseToJsonElement(response.bodyAsText()) }.getOrNull()
         return (element as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()

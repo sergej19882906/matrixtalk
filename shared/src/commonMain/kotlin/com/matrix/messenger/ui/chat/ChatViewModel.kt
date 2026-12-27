@@ -266,8 +266,14 @@ class ChatViewModel(
     /** Watches the MatrixRTC session of the room: its members are the ones in the call. */
     private fun observeGroupCall(roomId: String) {
         roomScope?.launch {
-            matrixRepository.getRtcMembersFlow(roomId).collect { members ->
-                _groupCallParticipants.value = members.map { it.userId }.distinct().size
+            // The banner of the group call is a convenience: a failing read of the
+            // room state must never take the chat down with it.
+            runCatching {
+                matrixRepository.getRtcMembersFlow(roomId).collect { members ->
+                    _groupCallParticipants.value = members.map { it.userId }.distinct().size
+                }
+            }.onFailure { failure ->
+                com.matrix.messenger.platform.logError("Chat", "The members of the call are unknown", failure)
             }
         }
     }
