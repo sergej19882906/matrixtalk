@@ -101,7 +101,7 @@ kotlin {
 
             // Logging (Trixnity 5 logs through lognity)
             implementation("de.connect2x.lognity:lognity-api:2.2.0")
-            implementation("de.connect2x.lognity:lognity-core:2.2.0")
+            implementation("de.connect2x.lognity:lognity-core:2.4.0")
         }
 
         androidMain.dependencies {
