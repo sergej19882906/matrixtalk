@@ -3,13 +3,13 @@ package com.matrix.messenger.data.repository
 import io.ktor.resources.Resource
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import net.folivo.trixnity.core.HttpMethod
-import net.folivo.trixnity.core.HttpMethodType
-import net.folivo.trixnity.core.MatrixEndpoint
+import de.connect2x.trixnity.core.HttpMethod
+import de.connect2x.trixnity.core.HttpMethodType
+import de.connect2x.trixnity.core.MatrixEndpoint
 
 /**
- * POST /_matrix/client/v3/users/{userId}/report — user reports are not part of
- * trixnity 4.9.2, so this endpoint is declared locally (same shape as spec).
+ * POST /_matrix/client/v3/users/{userId}/report — request models for the raw
+ * authenticated endpoint used by the repository.
  */
 @Serializable
 @Resource("/_matrix/client/v3/users/{userId}/report")

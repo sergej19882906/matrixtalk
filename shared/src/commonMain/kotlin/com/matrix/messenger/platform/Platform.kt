@@ -67,17 +67,11 @@ expect fun attachmentsDir(): String
 expect fun sessionStorePath(): String
 
 /**
- * Opens the Trixnity store of [directory] on disk, or throws when that store cannot be
- * opened (damaged, locked, not a file). Never falls back to an in-memory store: callers
- * that must not mistake "unreadable" for "empty" depend on the failure.
+ * Room store bound to [directory] (one directory per account). Database errors surface from
+ * MatrixClient.create: the module never falls back to memory, because that could make a
+ * persistent account look empty and trigger an unwanted re-authentication or data deletion.
  */
-expect fun openTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module
-
-/**
- * Trixnity store bound to [directory] (one directory per account); falls back to an
- * in-memory store when it cannot be opened, so the app stays usable without persistence.
- */
-expect fun createTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module
+expect fun createTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule
 
 /** Logs an error with optional stack trace (logcat on Android, file + stderr on Desktop). */
 expect fun logError(tag: String, message: String, throwable: Throwable? = null)

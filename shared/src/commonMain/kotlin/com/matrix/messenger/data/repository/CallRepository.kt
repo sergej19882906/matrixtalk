@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import net.folivo.trixnity.crypto.core.SecureRandom
+import de.connect2x.trixnity.crypto.core.SecureRandom
 
 class CallRepository(
     private val matrixRepository: MatrixRepository,
@@ -108,7 +108,7 @@ class CallRepository(
                             call.roomId, CallSignalingCommand.Candidates(event.callId, event.candidates)
                         )
                         is WebRtcEvent.ConnectionEstablished -> {
-                            connectedAt = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+                            connectedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
                             _callState.value = CallState.Connected(call.peerUserId, call.peerDisplayName)
                         }
                         is WebRtcEvent.ConnectionFailed -> {
@@ -150,7 +150,7 @@ class CallRepository(
             callId = event.callId, roomId = event.roomId,
             peerUserId = event.fromUserId, peerDisplayName = event.fromUserId,
             isVideo = event.isVideo,
-            startTime = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+            startTime = kotlin.time.Clock.System.now().toEpochMilliseconds(),
             offerSdp = event.offerSdp
         )
         if (active != null) {
@@ -179,7 +179,7 @@ class CallRepository(
             peerName = event.fromUserId ?: "",
             isVideo = event.isVideo,
             isOutgoing = false,
-            timestamp = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+            timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds(),
             durationMs = 0L,
             missed = true,
         )
@@ -197,7 +197,7 @@ class CallRepository(
         currentCall = CallSession(
             callId = callId, roomId = roomId, peerUserId = peerUserId,
             peerDisplayName = peerName, isVideo = isVideo,
-            startTime = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+            startTime = kotlin.time.Clock.System.now().toEpochMilliseconds(),
             hasScreenShare = screenShareSourceId != null
         )
         outgoingCalls.add(callId)
@@ -288,7 +288,7 @@ class CallRepository(
 
     /** The finished (or missed) call goes into the history of the device. */
     private fun recordCallHistory(call: CallSession, connectedAtMs: Long? = connectedAt) {
-        val endedAt = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val endedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val connected = connectedAtMs
         val entry = CallHistoryEntry(
             callId = call.callId,

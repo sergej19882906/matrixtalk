@@ -2,12 +2,12 @@ package com.matrix.messenger.data.location
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.core.model.events.m.Mentions
-import net.folivo.trixnity.core.model.events.m.RelatesTo
-import net.folivo.trixnity.core.serialization.events.DefaultEventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.MessageEventContentSerializerMapping
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.core.model.events.m.Mentions
+import de.connect2x.trixnity.core.model.events.m.RelatesTo
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappings
+import de.connect2x.trixnity.core.serialization.events.MessageEventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingsBuilder
 
 /**
  * m.location room message with MSC3488 `m.asset` (Element compatibility: a static
@@ -23,6 +23,8 @@ data class PinLocationEventContent(
     @SerialName("m.mentions") override val mentions: Mentions? = null,
     @SerialName("external_url") override val externalUrl: String? = null,
 ) : MessageEventContent {
+    override fun copyWith(relatesTo: RelatesTo?): MessageEventContent = copy(relatesTo = relatesTo)
+
     @Serializable
     data class Asset(@SerialName("type") val type: String)
 
@@ -32,10 +34,10 @@ data class PinLocationEventContent(
 }
 
 val locationAssetEventContentSerializerMappings: EventContentSerializerMappings =
-    object : EventContentSerializerMappings by DefaultEventContentSerializerMappings {
-        override val message = DefaultEventContentSerializerMappings.message + setOf(
+    EventContentSerializerMappingsBuilder().apply {
+        message.add(
             MessageEventContentSerializerMapping(
                 "m.room.message", PinLocationEventContent::class, PinLocationEventContent.serializer(),
             ),
         )
-    }
+    }.build()

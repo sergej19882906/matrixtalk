@@ -446,7 +446,7 @@ class ChatViewModel(
     private fun applyRetention(messages: List<Message>): List<Message> {
         val lifetime = _uiState.value.retentionMaxLifetimeMs ?: return messages
         if (lifetime <= 0L) return messages
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         return messages.filter { now - it.timestamp <= lifetime }
     }
 
@@ -780,7 +780,7 @@ class ChatViewModel(
      * sender (for the «Активные трансляции» attach-menu summary).
      */
     fun activeLocationBeacons(): List<ActiveBeaconInfo> {
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         return _uiState.value.messages
             .asReversed()
             .filter { message ->

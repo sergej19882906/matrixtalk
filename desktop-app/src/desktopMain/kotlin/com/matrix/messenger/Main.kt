@@ -44,6 +44,7 @@ import org.koin.core.context.startKoin
 private const val BACKGROUND_CHECK_INTERVAL_MS = 120_000L
 
 fun main(args: Array<String>) {
+    com.matrix.messenger.platform.installLognityLogging()
     installDesktopErrorLogging()
     startKoin {
         modules(sharedModule)

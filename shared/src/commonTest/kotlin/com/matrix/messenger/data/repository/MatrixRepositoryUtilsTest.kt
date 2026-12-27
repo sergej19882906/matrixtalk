@@ -3,10 +3,10 @@ package com.matrix.messenger.data.repository
 import com.matrix.messenger.data.model.MessageType
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import net.folivo.trixnity.core.model.EventId
-import net.folivo.trixnity.core.model.events.m.room.MemberEventContent
-import net.folivo.trixnity.core.model.events.m.room.Membership
-import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContent
+import de.connect2x.trixnity.core.model.EventId
+import de.connect2x.trixnity.core.model.events.m.room.MemberEventContent
+import de.connect2x.trixnity.core.model.events.m.room.Membership
+import de.connect2x.trixnity.core.model.events.m.room.RoomMessageEventContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals

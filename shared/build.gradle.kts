@@ -29,9 +29,14 @@ val generateBuildVersion = tasks.register<GenerateBuildVersion>("generateBuildVe
 }
 
 kotlin {
+    compilerOptions {
+        // Trixnity 5 store APIs use Kotlin context parameters for write transactions.
+        freeCompilerArgs.add("-Xcontext-parameters")
+    }
+
     androidTarget {
-        compilations.all {
-            kotlinOptions.jvmTarget = "17"
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
     }
 
@@ -49,52 +54,59 @@ kotlin {
             implementation(compose.components.resources)
             implementation(compose.ui)
 
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.9.1")
 
             // Navigation Compose (KMP)
-            implementation("org.jetbrains.androidx.navigation:navigation-compose:2.8.0-alpha10")
+            implementation("org.jetbrains.androidx.navigation:navigation-compose:2.9.2")
 
             // Lifecycle ViewModel Compose (KMP)
-            implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
-            implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.6")
+            implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.6")
 
             // Koin
-            implementation("io.insert-koin:koin-core:4.0.4")
-            implementation("io.insert-koin:koin-compose:4.0.4")
-            implementation("io.insert-koin:koin-compose-viewmodel:4.0.3")
-            implementation("io.insert-koin:koin-compose-viewmodel-navigation:4.0.4")
+            implementation("io.insert-koin:koin-core:4.2.2")
+            implementation("io.insert-koin:koin-compose:4.2.2")
+            implementation("io.insert-koin:koin-compose-viewmodel:4.2.2")
+            implementation("io.insert-koin:koin-compose-viewmodel-navigation:4.2.2")
 
             // The local Matrix API of the bot: the program of the bot talks to the client.
-            implementation("io.ktor:ktor-server-core:2.3.13")
-            implementation("io.ktor:ktor-server-cio:2.3.13")
+            implementation("io.ktor:ktor-server-core:3.5.2")
+            implementation("io.ktor:ktor-server-cio:3.5.2")
 
-            // Trixnity Matrix SDK (4.9.2 is the latest version with persistent repository modules)
-            implementation("net.folivo:trixnity-client:4.9.2")
-            implementation("net.folivo:trixnity-core:4.9.2")
-            implementation("net.folivo:trixnity-client-repository-realm:4.9.2")
+            // Trixnity Matrix SDK
+            val trixnityVersion = "5.13.1-SNAPSHOT.CI-20261218.135945"
+            implementation("de.connect2x.trixnity:trixnity-client:$trixnityVersion")
+            implementation("de.connect2x.trixnity:trixnity-core:$trixnityVersion")
+            implementation("de.connect2x.trixnity:trixnity-client-repository-room:$trixnityVersion")
+            implementation("de.connect2x.trixnity:trixnity-client-cryptodriver-vodozemac:$trixnityVersion")
+
+            // Room 3 storage backend (used by trixnity-client-repository-room)
+            implementation("androidx.room3:room3-runtime:3.0.3")
+            implementation("androidx.sqlite:sqlite-bundled:2.7.1")
 
             // Ktor (required by Trixnity)
-            implementation("io.ktor:ktor-client-core:2.3.13")
-            implementation("io.ktor:ktor-client-okhttp:2.3.13")
+            implementation("io.ktor:ktor-client-core:3.5.2")
+            implementation("io.ktor:ktor-client-okhttp:3.5.2")
             // @Resource endpoint annotations for custom Matrix endpoints (user reports)
-            implementation("io.ktor:ktor-resources:2.3.13")
+            implementation("io.ktor:ktor-resources:3.5.2")
 
             // Coil 3 (KMP image loading)
-            implementation("io.coil-kt.coil3:coil-compose:3.1.0")
-            implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
+            implementation("io.coil-kt.coil3:coil-compose:3.4.0")
+            implementation("io.coil-kt.coil3:coil-network-okhttp:3.4.0")
 
             // DataStore Preferences (KMP)
             implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-            // Logging
-            implementation("io.github.oshai:kotlin-logging:8.0.7")
+            // Logging (Trixnity 5 logs through lognity)
+            implementation("de.connect2x.lognity:lognity-api:2.2.0")
+            implementation("de.connect2x.lognity:lognity-core:2.2.0")
         }
 
         androidMain.dependencies {
-            implementation("io.insert-koin:koin-android:4.0.4")
-            implementation("io.insert-koin:koin-androidx-compose:4.0.0")
+            implementation("io.insert-koin:koin-android:4.2.2")
+            implementation("io.insert-koin:koin-androidx-compose:4.2.2")
             implementation("androidx.activity:activity-compose:1.9.3")
             implementation("androidx.core:core-ktx:1.15.0")
             implementation("androidx.work:work-runtime-ktx:2.12.0")
@@ -115,7 +127,7 @@ kotlin {
                 implementation("io.github.jaredmdobson:concentus:1.0.2")
 
                 // Dispatchers.Main provider on JVM (viewModelScope, UI events)
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
 
                 // WebRTC engine (VoIP calls on Desktop): JNI bindings + per-platform natives
                 implementation("dev.onvoid.webrtc:webrtc-java:1.0.2")
@@ -128,17 +140,17 @@ kotlin {
 
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
             // The mock engine answers the HTTP requests of the local API without
             // a server: the answers of the homeserver can be tested as they are.
-            implementation("io.ktor:ktor-client-mock:2.3.13")
+            implementation("io.ktor:ktor-client-mock:3.5.2")
         }
     }
 }
 
 android {
     namespace = "com.matrix.messenger.shared"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         minSdk = 24
     }

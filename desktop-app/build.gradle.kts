@@ -15,15 +15,13 @@ kotlin {
                 implementation(project(":shared"))
                 implementation(compose.runtime)
                 implementation(compose.desktop.currentOs)
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
-                implementation("io.insert-koin:koin-core:4.0.4")
-                implementation("io.insert-koin:koin-compose:4.0.4")
-                implementation("org.jetbrains.androidx.navigation:navigation-compose:2.8.0-alpha10")
-                implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
-                implementation("io.coil-kt.coil3:coil-compose:3.1.0")
-                // SLF4J binding: without it Trixnity's internal logs (sync, outbox
-                // sender, crypto) are silently discarded ("Defaulting to no-operation"),
-                // hiding exactly the errors needed for error.log diagnostics.
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
+                implementation("io.insert-koin:koin-core:4.2.2")
+                implementation("io.insert-koin:koin-compose:4.2.2")
+                implementation("org.jetbrains.androidx.navigation:navigation-compose:2.9.2")
+                implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.6")
+                implementation("io.coil-kt.coil3:coil-compose:3.4.0")
+                // SLF4J binding for any JVM libraries that still log through SLF4J.
                 implementation("org.slf4j:slf4j-simple:2.0.20")
             }
         }
@@ -37,22 +35,19 @@ tasks.register<JavaExec>("loginSmokeTest") {
     classpath = configurations["desktopRuntimeClasspath"] + files(tasks.named("desktopJar"))
 }
 
-// Debug logs for the E2EE verification flow (slf4j-simple is on the classpath).
+// Trixnity 5 logs through lognity (configured in shared Logging.kt); the level
+// can be overridden with -Dlognity.default.level=DEBUG or -Plognity.default.level=DEBUG.
+val lognityLevel = providers.systemProperty("lognity.default.level")
+    .orElse(providers.gradleProperty("lognity.default.level"))
+    .orElse("INFO")
+
 tasks.withType<JavaExec>().configureEach {
-    jvmArgs(
-        "-Dorg.slf4j.simpleLogger.log.net.folivo.trixnity.client.verification=trace",
-        "-Dorg.slf4j.simpleLogger.log.net.folivo.trixnity.client.key=debug",
-        "-Dorg.slf4j.simpleLogger.log.net.folivo.trixnity.client.room=debug"
-    )
+    jvmArgs("-Dlognity.default.level=${lognityLevel.get()}")
 }
 
 // These JVM args apply to the Compose Desktop run task and packaged builds.
 compose.desktop.application {
-    jvmArgs.addAll(listOf(
-        "-Dorg.slf4j.simpleLogger.log.net.folivo.trixnity.client.verification=trace",
-        "-Dorg.slf4j.simpleLogger.log.net.folivo.trixnity.client.key=debug",
-        "-Dorg.slf4j.simpleLogger.log.net.folivo.trixnity.client.room=debug"
-    ))
+    jvmArgs.addAll(listOf("-Dlognity.default.level=${lognityLevel.get()}"))
 }
 
 tasks.register<JavaExec>("engineSmokeTest") {

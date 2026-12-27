@@ -57,8 +57,8 @@ import com.matrix.messenger.i18n.rememberAppStrings
 import com.matrix.messenger.data.model.VerificationUiState
 import com.matrix.messenger.platform.readFileBytes
 import com.matrix.messenger.platform.rememberFilePicker
-import kotlinx.datetime.Clock
-import kotlinx.datetime.Instant
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel

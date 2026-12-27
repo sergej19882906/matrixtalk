@@ -14,7 +14,7 @@ if (localPropsFile.exists()) {
 
 android {
     namespace = "com.matrix.messenger"
-    compileSdk = 36
+    compileSdk = 37
 
     signingConfigs {
         create("release") {
@@ -57,10 +57,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
     }
@@ -72,6 +68,12 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 dependencies {
     implementation(project(":shared"))
 
@@ -80,27 +82,27 @@ dependencies {
     // UnifiedPush: instant push without Google services (ntfy / NextPush distributors)
     implementation("com.github.UnifiedPush:android-connector:2.4.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.6")
     implementation("androidx.activity:activity-compose:1.9.3")
 
     // Compose (needed for Activities that use setContent)
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    implementation("androidx.navigation:navigation-compose:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.navigation:navigation-compose:2.9.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.6")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.6")
 
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // WorkManager (Configuration.Provider in MatrixMessengerApp; default initializer is disabled in the manifest)
     implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // Koin for Android
-    implementation("io.insert-koin:koin-android:4.0.4")
-    implementation("io.insert-koin:koin-androidx-compose:4.0.0")
+    implementation("io.insert-koin:koin-android:4.2.2")
+    implementation("io.insert-koin:koin-androidx-compose:4.2.2")
 
     // Accompanist Permissions (for CallActivity)
     implementation("com.google.accompanist:accompanist-permissions:0.37.3")

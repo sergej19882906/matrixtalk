@@ -1385,7 +1385,7 @@ private fun PushRulesSection(
     onSetMode: (com.matrix.messenger.data.repository.AccountNotificationMode) -> Unit,
     onAddKeyword: (String) -> Unit,
     onRemoveKeyword: (String) -> Unit,
-    onToggleRule: (net.folivo.trixnity.core.model.push.PushRuleKind, String, Boolean) -> Unit,
+    onToggleRule: (de.connect2x.trixnity.core.model.push.PushRuleKind, String, Boolean) -> Unit,
     onToggleExpanded: () -> Unit
 ) {
     val strings = rememberAppStrings()
@@ -1513,11 +1513,11 @@ private fun PushRulesSection(
         )
         uiState.pushRules.forEach { rule ->
             val kindLabel = when (rule.kind) {
-                net.folivo.trixnity.core.model.push.PushRuleKind.OVERRIDE -> "override"
-                net.folivo.trixnity.core.model.push.PushRuleKind.CONTENT -> "content"
-                net.folivo.trixnity.core.model.push.PushRuleKind.ROOM -> "room"
-                net.folivo.trixnity.core.model.push.PushRuleKind.SENDER -> "sender"
-                net.folivo.trixnity.core.model.push.PushRuleKind.UNDERRIDE -> "underride"
+                de.connect2x.trixnity.core.model.push.PushRuleKind.OVERRIDE -> "override"
+                de.connect2x.trixnity.core.model.push.PushRuleKind.CONTENT -> "content"
+                de.connect2x.trixnity.core.model.push.PushRuleKind.ROOM -> "room"
+                de.connect2x.trixnity.core.model.push.PushRuleKind.SENDER -> "sender"
+                de.connect2x.trixnity.core.model.push.PushRuleKind.UNDERRIDE -> "underride"
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp),

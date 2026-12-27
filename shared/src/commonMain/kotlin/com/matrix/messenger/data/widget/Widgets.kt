@@ -14,9 +14,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import net.folivo.trixnity.core.model.events.RoomAccountDataEventContent
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMapping
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappingImpl
+import de.connect2x.trixnity.core.model.events.RoomAccountDataEventContent
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingImpl
 
 /** The account-data event type of the room widget list (MSC1236). */
 const val WIDGETS_EVENT_TYPE = "m.widgets"

@@ -2,10 +2,10 @@ package com.matrix.messenger.data.broadcast
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.serialization.events.DefaultEventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.EventContentSerializerMappings
-import net.folivo.trixnity.core.serialization.events.StateEventContentSerializerMapping
+import de.connect2x.trixnity.core.model.events.StateEventContent
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappings
+import de.connect2x.trixnity.core.serialization.events.StateEventContentSerializerMapping
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappingsBuilder
 
 /**
  * MSC3401 voice broadcast (Element-compatible layout): state event with the
@@ -27,10 +27,10 @@ data class VoiceBroadcastInfoEventContent(
 }
 
 val voiceBroadcastEventContentSerializerMappings: EventContentSerializerMappings =
-    object : EventContentSerializerMappings by DefaultEventContentSerializerMappings {
-        override val state = DefaultEventContentSerializerMappings.state + setOf(
+    EventContentSerializerMappingsBuilder().apply {
+        state.add(
             StateEventContentSerializerMapping(
                 VoiceBroadcastInfoEventContent.TYPE, VoiceBroadcastInfoEventContent::class, VoiceBroadcastInfoEventContent.serializer(),
             ),
         )
-    }
+    }.build()

@@ -66,6 +66,8 @@ import com.matrix.messenger.platform.reconcilePushRegistration
 import com.matrix.messenger.platform.attachmentsDir
 import com.matrix.messenger.platform.createTrixnityRepositoriesModule
 import com.matrix.messenger.platform.logError
+import com.matrix.messenger.platform.joinPath
+import com.matrix.messenger.platform.pathExists
 import com.matrix.messenger.platform.readFileBytes
 import com.matrix.messenger.platform.writeFileBytes
 import io.ktor.client.HttpClient
@@ -78,6 +80,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodeURLParameter
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import io.ktor.http.Url
 import io.ktor.http.contentType
@@ -103,14 +106,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import net.folivo.trixnity.core.model.events.m.MarkedUnreadEventContent
-import net.folivo.trixnity.core.model.events.m.Presence
-import net.folivo.trixnity.core.serialization.events.contentSerializer
-import net.folivo.trixnity.core.model.events.EventType
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.model.push.PushRule
-import net.folivo.trixnity.core.model.push.PushRuleSet
-import net.folivo.trixnity.core.model.push.PushAction
+import de.connect2x.trixnity.core.model.events.m.MarkedUnreadEventContent
+import de.connect2x.trixnity.core.model.events.m.Presence
+import de.connect2x.trixnity.core.serialization.events.contentSerializer
+import de.connect2x.trixnity.core.model.events.EventType
+import de.connect2x.trixnity.core.model.events.StateEventContent
+import de.connect2x.trixnity.core.model.push.PushRule
+import de.connect2x.trixnity.core.model.push.PushRuleSet
+import de.connect2x.trixnity.core.model.push.PushAction
 import com.matrix.messenger.data.model.KeyBackupStatus
 import com.matrix.messenger.data.model.PresenceInfo
 import com.matrix.messenger.data.model.ReadReceipt
@@ -141,79 +144,90 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import net.folivo.trixnity.client.MatrixClient
-import net.folivo.trixnity.client.createDefaultTrixnityModules
-import net.folivo.trixnity.client.flattenValues
-import net.folivo.trixnity.client.fromStore
-import net.folivo.trixnity.client.key.KeyBackupService
-import net.folivo.trixnity.client.key.DeviceTrustLevel
-import net.folivo.trixnity.crypto.olm.StoredInboundMegolmSession
-import net.folivo.trixnity.olm.*
-import net.folivo.trixnity.client.key.KeyService
-import net.folivo.trixnity.client.verification.ActiveUserVerification
-import net.folivo.trixnity.client.verification.SelfVerificationMethod
-import net.folivo.trixnity.client.store.AccountStore
-import net.folivo.trixnity.client.store.KeyStore
-import net.folivo.trixnity.client.store.OlmCryptoStore
-import net.folivo.trixnity.client.key.UserTrustLevel
+import de.connect2x.trixnity.client.MatrixClient
+import de.connect2x.trixnity.client.createTrixnityDefaultModuleFactories
+import de.connect2x.trixnity.client.ModuleFactory
+import de.connect2x.trixnity.client.MediaStoreModule
+import de.connect2x.trixnity.client.CryptoDriverModule
+import de.connect2x.trixnity.client.media.inMemory
+import de.connect2x.trixnity.client.media.PlatformMedia
+import de.connect2x.trixnity.client.notification
+import de.connect2x.trixnity.client.cryptodriver.vodozemac.vodozemac
+import de.connect2x.trixnity.client.flattenValues
+import de.connect2x.trixnity.client.key.KeyBackupService
+import de.connect2x.trixnity.crypto.key.DeviceTrustLevel
+import de.connect2x.trixnity.crypto.olm.StoredInboundMegolmSession
+import de.connect2x.trixnity.client.create
+import de.connect2x.trixnity.crypto.driver.CryptoDriver
+import de.connect2x.trixnity.crypto.driver.useAll
+import de.connect2x.trixnity.crypto.olm.InboundMegolmSessionSource
+import de.connect2x.trixnity.core.model.keys.KeyValue
+import de.connect2x.trixnity.client.store.StoreTransactionManager
+import de.connect2x.trixnity.client.key.KeyService
+import de.connect2x.trixnity.client.verification.ActiveUserVerification
+import de.connect2x.trixnity.client.verification.SelfVerificationMethod
+import de.connect2x.trixnity.client.store.AccountStore
+import de.connect2x.trixnity.client.store.KeyStore
+import de.connect2x.trixnity.client.store.OlmCryptoStore
+import de.connect2x.trixnity.crypto.key.UserTrustLevel
 import org.koin.core.qualifier.named
-import net.folivo.trixnity.client.loginWith
-import net.folivo.trixnity.client.loginWithPassword
-import net.folivo.trixnity.client.loginWithToken
-import net.folivo.trixnity.client.media
-import net.folivo.trixnity.client.media.InMemoryMediaStore
-import net.folivo.trixnity.client.room
-import net.folivo.trixnity.client.room.encrypt
-import net.folivo.trixnity.client.roomEventEncryptionServices
-import net.folivo.trixnity.core.model.events.MessageEventContent
-import net.folivo.trixnity.client.room.getState
-import net.folivo.trixnity.core.model.events.ClientEvent
-import net.folivo.trixnity.client.store.RoomUser
-import net.folivo.trixnity.client.serverDiscovery
-import net.folivo.trixnity.client.room.message.emote
-import net.folivo.trixnity.client.room.message.react
-import net.folivo.trixnity.client.room.message.replace
-import net.folivo.trixnity.client.room.message.reply
-import net.folivo.trixnity.client.room.message.text
-import net.folivo.trixnity.client.room.toFlowList
-import net.folivo.trixnity.client.store.Room
-import net.folivo.trixnity.client.store.TimelineEvent
-import net.folivo.trixnity.client.store.eventId
-import net.folivo.trixnity.client.store.hasBeenReplaced
-import net.folivo.trixnity.client.store.isReplaced
-import net.folivo.trixnity.client.store.originTimestamp
-import net.folivo.trixnity.client.store.roomId
-import net.folivo.trixnity.client.store.sender
-import net.folivo.trixnity.client.user
-import net.folivo.trixnity.client.user.UserService
-import net.folivo.trixnity.client.verification.ActiveSasVerificationMethod
-import net.folivo.trixnity.client.verification.ActiveSasVerificationState
-import net.folivo.trixnity.client.verification.ActiveVerificationState
-import net.folivo.trixnity.client.verification.VerificationService
-import net.folivo.trixnity.clientserverapi.client.SyncState
-import net.folivo.trixnity.clientserverapi.client.UIA
-import net.folivo.trixnity.clientserverapi.model.authentication.IdentifierType
-import net.folivo.trixnity.clientserverapi.model.rooms.GetPublicRoomsWithFilter
-import net.folivo.trixnity.clientserverapi.model.uia.AuthenticationRequest
-import net.folivo.trixnity.clientserverapi.model.uia.AuthenticationType
-import net.folivo.trixnity.core.model.EventId
-import net.folivo.trixnity.core.model.RoomAliasId
-import net.folivo.trixnity.core.model.keys.Key
-import net.folivo.trixnity.core.model.keys.KeyAlgorithm
-import net.folivo.trixnity.core.model.RoomId
-import net.folivo.trixnity.core.model.UserId
-import net.folivo.trixnity.core.model.events.RedactedEventContent
-import net.folivo.trixnity.core.model.events.RoomEventContent
-import net.folivo.trixnity.core.model.events.UnknownEventContent
-import net.folivo.trixnity.core.model.events.m.ReactionEventContent
-import net.folivo.trixnity.core.model.events.m.RelatesTo
-import net.folivo.trixnity.core.model.events.m.IgnoredUserListEventContent
-import net.folivo.trixnity.core.model.events.m.space.ChildEventContent
-import net.folivo.trixnity.clientserverapi.client.getAccountData
-import net.folivo.trixnity.clientserverapi.model.authentication.ThirdPartyIdentifier
-import net.folivo.trixnity.clientserverapi.model.authentication.ThirdPartyIdentifier.Medium
-import net.folivo.trixnity.clientserverapi.model.push.SetPushers
-import net.folivo.trixnity.clientserverapi.model.rooms.GetEvents
+import de.connect2x.trixnity.client.media
+import de.connect2x.trixnity.client.room
+import de.connect2x.trixnity.client.room.encrypt
+import de.connect2x.trixnity.client.roomEventEncryptionServices
+import de.connect2x.trixnity.core.model.events.MessageEventContent
+import de.connect2x.trixnity.client.room.getState
+import de.connect2x.trixnity.core.model.events.ClientEvent
+import de.connect2x.trixnity.client.store.RoomUser
+import de.connect2x.trixnity.client.serverDiscovery
+import de.connect2x.trixnity.client.room.message.emote
+import de.connect2x.trixnity.client.room.message.react
+import de.connect2x.trixnity.client.room.message.replace
+import de.connect2x.trixnity.client.room.message.reply
+import de.connect2x.trixnity.client.room.message.text
+import de.connect2x.trixnity.client.room.toFlowList
+import de.connect2x.trixnity.client.store.Room
+import de.connect2x.trixnity.client.store.TimelineEvent
+import de.connect2x.trixnity.client.store.eventId
+import de.connect2x.trixnity.client.store.hasBeenReplaced
+import de.connect2x.trixnity.client.store.isReplaced
+import de.connect2x.trixnity.client.store.originTimestamp
+import de.connect2x.trixnity.client.store.roomId
+import de.connect2x.trixnity.client.store.sender
+import de.connect2x.trixnity.client.user
+import de.connect2x.trixnity.client.user.UserService
+import de.connect2x.trixnity.client.verification.ActiveSasVerificationMethod
+import de.connect2x.trixnity.client.verification.ActiveSasVerificationState
+import de.connect2x.trixnity.client.verification.ActiveVerificationState
+import de.connect2x.trixnity.client.verification.VerificationService
+import de.connect2x.trixnity.clientserverapi.client.SyncState
+import de.connect2x.trixnity.clientserverapi.client.MatrixClientAuthProviderData
+import de.connect2x.trixnity.clientserverapi.client.classic
+import de.connect2x.trixnity.clientserverapi.client.classicLoginWithPassword
+import de.connect2x.trixnity.clientserverapi.client.classicLoginWithToken
+import de.connect2x.trixnity.core.model.ProfileField
+import de.connect2x.trixnity.clientserverapi.client.UIA
+import de.connect2x.trixnity.clientserverapi.model.authentication.IdentifierType
+import de.connect2x.trixnity.clientserverapi.model.room.GetPublicRoomsWithFilter
+import de.connect2x.trixnity.clientserverapi.model.uia.AuthenticationRequest
+import de.connect2x.trixnity.clientserverapi.model.uia.AuthenticationType
+import de.connect2x.trixnity.core.model.EventId
+import de.connect2x.trixnity.core.model.RoomAliasId
+import de.connect2x.trixnity.core.model.keys.KeyAlgorithm
+import de.connect2x.trixnity.core.model.RoomId
+import de.connect2x.trixnity.core.model.UserId
+import de.connect2x.trixnity.core.model.events.RedactedEventContent
+import de.connect2x.trixnity.core.model.events.RoomEventContent
+import de.connect2x.trixnity.core.model.events.UnknownEventContent
+import de.connect2x.trixnity.core.model.events.m.ReactionEventContent
+import de.connect2x.trixnity.core.model.events.m.RelatesTo
+import de.connect2x.trixnity.core.model.events.m.IgnoredUserListEventContent
+import de.connect2x.trixnity.core.model.events.m.space.ChildEventContent
+import de.connect2x.trixnity.clientserverapi.client.getAccountData
+import de.connect2x.trixnity.clientserverapi.model.authentication.ThirdPartyIdentifier
+import de.connect2x.trixnity.clientserverapi.model.authentication.ThirdPartyIdentifier.Medium
+import de.connect2x.trixnity.clientserverapi.model.push.SetPushers
+import de.connect2x.trixnity.clientserverapi.model.room.GetEvents
 import com.matrix.messenger.data.emote.EmoteRoomsEventContent
 import com.matrix.messenger.data.emote.RoomEmotesEventContent
 import com.matrix.messenger.data.emote.UserEmotesEventContent
@@ -229,33 +243,33 @@ import com.matrix.messenger.platform.startLiveLocationForeground
 import com.matrix.messenger.platform.stopLiveLocationForeground
 import com.matrix.messenger.platform.startVoiceBroadcastForeground
 import com.matrix.messenger.platform.stopVoiceBroadcastForeground
-import net.folivo.trixnity.core.model.events.InitialStateEvent
-import net.folivo.trixnity.core.model.events.m.room.AudioInfo
-import net.folivo.trixnity.core.model.events.m.room.EncryptedFile
-import net.folivo.trixnity.core.model.events.m.room.CanonicalAliasEventContent
-import net.folivo.trixnity.core.model.events.m.room.EncryptionEventContent
-import net.folivo.trixnity.core.model.events.m.room.FileInfo
-import net.folivo.trixnity.core.model.events.m.room.ImageInfo
-import net.folivo.trixnity.core.model.events.m.room.MemberEventContent
-import net.folivo.trixnity.core.model.events.m.room.Membership
-import net.folivo.trixnity.core.model.events.m.room.PowerLevelsEventContent
-import net.folivo.trixnity.core.model.events.m.room.PinnedEventsEventContent
-import net.folivo.trixnity.core.model.events.m.room.NameEventContent
-import net.folivo.trixnity.core.model.events.m.room.AvatarEventContent
-import net.folivo.trixnity.clientserverapi.model.push.SetPushRule
-import net.folivo.trixnity.core.model.push.PushRuleKind
+import de.connect2x.trixnity.core.model.events.InitialStateEvent
+import de.connect2x.trixnity.core.model.events.m.room.AudioInfo
+import de.connect2x.trixnity.core.model.events.m.room.EncryptedFile
+import de.connect2x.trixnity.core.model.events.m.room.CanonicalAliasEventContent
+import de.connect2x.trixnity.core.model.events.m.room.EncryptionEventContent
+import de.connect2x.trixnity.core.model.events.m.room.FileInfo
+import de.connect2x.trixnity.core.model.events.m.room.ImageInfo
+import de.connect2x.trixnity.core.model.events.m.room.MemberEventContent
+import de.connect2x.trixnity.core.model.events.m.room.Membership
+import de.connect2x.trixnity.core.model.events.m.room.PowerLevelsEventContent
+import de.connect2x.trixnity.core.model.events.m.room.PinnedEventsEventContent
+import de.connect2x.trixnity.core.model.events.m.room.NameEventContent
+import de.connect2x.trixnity.core.model.events.m.room.AvatarEventContent
+import de.connect2x.trixnity.clientserverapi.model.push.SetPushRule
+import de.connect2x.trixnity.core.model.push.PushRuleKind
 import com.matrix.messenger.data.model.RoomMemberInfo
 import com.matrix.messenger.data.model.RoomSettingsInfo
-import net.folivo.trixnity.core.model.events.m.room.RoomMessageEventContent
-import net.folivo.trixnity.core.model.events.m.room.TombstoneEventContent
-import net.folivo.trixnity.core.model.events.m.room.TopicEventContent
-import net.folivo.trixnity.core.model.events.m.room.VideoInfo
-import net.folivo.trixnity.core.model.events.m.key.verification.VerificationCancelEventContent
-import net.folivo.trixnity.core.model.events.m.key.verification.VerificationMethod
-import net.folivo.trixnity.crypto.core.encryptAes256Ctr
-import net.folivo.trixnity.crypto.core.sha256
-import net.folivo.trixnity.utils.toByteArray
-import net.folivo.trixnity.utils.toByteArrayFlow
+import de.connect2x.trixnity.core.model.events.m.room.RoomMessageEventContent
+import de.connect2x.trixnity.core.model.events.m.room.TombstoneEventContent
+import de.connect2x.trixnity.core.model.events.m.room.TopicEventContent
+import de.connect2x.trixnity.core.model.events.m.room.VideoInfo
+import de.connect2x.trixnity.core.model.events.m.key.verification.VerificationCancelEventContent
+import de.connect2x.trixnity.core.model.events.m.key.verification.VerificationMethod
+import de.connect2x.trixnity.crypto.core.encryptAes256Ctr
+import de.connect2x.trixnity.crypto.core.sha256
+import de.connect2x.trixnity.utils.toByteArray
+import de.connect2x.trixnity.utils.toByteArrayFlow
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MatrixRepositoryImpl : MatrixRepository {
@@ -327,7 +341,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     private val userAvatarCache = mutableMapOf<String, String>()
     private val eventRoomMap = mutableMapOf<String, String>()
     private val pageSizes = mutableMapOf<String, MutableStateFlow<Int>>()
-    private val encryptedFiles = mutableMapOf<String, net.folivo.trixnity.core.model.events.m.room.EncryptedFile>()
+    private val encryptedFiles = mutableMapOf<String, de.connect2x.trixnity.core.model.events.m.room.EncryptedFile>()
     private val mediaMxcCache = mutableMapOf<String, String>()
 
     /** Original media MIME per event id (best-effort; forwarded media keeps its type). */
@@ -365,7 +379,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         logError("Call", "signaling send: ${command::class.simpleName} call=${command.callId} room=$roomId", null)
         // In encrypted rooms Element DROPS plaintext call signaling, so m.call.*
         // must go through the megolm pipeline (room.sendMessage). The typed
-        // m.call.* serializer mappings (see CallEventContents) make the Realm
+        // m.call.* serializer mappings (see CallEventContents) make the Room
         // outbox able to persist them.
         c.room.sendMessage(RoomId(roomId)) {
             content(buildCallContent(command, partyId = c.deviceId))
@@ -381,23 +395,23 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun searchMessages(query: String, limit: Int): List<SearchResultItem> {
         val c = requireClient()
         val response = c.api.server.search(
-            net.folivo.trixnity.clientserverapi.model.server.Search.Request(
-                searchCategories = net.folivo.trixnity.clientserverapi.model.server.Search.Request.Categories(
-                    roomEvents = net.folivo.trixnity.clientserverapi.model.server.Search.Request.Categories.RoomEventsCriteria(
+            de.connect2x.trixnity.clientserverapi.model.server.Search.Request(
+                searchCategories = de.connect2x.trixnity.clientserverapi.model.server.Search.Request.Categories(
+                    roomEvents = de.connect2x.trixnity.clientserverapi.model.server.Search.Request.Categories.RoomEventsCriteria(
                         searchTerm = query,
-                        filter = net.folivo.trixnity.clientserverapi.model.users.Filters.RoomFilter.RoomEventFilter(
+                        filter = de.connect2x.trixnity.clientserverapi.model.user.Filters.RoomFilter.RoomEventFilter(
                             types = setOf("m.room.message"),
                             limit = limit.toLong()
                         ),
                         keys = setOf("content.body"),
-                        orderBy = net.folivo.trixnity.clientserverapi.model.server.Search.Request.Categories.RoomEventsCriteria.Ordering.RECENT
+                        orderBy = de.connect2x.trixnity.clientserverapi.model.server.Search.Request.Categories.RoomEventsCriteria.Ordering.RECENT
                     )
                 )
             )
         ).getOrThrow()
         val roomEvents = response.searchCategories.roomEvents ?: return emptyList()
         return roomEvents.results.orEmpty().mapNotNull { hit ->
-            val event = hit.result as? net.folivo.trixnity.core.model.events.ClientEvent.RoomEvent.MessageEvent<*>
+            val event = hit.result as? de.connect2x.trixnity.core.model.events.ClientEvent.RoomEvent.MessageEvent<*>
                 ?: return@mapNotNull null
             val content = event.content as? RoomMessageEventContent ?: return@mapNotNull null
             val rId = RoomId(event.roomId.full)
@@ -427,7 +441,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         urlPreviewCache[url]?.let { return it }
         val c = client ?: return null
         return runCatching {
-            val response = c.api.httpClient.baseClient.get(
+            val response = c.api.baseClient.baseClient.get(
                 "/_matrix/client/v1/media/preview_url?url=${url.encodeURLParameter()}"
             )
             if (!response.status.isSuccess()) return@runCatching null
@@ -460,7 +474,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                     rooms
                         .filter {
                             it.membership == Membership.JOIN && !it.hasBeenReplaced &&
-                                it.createEventContent?.type is net.folivo.trixnity.core.model.events.m.room.CreateEventContent.RoomType.Space
+                                it.createEventContent?.type is de.connect2x.trixnity.core.model.events.m.room.CreateEventContent.RoomType.Space
                         }
                         .map { room -> room.toChatRoom(c) }
                 }
@@ -478,10 +492,11 @@ class MatrixRepositoryImpl : MatrixRepository {
             response.rooms.filter { it.roomId.full != spaceId }.forEach { chunk ->
                 val stored = joined[chunk.roomId.full]
                 val created = stored?.createEventContent
+                val roomType = created?.type ?: chunk.roomType
                 result[chunk.roomId.full] = chunk.toPublicRoomItem().copy(
-                    isSpace = created?.type is net.folivo.trixnity.core.model.events.m.room.CreateEventContent.RoomType.Space,
+                    isSpace = roomType is de.connect2x.trixnity.core.model.events.m.room.CreateEventContent.RoomType.Space,
                     isJoined = stored?.membership == Membership.JOIN,
-                    roomTypeKnown = created != null
+                    roomTypeKnown = created != null || chunk.roomType != null
                 )
             }
             cursor = response.nextBatch
@@ -778,18 +793,38 @@ class MatrixRepositoryImpl : MatrixRepository {
     private suspend fun clientConfiguration(
         scope: ClientScope,
         onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
-    ): net.folivo.trixnity.client.MatrixClientConfiguration.() -> Unit {
+    ): de.connect2x.trixnity.client.MatrixClientConfiguration.() -> Unit {
         val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
         return {
-            httpClientFactory = createProxyHttpClientFactory(proxy, onTokenInvalidated)
-            modulesFactory = {
-                createDefaultTrixnityModules() + listOf(
-                    com.matrix.messenger.data.bridge.customEventContentSerializerMappingsModule,
-                    scope.koinModule,
-                )
-            }
+            httpClientEngine = scope.httpEngine(proxy)
+            httpClientConfig = createProxyHttpClientConfig(onTokenInvalidated)
+            modulesFactories = createTrixnityDefaultModuleFactories() + listOf<ModuleFactory>(
+                { com.matrix.messenger.data.bridge.createCustomEventContentSerializerMappingsModule() },
+                { scope.koinModule },
+            )
         }
     }
+
+    /** Creates a client with the Room repository, in-memory media cache and vodozemac. */
+    private suspend fun createAccountClient(
+        scope: ClientScope,
+        accountId: String,
+        authProviderData: MatrixClientAuthProviderData?,
+        onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
+    ): MatrixClient = MatrixClient.create(
+        repositoriesModule = createTrixnityRepositoriesModule(AccountStorage.storeDirectory(accountId)),
+        mediaStoreModule = MediaStoreModule.inMemory(),
+        cryptoDriverModule = CryptoDriverModule.vodozemac(),
+        authProviderData = authProviderData,
+        coroutineContext = scope.coroutineContext,
+        configuration = clientConfiguration(scope, onTokenInvalidated),
+    ).getOrThrow()
+
+    private fun classicAuth(account: StoredAccount): MatrixClientAuthProviderData =
+        MatrixClientAuthProviderData.classic(
+            baseUrl = Url(account.homeServer),
+            accessToken = account.accessToken,
+        )
 
     /** Restores the client of the active account from its own store; offline when the store is usable. */
     private suspend fun activateLocked(snapshot: AccountsSnapshot) {
@@ -798,56 +833,39 @@ class MatrixRepositoryImpl : MatrixRepository {
             _connectionState.value = ConnectionState.Disconnected("No active session")
             return
         }
-        val storeDirectory = AccountStorage.realmDirectory(account.id)
-        try {
-            val restored = withClientScope { scope ->
-                MatrixClient.fromStore(
-                    repositoriesModule = createTrixnityRepositoriesModule(storeDirectory),
-                    mediaStore = InMemoryMediaStore(),
-                    configuration = clientConfiguration(scope),
-                ).getOrThrow()
-            }
-            if (restored != null) {
+        _connectionState.value = ConnectionState.Connecting
+        val storeDirectory = AccountStorage.storeDirectory(account.id)
+        val databaseExists = pathExists(joinPath(storeDirectory, "trixnity.db"))
+        if (!databaseExists) {
+            // Realm cannot be read by Room and crypto state is deliberately not migrated.
+            // Reusing the old token here would create new keys under the old device id instead
+            // of the clean re-authentication required by the 2.0 migration.
+            AccountRegistry.markNeedsAuth(account.id)
+            _connectionState.value = ConnectionState.Disconnected(currentStrings.accountSessionExpiredLong)
+            return
+        }
+        // An existing Room store already contains its authentication and can be opened offline.
+        // The token is only a fallback for a store whose previous initialization was interrupted.
+        val authAttempts = listOf<MatrixClientAuthProviderData?>(null, classicAuth(account))
+        var lastFailure: Throwable? = null
+        for (auth in authAttempts) {
+            try {
+                val restored = withClientScope { scope ->
+                    createAccountClient(scope, account.id, auth)
+                } ?: error("Restore returned no client")
                 attachClient(restored, account)
                 return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                lastFailure = t
+                logError("MatrixRepository", "Session restore attempt failed", t)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (t: Throwable) {
-            // corrupted store or missing native library: fall through to token-based restore
-            logError("MatrixRepository", "fromStore restore failed, falling back to token", t)
         }
-        // No persisted store yet: fall back to the persisted session token.
-        try {
-            _connectionState.value = ConnectionState.Connecting
-            val restored = withClientScope { scope ->
-                MatrixClient.loginWith(
-                    baseUrl = Url(account.homeServer),
-                    repositoriesModuleFactory = { createTrixnityRepositoriesModule(storeDirectory) },
-                    mediaStoreFactory = { InMemoryMediaStore() },
-                    getLoginInfo = { api ->
-                        api.accessToken.value = account.accessToken
-                        api.authentication.whoAmI().map { whoAmI ->
-                            MatrixClient.LoginInfo(
-                                userId = whoAmI.userId,
-                                deviceId = whoAmI.deviceId ?: account.deviceId,
-                                accessToken = account.accessToken
-                            )
-                        }
-                    },
-                    configuration = clientConfiguration(scope),
-                ).getOrThrow()
-            } ?: error("Restore returned no client")
-            attachClient(restored, account)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            logError("MatrixRepository", "Session restore failed", e)
-            // Keep the session: next app start will retry (e.g. when back online).
-            _connectionState.value = ConnectionState.Disconnected(
-                currentStrings.withDetail(currentStrings.failedToRestoreSessionPrefix, e.message)
-            )
-        }
+        // Keep the session: the next app start will retry (e.g. when back online).
+        _connectionState.value = ConnectionState.Disconnected(
+            currentStrings.withDetail(currentStrings.failedToRestoreSessionPrefix, lastFailure?.message)
+        )
     }
 
     override suspend fun login(homeServer: String, username: String, password: String): LoginResult =
@@ -855,17 +873,16 @@ class MatrixRepositoryImpl : MatrixRepository {
             val url = normalizeHomeServer(homeServer)
             signInLocked(url, currentStrings.loginErrorTitle, "Password login") { accountId ->
                 withClientScope { scope ->
-                    MatrixClient.loginWithPassword(
+                    val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
+                    val auth = MatrixClientAuthProviderData.classicLoginWithPassword(
                         baseUrl = Url(url),
                         identifier = IdentifierType.User(username),
                         password = password,
                         initialDeviceDisplayName = "MatrixTalk · ${com.matrix.messenger.platform.platformLabel()}",
-                        repositoriesModuleFactory = {
-                            createTrixnityRepositoriesModule(AccountStorage.realmDirectory(accountId))
-                        },
-                        mediaStoreFactory = { InMemoryMediaStore() },
-                        configuration = clientConfiguration(scope),
+                        httpClientEngine = scope.httpEngine(proxy),
+                        httpClientConfig = createProxyHttpClientConfig(),
                     ).getOrThrow()
+                    createAccountClient(scope, accountId, auth)
                 } ?: error("Sign-in returned no client")
             }
         }
@@ -875,24 +892,11 @@ class MatrixRepositoryImpl : MatrixRepository {
             val url = normalizeHomeServer(homeServer)
             signInLocked(url, currentStrings.loginTokenErrorTitle, "Token login") { accountId ->
                 withClientScope { scope ->
-                    MatrixClient.loginWith(
+                    val auth = MatrixClientAuthProviderData.classic(
                         baseUrl = Url(url),
-                        repositoriesModuleFactory = {
-                            createTrixnityRepositoriesModule(AccountStorage.realmDirectory(accountId))
-                        },
-                        mediaStoreFactory = { InMemoryMediaStore() },
-                        getLoginInfo = { api ->
-                            api.accessToken.value = accessToken
-                            api.authentication.whoAmI().map { whoAmI ->
-                                MatrixClient.LoginInfo(
-                                    userId = whoAmI.userId,
-                                    deviceId = whoAmI.deviceId ?: "unknown",
-                                    accessToken = accessToken
-                                )
-                            }
-                        },
-                        configuration = clientConfiguration(scope),
-                    ).getOrThrow()
+                        accessToken = accessToken,
+                    )
+                    createAccountClient(scope, accountId, auth)
                 } ?: error("Sign-in returned no client")
             }
         }
@@ -902,16 +906,15 @@ class MatrixRepositoryImpl : MatrixRepository {
             val url = normalizeHomeServer(homeServer)
             signInLocked(url, currentStrings.loginSsoErrorTitle, "SSO login") { accountId ->
                 withClientScope { scope ->
-                    MatrixClient.loginWithToken(
+                    val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
+                    val auth = MatrixClientAuthProviderData.classicLoginWithToken(
                         baseUrl = Url(url),
                         token = loginToken,
                         initialDeviceDisplayName = "MatrixTalk · ${com.matrix.messenger.platform.platformLabel()}",
-                        repositoriesModuleFactory = {
-                            createTrixnityRepositoriesModule(AccountStorage.realmDirectory(accountId))
-                        },
-                        mediaStoreFactory = { InMemoryMediaStore() },
-                        configuration = clientConfiguration(scope),
+                        httpClientEngine = scope.httpEngine(proxy),
+                        httpClientConfig = createProxyHttpClientConfig(),
                     ).getOrThrow()
+                    createAccountClient(scope, accountId, auth)
                 } ?: error("SSO sign-in returned no client")
             }
         }
@@ -980,15 +983,15 @@ class MatrixRepositoryImpl : MatrixRepository {
             userId = c.userId.full,
             deviceId = c.deviceId,
             homeServer = url,
-            accessToken = c.api.accessToken.value.orEmpty(),
-            displayName = c.displayName.value,
-            avatarUrl = c.avatarUrl.value,
+            accessToken = c.classicAuthProviderData()?.accessToken.orEmpty(),
+            displayName = c.profileDisplayName(),
+            avatarUrl = c.profileAvatarUrl(),
         )
         val previous = activeAccount
         val upsert = AccountRegistry.upsert(account, makeActive = true)
         try {
             detachClient()
-            // Only now may the replaced account's store be deleted: its Realm is closed.
+            // Only now may the replaced account's store be deleted: its Room database is closed.
             upsert.replaced?.let { deleteAccountData(it.id) }
             attachClient(c, account)
         } catch (cancelled: CancellationException) {
@@ -1184,7 +1187,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun searchUsers(query: String): List<MatrixUser> {
         val c = requireClient()
         val request = apiJson.encodeToString(UserDirectorySearchRequest(query.trim()))
-        val response = c.api.httpClient.baseClient.post(
+        val response = c.api.baseClient.baseClient.post(
             "/_matrix/client/v3/user_directory/search"
         ) {
             contentType(ContentType.Application.Json)
@@ -1267,7 +1270,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val resumeSync = c === client && c.syncState.value != SyncState.STOPPED
         try {
             // Drain foreground sync before the one-shot sync uses its store/token.
-            if (resumeSync) c.stopSync(wait = true)
+            if (resumeSync) c.stopSync()
             c.syncOnce(presence = null, timeout = longPoll).getOrThrow()
         } finally {
             if (resumeSync && client === c) {
@@ -1378,13 +1381,15 @@ class MatrixRepositoryImpl : MatrixRepository {
     private suspend fun openStoreClient(account: StoredAccount): MatrixClient? {
         // The active account may use a temporary client only while its running client is absent.
         check(client == null || account.id != activeAccount?.id) { "Two clients for one account store" }
+        if (!pathExists(joinPath(AccountStorage.storeDirectory(account.id), "trixnity.db"))) {
+            markSignedOutAsync(account.id)
+            return null
+        }
         return try {
             withClientScope { scope ->
-                MatrixClient.fromStore(
-                    repositoriesModule = createTrixnityRepositoriesModule(AccountStorage.realmDirectory(account.id)),
-                    mediaStore = InMemoryMediaStore(),
-                    configuration = clientConfiguration(scope) { markSignedOutAsync(account.id) },
-                ).getOrThrow()
+                createAccountClient(scope, account.id, null) {
+                    markSignedOutAsync(account.id)
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1494,8 +1499,8 @@ class MatrixRepositoryImpl : MatrixRepository {
                 mime = it.mimeType
             }
         }
-        val bytes = encrypted?.let { c.media.getEncryptedMedia(it).getOrThrow().toByteArray() }
-            ?: mxc?.let { c.media.getMedia(it).getOrThrow().toByteArray() } ?: return null
+        val bytes = encrypted?.let { c.media.getEncryptedMedia(it, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray() }
+            ?: mxc?.let { c.media.getMedia(it, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray() } ?: return null
         encrypted?.let { encryptedFiles[eventId] = it }
         mxc?.let { mediaMxcCache[eventId] = it }
         val safeName = fileName.filter { it.isLetterOrDigit() || it in "._ -" }.take(120).ifBlank { "attachment" }
@@ -1566,9 +1571,9 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun replyToMessage(roomId: String, eventId: String, text: String, threadRootId: String?) {
         requireClient().room.sendMessage(RoomId(roomId)) {
             val thread = threadRootId?.let {
-                net.folivo.trixnity.core.model.events.m.RelatesTo.Thread(
+                de.connect2x.trixnity.core.model.events.m.RelatesTo.Thread(
                     eventId = EventId(it),
-                    replyTo = net.folivo.trixnity.core.model.events.m.RelatesTo.ReplyTo(EventId(eventId)),
+                    replyTo = de.connect2x.trixnity.core.model.events.m.RelatesTo.ReplyTo(EventId(eventId)),
                     isFallingBack = false
                 )
             }
@@ -1693,13 +1698,16 @@ class MatrixRepositoryImpl : MatrixRepository {
         sendRoomEvent(c, rId, messageContent)
     }
 
+    private fun TopicEventContent.topicText(): String? =
+        topic?.text?.plain ?: legacy.topic
+
     override suspend fun getRoomInfo(roomId: String): ChatRoom? {
         val c = client ?: return null
         val rId = RoomId(roomId)
         val room = c.room.getById(rId).firstOrNull() ?: return null
         if (room.membership != Membership.JOIN) return null
         val topic = withTimeoutOrNull(STATE_FETCH_TIMEOUT_MS) {
-            c.room.getState<TopicEventContent>(rId).firstOrNull()?.content?.topic
+            c.room.getState<TopicEventContent>(rId).firstOrNull()?.content?.topicText()
         }
         return room.toChatRoom(c).copy(topic = topic)
     }
@@ -1766,7 +1774,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         c.api.room.setReceipt(
             RoomId(roomId),
             EventId(eventId),
-            net.folivo.trixnity.core.model.events.m.ReceiptType.Read,
+            de.connect2x.trixnity.core.model.events.m.ReceiptType.Read,
         ).getOrThrow()
     }
 
@@ -1795,18 +1803,20 @@ class MatrixRepositoryImpl : MatrixRepository {
                 if (room == null) {
                     flowOf(RoomSettingsInfo(roomId, null, null, null, false, 0, canEdit = false))
                 } else {
-                    val nameFlow = c.room.getState<NameEventContent>(rId).map { it?.content?.name }
-                    val topicFlow = c.room.getState<TopicEventContent>(rId).map { it?.content?.topic }
-                    val avatarFlow = c.room.getState<AvatarEventContent>(rId).map { it?.content?.url }
-                    val plsFlow = c.room.getState<PowerLevelsEventContent>(rId)
+                    val nameFlow: Flow<String?> = c.room.getState<NameEventContent>(rId).map { it?.content?.name }
+                    val topicFlow: Flow<String?> = c.room.getState<TopicEventContent>(rId)
+                        .map { it?.content?.topicText() }
+                    val avatarFlow: Flow<String?> = c.room.getState<AvatarEventContent>(rId).map { it?.content?.url }
+                    val plsFlow: Flow<ClientEvent.StateBaseEvent<PowerLevelsEventContent>?> =
+                        c.room.getState<PowerLevelsEventContent>(rId)
                     // The state of the bridge and the message timer are custom types:
                     // they are read like the other state events, and a broken read
                     // must not take the settings of the room down with it.
-                    val bridgeFlow = c.room
+                    val bridgeFlow: Flow<com.matrix.messenger.data.bridge.BridgeEventContent?> = c.room
                         .getState<com.matrix.messenger.data.bridge.BridgeEventContent>(rId)
                         .map { it?.content }
                         .catch { emit(null) }
-                    val retentionFlow = c.room
+                    val retentionFlow: Flow<Long?> = c.room
                         .getState<com.matrix.messenger.data.retention.RoomRetentionEventContent>(rId)
                         .map { it?.content?.maxLifetimeMs }
                         .catch { emit(null) }
@@ -1882,7 +1892,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                                 avatarUrl = member?.avatarUrl,
                                 powerLevel = pls?.content?.users?.get(userId) ?: pls?.content?.usersDefault ?: 0,
                                 isSelf = userId == c.userId,
-                                membership = member?.membership?.value ?: "join",
+                                membership = member?.membership?.name?.lowercase() ?: "join",
                                 isBot = botRule.isBot,
                                 showBotBadge = botRule.isBot && botRule.showBadge
                             )
@@ -1903,7 +1913,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun getKeyBackupStatus(): KeyBackupStatus? {
         val c = requireClient()
         return runCatching {
-            val version = c.di.get<net.folivo.trixnity.client.key.KeyBackupService>().version.value
+            val version = c.di.get<de.connect2x.trixnity.client.key.KeyBackupService>().version.value
             version?.let { KeyBackupStatus(version = it.version, algorithm = it.algorithm::class.simpleName) }
         }.getOrNull()
     }
@@ -1971,7 +1981,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         require(mxcUrl.startsWith("mxc://")) { currentStrings.invalidStickerUrl }
         val content = if (requireJoinedRoom(c, rId).encrypted) {
             // The pack media is unencrypted: re-encrypt and re-upload for this room's key.
-            val sourceBytes = c.media.getMedia(mxcUrl).getOrThrow().toByteArray()
+            val sourceBytes = c.media.getMedia(mxcUrl, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray()
             require(sourceBytes.isNotEmpty()) { currentStrings.failedToLoadSticker }
             val (fileInfo, encryptedBytes) = encryptMediaBytes(sourceBytes)
             val newMxc = uploadBytes(
@@ -2001,7 +2011,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         if (encryptedRoom) {
             // The media of the bot is not encrypted for this room: it is
             // re-encrypted and uploaded again with the key of the room.
-            val sourceBytes = c.media.getMedia(mxcUrl).getOrThrow().toByteArray()
+            val sourceBytes = c.media.getMedia(mxcUrl, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray()
             val (info, encryptedBytes) = encryptMediaBytes(sourceBytes)
             url = uploadBytes(
                 c,
@@ -2173,15 +2183,32 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     override suspend fun reportMessage(roomId: String, eventId: String, reason: String?, score: Int?) {
         val c = requireClient()
-        c.api.room.reportEvent(RoomId(roomId), EventId(eventId), reason, score?.toLong()).getOrThrow()
+        if (score == null) {
+            c.api.room.reportEvent(RoomId(roomId), EventId(eventId), reason).getOrThrow()
+        } else {
+            // The 5.x typed endpoint no longer exposes score; keep the app's existing API.
+            val response = c.api.baseClient.baseClient.post(
+                "/_matrix/client/v3/rooms/${roomId.encodeURLPathPart()}/report/${eventId.encodeURLPathPart()}"
+            ) {
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject {
+                    put("reason", reason)
+                    put("score", score)
+                }.toString())
+            }
+            if (!response.status.isSuccess()) error("Event report failed (${response.status.value})")
+        }
     }
 
     override suspend fun reportUser(userId: String, reason: String?) {
         val c = requireClient()
-        c.api.httpClient.request(
-            ReportUserEndpoint(userId),
-            ReportUserEndpoint.Request(score = null, reason = reason),
-        ).getOrThrow()
+        val response = c.api.baseClient.baseClient.post(
+            "/_matrix/client/v3/users/${userId.encodeURLPathPart()}/report"
+        ) {
+            contentType(ContentType.Application.Json)
+            setBody(apiJson.encodeToString(ReportUserEndpoint.Request(score = null, reason = reason)))
+        }
+        if (!response.status.isSuccess()) error("User report failed (${response.status.value})")
     }
 
     override suspend fun setOwnStatus(status: String?) {
@@ -2248,7 +2275,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val rId = RoomId(roomId)
         requireJoinedRoom(c, rId)
         if (broadcastJob?.isActive == true) error(currentStrings.broadcastAlreadyRunning)
-        val deviceId = runCatching { c.api.devices.getDevice(c.deviceId).getOrNull()?.deviceId }
+        val deviceId = runCatching { c.api.device.getDevice(c.deviceId).getOrNull()?.deviceId }
             .getOrNull() ?: c.deviceId
         val infoId = c.api.room.sendStateEvent(
             rId,
@@ -2304,7 +2331,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 rId,
                 current.copy(
                     live = false,
-                    lastChunkTs = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+                    lastChunkTs = kotlin.time.Clock.System.now().toEpochMilliseconds()
                 ),
                 stateKey = c.userId.full,
             ).getOrThrow()
@@ -2492,8 +2519,8 @@ class MatrixRepositoryImpl : MatrixRepository {
                 else -> {
                     // Media: download (decrypt if needed), park in a temp file, resend per type.
                     val bytes = withContext(Dispatchers.IO) {
-                        message.encryptedFile?.let { requireClient().media.getEncryptedMedia(it).getOrThrow().toByteArray() }
-                            ?: message.mediaUrl?.let { requireClient().media.getMedia(it).getOrThrow().toByteArray() }
+                        message.encryptedFile?.let { requireClient().media.getEncryptedMedia(it, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray() }
+                            ?: message.mediaUrl?.let { requireClient().media.getMedia(it, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray() }
                     } ?: return@forEach
                     val mime = mediaMimeCache[message.eventId] ?: "application/octet-stream"
                     val suffix = com.matrix.messenger.data.repository.mediaSuffix(mime) ?: "bin"
@@ -2523,7 +2550,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val c = requireClient()
         val rId = RoomId(roomId)
         requireJoinedRoom(c, rId)
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val infoId = c.api.room.sendStateEvent(
             rId,
             BeaconInfoEventContent(description = description, timeout = durationMs, live = true, ts = now),
@@ -2535,14 +2562,14 @@ class MatrixRepositoryImpl : MatrixRepository {
         liveLocationJob = repositoryScope.launch {
             val deadline = now + durationMs
             try {
-                while (isActive && kotlinx.datetime.Clock.System.now().toEpochMilliseconds() < deadline) {
+                while (isActive && kotlin.time.Clock.System.now().toEpochMilliseconds() < deadline) {
                     getCurrentLocation()?.let { loc ->
                         runCatching {
                             sendRoomEvent(
                                 c, rId,
                                 BeaconEventContent(
                                     location = BeaconEventContent.BeaconLocation(com.matrix.messenger.data.model.GeoUri.toGeoUri(loc)),
-                                    ts = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+                                    ts = kotlin.time.Clock.System.now().toEpochMilliseconds(),
                                     relatesTo = RelatesTo.Reference(EventId(infoId)),
                                 )
                             )
@@ -2587,7 +2614,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 val entries = byUser.filterKeys { it != c.userId }.map { (userId, receiptFlow) ->
                     receiptFlow.map { userReceipts ->
                         val eventId = userReceipts?.receipts
-                            ?.get(net.folivo.trixnity.core.model.events.m.ReceiptType.Read)
+                            ?.get(de.connect2x.trixnity.core.model.events.m.ReceiptType.Read)
                             ?.eventId?.full
                         userId to eventId
                     }
@@ -2854,31 +2881,52 @@ class MatrixRepositoryImpl : MatrixRepository {
         }
         val olmCryptoStore = c.di.get<OlmCryptoStore>()
         val backupService = c.di.get<KeyBackupService>(named<KeyBackupService>())
+        val driver = c.di.get<CryptoDriver>()
 
         // All known sessions: server key backup + local sessions not backed up yet.
         val sessionIds = mutableSetOf<Pair<RoomId, String>>()
+        val serverSessionIds = mutableSetOf<Pair<RoomId, String>>()
         val backupVersion = backupService.version.value
         if (backupVersion != null) {
             runCatching {
-                c.api.keys.getRoomKeys(backupVersion.version).getOrThrow()
+                c.api.key.getRoomKeys(backupVersion.version).getOrThrow()
             }.getOrNull()?.rooms?.forEach { (roomId, roomBackup) ->
-                roomBackup.sessions.keys.forEach { sessionId -> sessionIds += roomId to sessionId }
+                roomBackup.sessions.keys.forEach { sessionId ->
+                    sessionIds += roomId to sessionId
+                    serverSessionIds += roomId to sessionId
+                }
+            }
+        }
+        // Pull only server-backed sessions into the local store. Calling loadMegolmSession for
+        // local-only ids can wait forever when no backup version is active.
+        serverSessionIds.forEach { (roomId, sessionId) ->
+            runCatching {
+                withTimeoutOrNull(10.seconds) { backupService.loadMegolmSession(roomId, sessionId) }
             }
         }
         val notBackedUp: Set<Pair<RoomId, String>> =
-            olmCryptoStore.notBackedUpInboundMegolmSessions.value.keys.map { it.roomId to it.sessionId }.toSet()
+            olmCryptoStore.notBackedUpInboundMegolmSessions.value.map { it.roomId to it.sessionId }.toSet()
         sessionIds.addAll(notBackedUp)
-        // Pull sessions from the backup into the local store (decrypts on demand).
-        sessionIds.forEach { (roomId, sessionId) ->
-            runCatching { backupService.loadMegolmSession(roomId, sessionId) }
-        }
 
         val exported = sessionIds.mapNotNull { (roomId, sessionId) ->
             val stored = olmCryptoStore.getInboundMegolmSession(sessionId, roomId).firstOrNull()
-                ?: return@mapNotNull null
-            val exportedSessionKey = freeAfter(OlmInboundGroupSession.unpickle(pickleKey, stored.pickled)) { session ->
-                runCatching { session.export(stored.firstKnownIndex) }
-                    .getOrElse { session.export(0) }
+                as? StoredInboundMegolmSession.Key ?: return@mapNotNull null
+            val exportedSessionKey = useAll(
+                {
+                    driver.megolm.inboundGroupSession.fromPickle(
+                        stored.pickled,
+                        driver.key.pickleKey(pickleKey),
+                    )
+                },
+                { inbound ->
+                    runCatching { inbound.exportAt(stored.firstKnownIndex.toInt()) }.getOrNull()
+                        ?: inbound.exportAtFirstKnownIndex()
+                },
+            ) { _, exportedKey -> exportedKey.base64 }
+            val forwardingKeyChain = when (val source = stored.source) {
+                is InboundMegolmSessionSource.UnauthenticatedBackup -> source.forwardingKeyChain.orEmpty()
+                is InboundMegolmSessionSource.KeyRequest -> source.forwardingKeyChain
+                else -> emptyList()
             }
             ExportedSession(
                 roomId = roomId.full,
@@ -2886,7 +2934,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 sessionKey = exportedSessionKey,
                 senderKey = stored.senderKey.value,
                 senderClaimedKeys = mapOf(KeyAlgorithm.Ed25519.name to stored.senderSigningKey.value),
-                forwardingCurve25519KeyChain = stored.forwardingCurve25519KeyChain.map { it.value }
+                forwardingCurve25519KeyChain = forwardingKeyChain.map { it.value },
             )
         }
         return encodeRoomKeysExport(exported, passphrase)
@@ -2898,33 +2946,46 @@ class MatrixRepositoryImpl : MatrixRepository {
             currentStrings.encryptionKeysUnavailable
         }
         val olmCryptoStore = c.di.get<OlmCryptoStore>()
+        val transactionManager = c.di.get<StoreTransactionManager>()
+        val driver = c.di.get<CryptoDriver>()
         val sessions = decodeRoomKeysExport(bytes, passphrase)
         var imported = 0
         sessions.forEach { session ->
-            freeAfter(OlmInboundGroupSession.import(session.sessionKey)) { importedSession ->
-                val firstKnownIndex = importedSession.firstKnownIndex
-                val pickled = importedSession.pickle(pickleKey)
+            val roomId = RoomId(session.roomId)
+            val senderSigningKey = checkNotNull(session.senderClaimedKeys[KeyAlgorithm.Ed25519.name]) {
+                "Missing ed25519 sender_claimed_keys for session ${session.sessionId}"
+            }
+            val forwardingKeyChain = session.forwardingCurve25519KeyChain.map {
+                KeyValue.Curve25519KeyValue(it)
+            }
+            val (firstKnownIndex, pickled) = useAll(
+                { driver.megolm.exportedSessionKey(session.sessionKey) },
+                { exportedKey -> driver.megolm.inboundGroupSession.import(exportedKey) },
+            ) { _, importedSession ->
+                importedSession.firstKnownIndex to importedSession.pickle(driver.key.pickleKey(pickleKey))
+            }
+            transactionManager.writeTransaction {
                 olmCryptoStore.updateInboundMegolmSession(
                     sessionId = session.sessionId,
-                    roomId = RoomId(session.roomId)
+                    roomId = roomId,
                 ) { old ->
-                    if (old != null && old.firstKnownIndex <= firstKnownIndex) {
+                    if (old is StoredInboundMegolmSession.Key &&
+                        old.firstKnownIndex <= firstKnownIndex.toLong()
+                    ) {
                         old
                     } else {
-                        StoredInboundMegolmSession(
-                            senderKey = Key.Curve25519Key(null, session.senderKey),
+                        StoredInboundMegolmSession.Key(
+                            senderKey = KeyValue.Curve25519KeyValue(session.senderKey),
+                            senderSigningKey = KeyValue.Ed25519KeyValue(senderSigningKey),
                             sessionId = session.sessionId,
-                            roomId = RoomId(session.roomId),
-                            firstKnownIndex = firstKnownIndex,
-                            isTrusted = false, // imported keys are only channel-trusted
-                            hasBeenBackedUp = false,
-                            senderSigningKey = Key.Ed25519Key(
-                                null,
-                                session.senderClaimedKeys[KeyAlgorithm.Ed25519.name] ?: ""
+                            roomId = roomId,
+                            firstKnownIndex = firstKnownIndex.toLong(),
+                            source = InboundMegolmSessionSource.UnauthenticatedBackup(
+                                forwardingKeyChain = forwardingKeyChain.takeIf { it.isNotEmpty() },
                             ),
-                            forwardingCurve25519KeyChain =
-                            session.forwardingCurve25519KeyChain.map { Key.Curve25519Key(null, it) },
-                            pickled = pickled
+                            hasBeenBackedUp = false,
+                            sharedHistory = false,
+                            pickled = pickled,
                         )
                     }
                 }
@@ -3011,12 +3072,12 @@ class MatrixRepositoryImpl : MatrixRepository {
         require(mimeType.startsWith("image/")) { currentStrings.chooseImageFile }
         val contentType = ContentType.parse(mimeType)
         val mxc = uploadBytes(c, bytes, contentType)
-        c.setAvatarUrl(mxc).getOrThrow()
+        c.setProfileField(ProfileField.AvatarUrl(mxc)).getOrThrow()
         _currentUser.value = _currentUser.value?.copy(avatarUrl = mxc)
     }
 
     override suspend fun setDisplayName(name: String) {
-        requireClient().setDisplayName(name).getOrThrow()
+        requireClient().setProfileField(ProfileField.DisplayName(name)).getOrThrow()
         _currentUser.value = _currentUser.value?.copy(displayName = name)
     }
 
@@ -3102,7 +3163,7 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     // --- Interactive device verification (emoji SAS) ---
 
-    private var lastActiveVerification: net.folivo.trixnity.client.verification.ActiveDeviceVerification? = null
+    private var lastActiveVerification: de.connect2x.trixnity.client.verification.ActiveDeviceVerification? = null
     private var currentComparison: ActiveSasVerificationState.ComparisonByUser? = null
     private val verificationRefresh = MutableStateFlow(0)
     private var activeUserVerification: ActiveUserVerification? = null
@@ -3303,27 +3364,28 @@ class MatrixRepositoryImpl : MatrixRepository {
         startBotService(prefs)
         // Keep sendable messages: routine startup must not discard the outbox.
         MediaBytesProvider.resolver = { file ->
-            c.media.getEncryptedMedia(file).getOrThrow().toByteArray()
+            c.media.getEncryptedMedia(file, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray()
         }
         // Plain mxc media downloads through the authenticated client (the legacy
         // unauthenticated endpoint 404s on enforcing homeservers like matrix.org).
         MediaBytesProvider.mxcResolver = { mxc ->
-            c.media.getMedia(mxc).getOrThrow().toByteArray()
+            c.media.getMedia(mxc, maxSize = MAX_MEDIA_BYTES).getOrThrow().toRequiredByteArray()
         }
         _currentUser.value = MatrixUser(
             userId = c.userId.full,
-            displayName = c.displayName.value,
-            avatarUrl = c.avatarUrl.value
+            displayName = c.profileDisplayName(),
+            avatarUrl = c.profileAvatarUrl()
         )
         clientJobs += repositoryScope.launch {
-            combine(c.displayName, c.avatarUrl) { name, avatar -> name to avatar }
-                .collect { (name, avatar) ->
-                    _currentUser.value = _currentUser.value?.copy(
-                        displayName = name,
-                        avatarUrl = avatar
-                    )
-                    cacheProfile(name, avatar)
-                }
+            c.profile.collect { profile ->
+                val name = profile?.get(ProfileField.DisplayName.Key)?.value
+                val avatar = profile?.get(ProfileField.AvatarUrl.Key)?.value
+                _currentUser.value = _currentUser.value?.copy(
+                    displayName = name,
+                    avatarUrl = avatar
+                )
+                cacheProfile(name, avatar)
+            }
         }
         clientJobs += repositoryScope.launch {
             c.syncState.collect { state -> _connectionState.value = connectionStateOf(state) }
@@ -3346,9 +3408,9 @@ class MatrixRepositoryImpl : MatrixRepository {
         clientJobs += repositoryScope.launch {
             // Element shows "Неизвестное устройство" for sessions without a display name.
             runCatching {
-                val device = c.api.devices.getDevice(c.deviceId).getOrNull()
+                val device = c.api.device.getDevice(c.deviceId).getOrNull()
                 if (device?.displayName.isNullOrBlank()) {
-                    c.api.devices.updateDevice(
+                    c.api.device.updateDevice(
                         c.deviceId,
                         "MatrixTalk · ${com.matrix.messenger.platform.platformLabel()}"
                     ).getOrThrow()
@@ -3377,14 +3439,14 @@ class MatrixRepositoryImpl : MatrixRepository {
      * credentials — used by requests made without a client — is refreshed from the client.
      */
     private suspend fun syncStoredAccount(account: StoredAccount, c: MatrixClient) {
-        val token = c.api.accessToken.value ?: return
+        val token = c.classicAuthProviderData()?.accessToken ?: return
         val snapshot = runCatching {
             AccountRegistry.update(account.id) {
                 it.copy(
                     deviceId = c.deviceId,
                     accessToken = token,
-                    displayName = c.displayName.value ?: it.displayName,
-                    avatarUrl = c.avatarUrl.value ?: it.avatarUrl,
+                    displayName = c.profileDisplayName() ?: it.displayName,
+                    avatarUrl = c.profileAvatarUrl() ?: it.avatarUrl,
                 )
             }
         }.getOrNull() ?: return
@@ -3472,9 +3534,15 @@ class MatrixRepositoryImpl : MatrixRepository {
         }
     }
 
-    private suspend fun unreadRoomCount(c: MatrixClient): Int =
-        c.room.getAll().flattenValues().first()
-            .count { it.membership == Membership.JOIN && (it.unreadMessageCount > 0 || it.markedUnread) }
+    private suspend fun unreadRoomCount(c: MatrixClient): Int {
+        val joinedRooms = c.room.getAll().flattenValues().first()
+            .filter { it.membership == Membership.JOIN }
+        var count = 0
+        for (room in joinedRooms) {
+            if (c.notification.isUnread(room.roomId).first()) count++
+        }
+        return count
+    }
 
     private suspend fun mutedRoomsFrom(prefs: AccountPreferencesStore): Set<String> = runCatching {
         val levels = prefs.readRoomNotificationLevels()
@@ -3565,6 +3633,9 @@ class MatrixRepositoryImpl : MatrixRepository {
         botRulesState.value = rules
     }
 
+    private suspend fun PlatformMedia.toRequiredByteArray(): ByteArray =
+        checkNotNull(toByteArray(maxSize = MAX_MEDIA_BYTES)) { currentStrings.mediaTooLarge }
+
     private suspend fun uploadBytes(c: MatrixClient, bytes: ByteArray, contentType: ContentType): String {
         val cacheUri = c.media.prepareUploadMedia(bytes.toByteArrayFlow(), contentType)
         return c.media.uploadMedia(cacheUri).getOrThrow()
@@ -3573,7 +3644,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     private val roomTagsCache = mutableMapOf<String, Pair<Long, Set<String>>>()
 
     private suspend fun tagsFor(c: MatrixClient, roomId: String): Set<String> {
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         roomTagsCache[roomId]?.let { (ts, tags) ->
             if (now - ts < ROOM_TAGS_CACHE_MS) return tags
         }
@@ -3593,7 +3664,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val c = requireClient()
         val rId = RoomId(roomId)
         val current = tagsFor(c, roomId)
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         return if (current.contains(FAVORITE_TAG)) {
             c.api.room.deleteTag(c.userId, rId, FAVORITE_TAG).getOrThrow()
             roomTagsCache[roomId] = now to (current - FAVORITE_TAG)
@@ -3601,7 +3672,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         } else {
             c.api.room.setTag(
                 c.userId, rId, FAVORITE_TAG,
-                net.folivo.trixnity.core.model.events.m.TagEventContent.Tag(order = 0.0)
+                de.connect2x.trixnity.core.model.events.m.TagEventContent.Tag(order = 0.0)
             ).getOrThrow()
             roomTagsCache[roomId] = now to (current + FAVORITE_TAG)
             true
@@ -3680,13 +3751,16 @@ class MatrixRepositoryImpl : MatrixRepository {
                 }
             } else null
         val bridge = bridgeState(c, roomId)
+        val notificationCount = c.notification.getCount(roomId).first()
+        val markedUnread = c.room.getAccountData(roomId, MarkedUnreadEventContent::class)
+            .first()?.unread == true
         return ChatRoom(
             roomId = roomId.full,
             name = computeDisplayName(),
             topic = null,
             avatarUrl = roomAvatar,
             lastMessage = lastMsg,
-            unreadCount = unreadMessageCount.toInt(),
+            unreadCount = notificationCount,
             isDirect = isDirect,
             membersCount = (name?.heroes?.size ?: 0) + (name?.otherUsersCount ?: 0) + 1,
             isFavorite = FAVORITE_TAG in tags,
@@ -3701,7 +3775,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     /** The m.bridge state of the room: the network and the bot of the bridge. */
     private suspend fun bridgeState(
         c: MatrixClient,
-        roomId: net.folivo.trixnity.core.model.RoomId,
+        roomId: de.connect2x.trixnity.core.model.RoomId,
     ): com.matrix.messenger.data.bridge.BridgeEventContent? = withTimeoutOrNull(STATE_FETCH_TIMEOUT_MS) {
         val modern = c.room.getAllState(roomId, com.matrix.messenger.data.bridge.BridgeEventContent::class).first()
         modern.values.firstNotNullOfOrNull { it.first()?.content }
@@ -3981,7 +4055,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                 val subject = stateKey ?: return null
                 val subjectName = c.resolveSenderName(roomId, UserId(subject))
                 com.matrix.messenger.data.model.EventDescriptions.member(
-                    membership = eventContent.membership.value,
+                    membership = eventContent.membership.name.lowercase(),
                     sender = c.resolveSenderName(roomId, sender) ?: sender.full,
                     subject = subjectName ?: subject,
                     newDisplayName = eventContent.displayName
@@ -3989,7 +4063,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             }
             is TopicEventContent -> com.matrix.messenger.data.model.EventDescriptions.topic(
                 c.resolveSenderName(roomId, sender) ?: sender.full,
-                eventContent.topic
+                eventContent.topicText()
             )
             is NameEventContent -> com.matrix.messenger.data.model.EventDescriptions.roomName(
                 c.resolveSenderName(roomId, sender) ?: sender.full,
@@ -4153,7 +4227,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         scope = "global",
         kind = PushRuleKind.CONTENT,
         ruleId = ruleId,
-        pushRule = net.folivo.trixnity.clientserverapi.model.push.SetPushRule.Request(
+        pushRule = de.connect2x.trixnity.clientserverapi.model.push.SetPushRule.Request(
             actions = setOf(
                 PushAction.Notify,
                 PushAction.SetSoundTweak("default"),
@@ -4215,6 +4289,8 @@ class MatrixRepositoryImpl : MatrixRepository {
         const val STATE_FETCH_TIMEOUT_MS = 500L
         const val EVENT_ROOM_MAP_MAX = 1000
         const val DEFAULT_TURN_TTL_SECONDS = 300L
+        /** Maximum media size loaded into memory at once (100 MiB). */
+        const val MAX_MEDIA_BYTES = 100L * 1024L * 1024L
 
         /** How often the members of a call are read again, in case an event is missed. */
         const val RTC_MEMBERS_POLL_MS = 15_000L

@@ -897,6 +897,7 @@ object ByStrings : AppStrings {
     override val selectedFileEmpty = "Выбраны файл пусты"
     override val invalidStickerUrl = "Няправільны URL стыкера"
     override val failedToLoadSticker = "Не ўдалося загрузіць стыкер"
+    override val mediaTooLarge = "Файл занадта вялікі — максімум 100 МБ"
     override val myStickers = "Мае стыкеры"
     override val roomPack = "Пак пакоя"
     override fun packName(stateKey: String) = if (stateKey.isBlank()) roomPack else "Пак $stateKey"

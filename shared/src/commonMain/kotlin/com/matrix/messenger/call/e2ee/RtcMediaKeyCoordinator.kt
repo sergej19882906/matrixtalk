@@ -28,9 +28,9 @@ internal class RtcMediaKeyCoordinator(
     private val memberKeys: MutableMap<String, MutableMap<Int, ByteArray>> = mutableMapOf(),
     /** The keys that arrived before the membership of their sender was known. */
     private val pendingKeys: MutableMap<String, MutableMap<Int, ByteArray>> = mutableMapOf(),
-    private val randomKey: () -> ByteArray = { net.folivo.trixnity.crypto.core.SecureRandom.nextBytes(32) },
+    private val randomKey: () -> ByteArray = { de.connect2x.trixnity.crypto.core.SecureRandom.nextBytes(32) },
     /** The clock of the call; the grace period of the key rotation depends on it. */
-    private val clock: () -> Long = { kotlinx.datetime.Clock.System.now().toEpochMilliseconds() },
+    private val clock: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) {
     private companion object {
         /** How long a key may be used before a member that joins forces a rotation. */

@@ -13,8 +13,8 @@ import com.matrix.messenger.data.model.ReadReceipt
 import com.matrix.messenger.data.repository.AccountNotificationMode
 import com.matrix.messenger.data.repository.PushRuleView
 import com.matrix.messenger.data.repository.PushersView
-import net.folivo.trixnity.core.model.push.PushRule
-import net.folivo.trixnity.core.model.push.PushRuleKind
+import de.connect2x.trixnity.core.model.push.PushRule
+import de.connect2x.trixnity.core.model.push.PushRuleKind
 import com.matrix.messenger.data.model.RoomNotificationLevel
 import com.matrix.messenger.data.model.RoomSettingsInfo
 import com.matrix.messenger.data.model.RoomTrust

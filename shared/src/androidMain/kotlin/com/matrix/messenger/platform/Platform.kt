@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.matrix.messenger.i18n.currentStrings
+import de.connect2x.trixnity.client.RepositoriesModule
+import de.connect2x.trixnity.client.store.repository.room.room
 import com.matrix.messenger.service.enqueueMessageNotifications
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -125,20 +127,20 @@ actual fun sessionStorePath(): String {
     return java.io.File(context.filesDir, "session.preferences_pb").absolutePath
 }
 
-actual fun openTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module {
+actual fun createTrixnityRepositoriesModule(directory: String): de.connect2x.trixnity.client.RepositoriesModule {
+    val context = appContext ?: error("Application context is not initialized")
     val dir = java.io.File(directory).apply { mkdirs() }
-    return net.folivo.trixnity.client.store.repository.realm.createRealmRepositoriesModule {
-        directory(dir.absolutePath)
-    }
+    val builder = androidx.room3.Room.databaseBuilder<
+        de.connect2x.trixnity.client.store.repository.room.TrixnityRoomDatabase
+    >(
+        context = context,
+        name = java.io.File(dir, "trixnity.db").absolutePath,
+        factory = {
+            de.connect2x.trixnity.client.store.repository.room.TrixnityRoomDatabaseConstructor.initialize()
+        },
+    ).setDriver(androidx.sqlite.driver.bundled.BundledSQLiteDriver())
+    return de.connect2x.trixnity.client.RepositoriesModule.room(builder)
 }
-
-actual fun createTrixnityRepositoriesModule(directory: String): org.koin.core.module.Module =
-    try {
-        openTrixnityRepositoriesModule(directory)
-    } catch (t: Throwable) {
-        // e.g. missing native Realm library on this platform: stay functional without persistence
-        net.folivo.trixnity.client.store.repository.createInMemoryRepositoriesModule()
-    }
 
 fun openUrlWith(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {

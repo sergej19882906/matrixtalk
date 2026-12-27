@@ -112,11 +112,11 @@ class GroupCallViewModel(
 
     private fun startTimer() {
         if (timerJob?.isActive == true) return
-        val startedAt = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        val startedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
         timerJob = viewModelScope.launch {
             while (true) {
                 _durationSeconds.value =
-                    (kotlinx.datetime.Clock.System.now().toEpochMilliseconds() - startedAt) / 1000
+                    (kotlin.time.Clock.System.now().toEpochMilliseconds() - startedAt) / 1000
                 delay(1000)
             }
         }

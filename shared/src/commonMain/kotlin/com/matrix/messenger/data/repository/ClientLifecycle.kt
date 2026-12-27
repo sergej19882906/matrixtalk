@@ -1,7 +1,8 @@
 package com.matrix.messenger.data.repository
 
 import com.matrix.messenger.platform.logError
-import io.ktor.client.HttpClient
+import com.matrix.messenger.data.model.ProxySettings
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -11,44 +12,51 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import net.folivo.trixnity.client.MatrixClient
+import de.connect2x.trixnity.client.MatrixClient
+import io.ktor.client.engine.HttpClientEngine
 import org.koin.dsl.module
 
 /** How long a client may take to stop its sync and its stores before it is left to itself. */
 private const val CLIENT_RELEASE_TIMEOUT_MS = 10_000L
 
 /**
- * The coroutines of one Trixnity client. Trixnity's own client scope has no Job: nothing can
- * stop it, and its store module — meant to close the Realm once the scope's job completes —
- * never gets that far, so the database file stays open until the process ends. That was
- * invisible while a store was never moved or deleted. With several accounts it is not:
- * Windows refuses to rename or delete an open file.
+ * The coroutines of one Trixnity client. The scope has a Job so sync, stores and the
+ * Room database can be stopped and closed when an account is switched or removed.
  *
  * Registered as the client's scope (this module comes last, so it wins over Trixnity's
  * definition), it makes the client fully releasable through [releaseMatrixClient].
  */
 class ClientScope {
     private val job = SupervisorJob()
+    private var engine: HttpClientEngine? = null
+
+    /** Trixnity uses an external engine, so this scope owns and closes it. */
+    fun httpEngine(proxy: ProxySettings?): HttpClientEngine =
+        engine ?: createProxyHttpClientEngine(proxy).also { engine = it }
+
+    val coroutineContext: CoroutineContext =
+        job + Dispatchers.Default +
+            CoroutineName("MatrixTalk client") +
+            CoroutineExceptionHandler { _, throwable ->
+                logError("MatrixClient", "Unhandled exception in a client coroutine", throwable)
+            }
 
     val koinModule = module {
         single { this@ClientScope }
-        single<CoroutineScope> {
-            CoroutineScope(
-                job + Dispatchers.Default +
-                    CoroutineName("MatrixTalk client") +
-                    CoroutineExceptionHandler { _, throwable ->
-                        logError("MatrixClient", "Unhandled exception in a client coroutine", throwable)
-                    }
-            )
-        }
+        single<CoroutineScope> { CoroutineScope(coroutineContext) }
     }
 
     /** True once every coroutine of the client has stopped. */
     internal val isStopped: Boolean get() = job.isCompleted
 
-    /** Stops the stores and caches; their completion is what closes the Realm. */
+    /** Stops the stores and caches; their completion is what closes Room. */
     suspend fun close() {
-        job.cancelAndJoin()
+        try {
+            job.cancelAndJoin()
+        } finally {
+            engine?.close()
+            engine = null
+        }
     }
 }
 
@@ -73,13 +81,13 @@ suspend fun <T : Any> withClientScope(build: suspend (scope: ClientScope) -> T?)
 
 /**
  * Stops a client for good and releases the files of its store: sync, HTTP, the account's
- * Koin application (which hooks the Realm to the scope's completion) and finally the scope.
+ * Koin application (which hooks Room to the scope's completion) and finally the scope.
  * Session and store content stay intact.
  */
 suspend fun releaseMatrixClient(client: MatrixClient) {
     val scope = runCatching { client.di.getOrNull<ClientScope>() }.getOrNull()
-    withTimeoutOrNull(CLIENT_RELEASE_TIMEOUT_MS) { runCatching { client.stopSync(wait = true) } }
-    runCatching { client.di.getOrNull<HttpClient>()?.close() }
+    withTimeoutOrNull(CLIENT_RELEASE_TIMEOUT_MS) { runCatching { client.stopSync() } }
+    withTimeoutOrNull(CLIENT_RELEASE_TIMEOUT_MS) { runCatching { client.closeSuspending() } }
     runCatching { client.di.close() }
     if (scope != null) {
         withTimeoutOrNull(CLIENT_RELEASE_TIMEOUT_MS) { runCatching { scope.close() } }

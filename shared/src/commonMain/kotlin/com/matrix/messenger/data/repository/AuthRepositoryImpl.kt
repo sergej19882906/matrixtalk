@@ -3,6 +3,7 @@ package com.matrix.messenger.data.repository
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.platform.platformLabel
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -25,9 +26,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import net.folivo.trixnity.client.serverDiscovery
-import net.folivo.trixnity.clientserverapi.client.MatrixClientServerApiClientImpl
-import net.folivo.trixnity.clientserverapi.model.authentication.LoginType
+import de.connect2x.trixnity.client.serverDiscovery
+import de.connect2x.trixnity.clientserverapi.client.MatrixClientServerApiClientImpl
+import de.connect2x.trixnity.clientserverapi.model.authentication.LoginType
 import kotlin.random.Random
 
 /**
@@ -43,11 +44,22 @@ class AuthRepositoryImpl : AuthRepository {
     // like the rest of the session settings.
     private var cachedHttp: HttpClient? = null
 
+    private suspend fun proxySettings() =
+        runCatching { SessionStore.readProxySettings() }.getOrNull()
+
     private suspend fun httpClientFactory() =
-        createProxyHttpClientFactory(
-            runCatching { SessionStore.readProxySettings() }.getOrNull(),
-            onTokenInvalidated = {},
-        )
+        createProxyHttpClientFactory(proxySettings(), onTokenInvalidated = {})
+
+    private suspend fun httpClientEngine() = createProxyHttpClientEngine(proxySettings())
+
+    private suspend fun <T> withHttpEngine(block: suspend (HttpClientEngine) -> T): T {
+        val engine = httpClientEngine()
+        return try {
+            block(engine)
+        } finally {
+            engine.close()
+        }
+    }
 
     private suspend fun http(): HttpClient =
         cachedHttp ?: httpClientFactory().invoke { }.also { cachedHttp = it }
@@ -57,7 +69,14 @@ class AuthRepositoryImpl : AuthRepository {
         val input = homeServer.trim().trimEnd('/')
         if (input.startsWith("http://") || input.startsWith("https://")) return input
         val domain = input.removePrefix("@").substringBefore(":")
-        val discovered = runCatching { domain.serverDiscovery(httpClientFactory()).getOrNull() }.getOrNull()
+        val discovered = runCatching {
+            withHttpEngine { engine ->
+                domain.serverDiscovery(
+                    httpClientEngine = engine,
+                    httpClientConfig = createProxyHttpClientConfig {},
+                ).getOrNull()
+            }
+        }.getOrNull()
         return discovered?.toString()?.trimEnd('/') ?: "https://$input"
     }
 
@@ -105,32 +124,42 @@ class AuthRepositoryImpl : AuthRepository {
 
     override suspend fun discover(homeServer: String): Result<AuthDiscovery> = runCatching {
         val base = baseUrl(homeServer)
-        val api = MatrixClientServerApiClientImpl(Url(base), httpClientFactory = httpClientFactory())
-        val flows = api.authentication.getLoginTypes().getOrThrow()
-        val identityServer = runCatching {
-            api.discovery.getWellKnown().getOrNull()?.identityServer?.baseUrl
-        }.getOrNull()
-        val providers = flows.filterIsInstance<LoginType.SSO>()
-            .flatMap { it.identityProviders }
-            .map { SsoProvider(id = it.id, name = it.name, icon = it.icon) }
-        val hasSsoFlow = flows.any { it is LoginType.SSO }
-        val ssoProviders = when {
-            providers.isNotEmpty() -> providers
-            hasSsoFlow -> listOf(SsoProvider(id = null, name = "SSO"))
-            else -> emptyList()
+        withHttpEngine { engine ->
+            val api = MatrixClientServerApiClientImpl(
+                Url(base),
+                httpClientEngine = engine,
+                httpClientConfig = createProxyHttpClientConfig {},
+            )
+            try {
+                val flows = api.authentication.getLoginTypes().getOrThrow()
+                val identityServer = runCatching {
+                    api.discovery.getClient().getOrNull()?.identityServer?.baseUrl
+                }.getOrNull()
+                val providers = flows.filterIsInstance<LoginType.SSO>()
+                    .flatMap { it.identityProviders }
+                    .map { SsoProvider(id = it.id, name = it.name, icon = it.icon) }
+                val hasSsoFlow = flows.any { it is LoginType.SSO }
+                val ssoProviders = when {
+                    providers.isNotEmpty() -> providers
+                    hasSsoFlow -> listOf(SsoProvider(id = null, name = "SSO"))
+                    else -> emptyList()
+                }
+                // GET /register: 401 with UIA flows = registration open, 403 = disabled.
+                val registerProbe = runCatching {
+                    http().get("$base/_matrix/client/v3/register").status
+                }.getOrNull()
+                AuthDiscovery(
+                    homeserver = base,
+                    identityServer = identityServer,
+                    passwordLogin = flows.any { it is LoginType.Password },
+                    ssoProviders = ssoProviders,
+                    registrationEnabled = registerProbe == HttpStatusCode.Unauthorized ||
+                        registerProbe?.isSuccess() == true,
+                )
+            } finally {
+                api.close()
+            }
         }
-        // GET /register: 401 with UIA flows = registration open, 403 = disabled.
-        val registerProbe = runCatching {
-            http().get("$base/_matrix/client/v3/register").status
-        }.getOrNull()
-        AuthDiscovery(
-            homeserver = base,
-            identityServer = identityServer,
-            passwordLogin = flows.any { it is LoginType.Password },
-            ssoProviders = ssoProviders,
-            registrationEnabled = registerProbe == HttpStatusCode.Unauthorized ||
-                registerProbe?.isSuccess() == true,
-        )
     }
 
     override suspend fun isUsernameAvailable(homeServer: String, username: String): Result<Boolean> = runCatching {

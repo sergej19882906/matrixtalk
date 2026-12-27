@@ -3,16 +3,18 @@ package com.matrix.messenger.data.bridge
 import com.matrix.messenger.data.call.callEventContentSerializerMappings
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import net.folivo.trixnity.core.model.events.StateEventContent
-import net.folivo.trixnity.core.serialization.createMatrixEventJson
-import net.folivo.trixnity.core.serialization.events.DefaultEventContentSerializerMappings
+import de.connect2x.trixnity.core.MSC4143
+import de.connect2x.trixnity.core.model.events.StateEventContent
+import de.connect2x.trixnity.core.serialization.createMatrixEventJson
+import de.connect2x.trixnity.core.serialization.events.EventContentSerializerMappings
+import de.connect2x.trixnity.core.serialization.events.default
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalSerializationApi::class)
+@OptIn(ExperimentalSerializationApi::class, MSC4143::class)
 class BridgeEventContentTest {
     private val mappings = customEventContentSerializerMappings
     private val json = createMatrixEventJson(mappings)
@@ -38,13 +40,17 @@ class BridgeEventContentTest {
 
     @Test
     fun combinedMappingsRetainSdkCategoriesCallsAndFiles() {
-        val defaults = DefaultEventContentSerializerMappings
+        val defaults = EventContentSerializerMappings.default
         assertTrue(mappings.state.containsAll(defaults.state))
         assertTrue(mappings.ephemeral.containsAll(defaults.ephemeral))
         assertTrue(mappings.ephemeralDataUnit.containsAll(defaults.ephemeralDataUnit))
         assertTrue(mappings.toDevice.containsAll(defaults.toDevice))
         assertTrue(mappings.globalAccountData.containsAll(defaults.globalAccountData))
         assertTrue(mappings.roomAccountData.containsAll(defaults.roomAccountData))
+        assertTrue(mappings.rtcApplication.containsAll(defaults.rtcApplication))
+        assertTrue(mappings.rtcTransport.containsAll(defaults.rtcTransport))
+        assertTrue(mappings.rtcEncryption.containsAll(defaults.rtcEncryption))
+        assertTrue(mappings.block.containsAll(defaults.block))
         assertTrue(mappings.message.containsAll(defaults.message.filterNot { it.type == "m.room.message" }))
         assertTrue(mappings.message.containsAll(callEventContentSerializerMappings.message))
     }

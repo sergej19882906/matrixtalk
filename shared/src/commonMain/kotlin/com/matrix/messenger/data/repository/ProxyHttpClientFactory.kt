@@ -8,6 +8,7 @@ import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.engine.okhttp.OkHttpConfig
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.HttpClientEngine
 import okhttp3.Authenticator
 import okhttp3.Credentials
 import okhttp3.Interceptor
@@ -76,31 +77,47 @@ fun OkHttpClient.Builder.applyProxySettings(proxy: ProxySettings?): OkHttpClient
 fun createProxyOkHttpClient(proxy: ProxySettings?): OkHttpClient =
     OkHttpClient.Builder().applyProxySettings(proxy).build()
 
+/** OkHttp engine for Trixnity 5, routed through the user-configured proxy. */
+fun createProxyHttpClientEngine(proxy: ProxySettings?): HttpClientEngine =
+    OkHttp.create {
+        configureProxy(
+            proxy,
+            { this.proxy = it },
+            { authenticator -> config { proxyAuthenticator(authenticator) } },
+        )
+    }
+
+/** Common Ktor configuration for Trixnity 5 and the app's plain HTTP clients. */
+fun createProxyHttpClientConfig(
+    onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
+): HttpClientConfig<*>.() -> Unit = {
+    // Detect server-side token invalidation (M_UNKNOWN_TOKEN). UIA flows
+    // also answer 401, so the body must contain the token error to count.
+    HttpResponseValidator {
+        validateResponse { response ->
+            if (response.status.value == 401) {
+                val body = runCatching { response.bodyAsText() }.getOrDefault("")
+                if (body.contains("M_UNKNOWN_TOKEN") || body.contains("token is not active")) {
+                    onTokenInvalidated()
+                }
+            }
+        }
+    }
+}
+
 /**
- * Builds a Trixnity-compatible httpClientFactory that routes all Matrix
- * traffic through the user-configured proxy (HTTP or SOCKS5).
- *
- * [onTokenInvalidated] belongs to the account whose token the client sends:
- * a dead token of a background account must never sign out the active one.
+ * Builds a plain Ktor client that routes all traffic through the user-configured proxy.
+ * Trixnity 5 itself consumes [createProxyHttpClientEngine] and
+ * [createProxyHttpClientConfig] separately.
  */
 fun createProxyHttpClientFactory(
     proxy: ProxySettings?,
     onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
 ): (HttpClientConfig<*>.() -> Unit) -> HttpClient = { extraConfig ->
+    // The factory form manages the engine lifecycle: closing this HttpClient also closes OkHttp.
     HttpClient(OkHttp) {
         extraConfig(this)
-        // Detect server-side token invalidation (M_UNKNOWN_TOKEN). UIA flows
-        // also answer 401, so the body must contain the token error to count.
-        HttpResponseValidator {
-            validateResponse { response ->
-                if (response.status.value == 401) {
-                    val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                    if (body.contains("M_UNKNOWN_TOKEN") || body.contains("token is not active")) {
-                        onTokenInvalidated()
-                    }
-                }
-            }
-        }
+        createProxyHttpClientConfig(onTokenInvalidated).invoke(this)
         engine {
             configureProxy(
                 proxy,

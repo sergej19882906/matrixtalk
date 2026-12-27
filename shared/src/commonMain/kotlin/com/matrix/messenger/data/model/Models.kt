@@ -1,6 +1,6 @@
 package com.matrix.messenger.data.model
 
-import net.folivo.trixnity.core.model.events.m.room.EncryptedFile
+import de.connect2x.trixnity.core.model.events.m.room.EncryptedFile
 
 data class MatrixUser(
     val userId: String,

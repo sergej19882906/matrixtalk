@@ -7,8 +7,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import net.folivo.trixnity.clientserverapi.model.push.PusherData
-import net.folivo.trixnity.clientserverapi.model.push.SetPushers
+import de.connect2x.trixnity.clientserverapi.model.push.PusherData
+import de.connect2x.trixnity.clientserverapi.model.push.SetPushers
 
 /** Only decrypted, server-notifiable room messages belong in this projection. */
 data class BackgroundNotification(
@@ -68,17 +68,21 @@ fun httpPusherRequest(
     appId: String,
     deviceDisplayName: String,
     remove: Boolean = false,
-): SetPushers.Request = SetPushers.Request(
-    appDisplayName = "MatrixTalk",
-    appId = appId,
-    append = false,
-    data = PusherData(url = gatewayUrl, format = "event_id_only"),
-    deviceDisplayName = deviceDisplayName,
-    kind = if (remove) null else "http",
-    lang = "en",
-    profileTag = "matrixtalk",
-    pushkey = pushKey,
-)
+): SetPushers.Request = if (remove) {
+    SetPushers.Request.Remove(appId = appId, pushkey = pushKey)
+} else {
+    SetPushers.Request.Set(
+        appDisplayName = "MatrixTalk",
+        appId = appId,
+        append = false,
+        data = PusherData(url = gatewayUrl, format = "event_id_only"),
+        deviceDisplayName = deviceDisplayName,
+        kind = "http",
+        lang = "en",
+        profileTag = "matrixtalk",
+        pushkey = pushKey,
+    )
+}
 
 /** The body is a wake-up hint, never notification text. Malformed/oversized hints are ignored. */
 fun parseMatrixPush(message: ByteArray, endpoint: String): PushTarget? = runCatching {
