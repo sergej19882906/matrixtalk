@@ -67,11 +67,24 @@ tasks.register<JavaExec>("loginSmokeTestNoUnsafe") {
     description = "Smoke test against packaged ProGuard jars without jdk.unsupported (no sun.misc.Unsafe)"
     mainClass.set("com.matrix.messenger.LoginSmokeTestKt")
     dependsOn("createDistributable")
-    classpath = fileTree("$buildDir/compose/binaries/main/app/MatrixTalk/app") {
-        include("*.jar")
-    }
+    val packagedRoot = file("$buildDir/compose/binaries/main/app")
+    // Jars are discovered recursively because package layouts differ between operating systems.
+    // Native libraries/resources use the known Compose directories for each supported layout.
+    val packagedNativeDirs = listOf(
+        packagedRoot,
+        packagedRoot.resolve("MatrixTalk/app"),
+        packagedRoot.resolve("MatrixTalk/lib"),
+        packagedRoot.resolve("MatrixTalk/lib/app"),
+        packagedRoot.resolve("MatrixTalk.app/Contents/app"),
+        packagedRoot.resolve("MatrixTalk.app/Contents/MacOS"),
+        packagedRoot.resolve("MatrixTalk.app/Contents/Resources"),
+        packagedRoot.resolve("MatrixTalk.app/Contents/Resources/app"),
+        packagedRoot.resolve("MatrixTalk.app/Contents/Frameworks"),
+    )
+    classpath = files(packagedNativeDirs) + fileTree(packagedRoot) { include("**/*.jar") }
+    jvmArgs("-Djava.library.path=${packagedNativeDirs.joinToString(File.pathSeparator) { it.absolutePath }}")
     val currentJavaHome = org.gradle.internal.jvm.Jvm.current().javaHome
-    jvmArgs = listOf(
+    jvmArgs(
         "--module-path", File(currentJavaHome, "jmods").absolutePath,
         "--limit-modules", "java.base,java.logging,java.net.http,jdk.crypto.ec,jdk.crypto.cryptoki"
     )

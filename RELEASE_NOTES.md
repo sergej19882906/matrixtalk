@@ -60,6 +60,7 @@
   эти файлы компилируются и покрыты тестами.
 - Packaged Desktop: `createDistributable`, launcher smoke и `loginSmokeTestNoUnsafe` именно на ProGuard jars.
   Store roundtrip прошёл; login достиг matrix.org и получил ожидаемый auth rejection для fake credentials.
+  Smoke task рекурсивно находит packaged jars и native directories для Windows/Linux/macOS с configuration cache.
 - Ручная Android/E2EE-приёмка с Element **продолжается** и не считается завершённой.
 - **Оставшееся ограничение Android:** share sheet не сообщает application context об отмене после открытия.
   Поэтому UI говорит нейтральное «Экспорт готов» (bytes записаны), а не подтверждает сохранение пользователем.
