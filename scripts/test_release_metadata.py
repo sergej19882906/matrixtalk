@@ -91,7 +91,8 @@ class ReleaseMetadataTests(unittest.TestCase):
 
     def all_assets(self, debug=False, nested=False):
         self.apk(debug)
-        for name in ("MatrixTalk-1.42.1.msi", "MatrixTalk-1.42.1.dmg", "matrixtalk_1.42.1_amd64.deb"):
+        for name in ("MatrixTalk-1.42.1.msi", "MatrixTalk-1.42.1.dmg", "matrixtalk_1.42.1_amd64.deb",
+                     "MatrixTalk-v1.42.1-x86_64.AppImage"):
             directory = self.assets / "desktop" if nested else self.assets
             directory.mkdir(exist_ok=True)
             (directory / name).write_bytes(b"fixture package\n")
@@ -189,23 +190,26 @@ class ReleaseMetadataTests(unittest.TestCase):
         (self.root / "RELEASE_NOTES.md").write_bytes("\ufeff## 1.42.1\r\nИсправления.\r\n".encode("utf-8"))
         self.assertEqual("Исправления.\n", release.release_notes(self.root, "1.42.1"))
 
-    def test_valid_release_and_debug_artifacts(self):
-        for debug in (False, True):
-            with self.subTest(debug=debug):
-                for path in self.assets.rglob("*"):
-                    if path.is_file():
-                        path.unlink()
-                self.all_assets(debug=debug, nested=True)
-                (self.assets / "readme.txt").write_text("ignored", encoding="utf-8")
-                manifest = release.artifact_manifest(self.metadata(), self.assets)
-                self.assertEqual("v1.42.1", manifest["tag"])
-                self.assertEqual(["apk", "msi", "dmg", "deb"], [asset["type"] for asset in manifest["artifacts"]])
-                self.assertEqual(debug, manifest["artifacts"][0]["debuggable"])
-                for asset in manifest["artifacts"]:
-                    data = (self.assets / asset["path"]).read_bytes()
-                    self.assertEqual(len(data), asset["size"])
-                    self.assertEqual(hashlib.sha256(data).hexdigest(), asset["sha256"])
-                    self.assertNotIn("\\", asset["path"])
+    def test_valid_release_artifacts(self):
+        self.all_assets(nested=True)
+        (self.assets / "readme.txt").write_text("ignored", encoding="utf-8")
+        manifest = release.artifact_manifest(self.metadata(), self.assets)
+        self.assertEqual("v1.42.1", manifest["tag"])
+        self.assertEqual(["apk", "appimage", "msi", "dmg", "deb"], [asset["type"] for asset in manifest["artifacts"]])
+        self.assertFalse(manifest["artifacts"][0]["debuggable"])
+        for asset in manifest["artifacts"]:
+            data = (self.assets / asset["path"]).read_bytes()
+            self.assertEqual(len(data), asset["size"])
+            self.assertEqual(hashlib.sha256(data).hexdigest(), asset["sha256"])
+            self.assertNotIn("\\", asset["path"])
+
+    def test_debug_apk_is_not_publishable(self):
+        self.all_assets()
+        path = self.assets / "MatrixTalk-v1.42.1.apk"
+        path.unlink()
+        self.apk(debug=True, filename=path.name)
+        with self.assertRaisesRegex(release.ReleaseMetadataError, "must not be debuggable"):
+            release.artifact_manifest(self.metadata(), self.assets)
 
     def test_manifest_written_atomically_and_printed(self):
         self.all_assets()
@@ -219,13 +223,13 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.all_assets()
         result = self.invoke("artifacts", "--tag", "v1.42.1", "--directory", str(self.assets))
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(4, len(json.loads(result.stdout)["artifacts"]))
+        self.assertEqual(5, len(json.loads(result.stdout)["artifacts"]))
         self.assertFalse(list(self.root.rglob("*.json")))
 
     def test_missing_artifacts(self):
         self.all_assets()
-        for suffix in (".apk", ".msi", ".dmg", ".deb"):
-            path = next(self.assets.glob("*" + suffix))
+        for suffix in (".apk", ".appimage", ".msi", ".dmg", ".deb"):
+            path = next(item for item in self.assets.iterdir() if item.suffix.lower() == suffix)
             data = path.read_bytes()
             path.unlink()
             with self.subTest(suffix=suffix), self.assertRaisesRegex(release.ReleaseMetadataError, "exactly one"):
@@ -236,8 +240,8 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.all_assets()
         directory = self.assets / "duplicate"
         directory.mkdir()
-        for suffix in (".apk", ".msi", ".dmg", ".deb"):
-            original = next(self.assets.glob("*" + suffix))
+        for suffix in (".apk", ".appimage", ".msi", ".dmg", ".deb"):
+            original = next(item for item in self.assets.iterdir() if item.suffix.lower() == suffix)
             copy = directory / original.name
             copy.write_bytes(original.read_bytes())
             with self.subTest(suffix=suffix), self.assertRaisesRegex(release.ReleaseMetadataError, "exactly one"):
@@ -268,11 +272,11 @@ class ReleaseMetadataTests(unittest.TestCase):
         path = self.assets / "MatrixTalk-v1.42.1.apk"
         path.unlink()
         self.apk(debug=True, filename=path.name)
-        with self.assertRaisesRegex(release.ReleaseMetadataError, "debuggable does not match"):
+        with self.assertRaisesRegex(release.ReleaseMetadataError, "must not be debuggable"):
             release.artifact_manifest(self.metadata(), self.assets)
         path.unlink()
         self.apk(debug=False, filename="MatrixTalk-v1.42.1-debug.apk")
-        with self.assertRaisesRegex(release.ReleaseMetadataError, "debuggable does not match"):
+        with self.assertRaisesRegex(release.ReleaseMetadataError, "unexpected artifact filename"):
             release.artifact_manifest(self.metadata(), self.assets)
 
     def test_apk_binary_utf16_string_boolean_and_default_false(self):

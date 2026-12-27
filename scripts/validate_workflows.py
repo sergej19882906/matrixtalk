@@ -116,10 +116,18 @@ def _build_guards(steps, name):
 def validate_release(workflow):
     jobs = workflow.get("jobs")
     require(isinstance(jobs, dict), "release jobs must be a mapping")
-    require(set(jobs) == {"metadata", "android-apk", "desktop", "publish"},
-            "release must contain exactly metadata/android-apk/desktop/publish jobs")
-    steps = {name: _steps(job, name) for name, job in jobs.items()}
-    require(set(_needs(jobs["publish"])) == {"metadata", "android-apk", "desktop"}, "publish must depend on all build jobs and metadata")
+    require(set(jobs) == {"metadata", "android-apk", "desktop", "appimage", "publish"},
+            "release must contain exactly metadata/android-apk/desktop/appimage/publish jobs")
+    appimage = jobs["appimage"]
+    require(isinstance(appimage, dict) and appimage.get("uses") == "./.github/workflows/linux-appimage.yml",
+            "appimage must call the reusable AppImage workflow")
+    require(_needs(appimage) == ["metadata"], "appimage must depend on metadata")
+    require(isinstance(appimage.get("with"), dict)
+            and appimage["with"].get("tag") == "${{ needs.metadata.outputs.tag }}",
+            "appimage must build the tag of the release job")
+    steps = {name: _steps(job, name) for name, job in jobs.items() if name != "appimage"}
+    require(set(_needs(jobs["publish"])) == {"metadata", "android-apk", "desktop", "appimage"},
+            "publish must depend on all build jobs and metadata")
     for name in ("android-apk", "desktop"):
         require(_needs(jobs[name]) == ["metadata"], f"{name} must depend on metadata")
         _build_guards(steps[name], name)
@@ -175,10 +183,24 @@ def validate_release(workflow):
     for index in (min(validation), min(notes)):
         require(publish_steps[index].get("continue-on-error") not in (True, "true"), "publish validation may not ignore failures")
 
+    # A stable release must never fall back to a debug APK or to an unsigned variant.
+    android_runs = "\n".join(step.get("run", "") for step in steps["android-apk"])
+    require(":app:assembleRelease" in android_runs, "android must build the release variant")
+    require(not re.search(r"assembleDebug|assemble\$\{?variant|variant=Debug", android_runs),
+            "android must not fall back to a debug APK")
+    # The wrapper pins the official distribution and its checksum: no mirror rewrite.
+    for name, job in jobs.items():
+        contents = json.dumps(job)
+        require("mirrors.cloud.tencent.com" not in contents and "distributionUrl" not in contents,
+                f"{name}: the pinned Gradle distribution must not be rewritten")
+    require("gh release upload" not in json.dumps(jobs["publish"]),
+            "only publish-release.py may upload release assets")
+
 
 def validate_lint(workflow):
-    """The Lint workflow is a fail-closed style gate: ktlintCheck must run
-    unconditionally and never be allowed to report green while failing."""
+    """Validate lint workflow wiring. ktlintCheck must run unconditionally;
+    findings are advisory at Gradle level (`ignoreFailures = true`), so this
+    check does not claim that the style gate is fail-closed."""
     jobs = workflow.get("jobs")
     require(isinstance(jobs, dict) and jobs, "lint jobs must be a nonempty mapping")
     for name, job in jobs.items():
@@ -203,13 +225,35 @@ def validate_directory(directory):
         workflow = load_workflow(path.read_text(encoding="utf-8-sig"), str(path))
         require("on" in workflow and isinstance(workflow.get("jobs"), dict), f"{path}: on and jobs are required")
         for name, job in workflow["jobs"].items():
+            if isinstance(job, dict) and "uses" in job:
+                # A reusable workflow call has no steps of its own.
+                require(isinstance(job["uses"], str) and job["uses"].startswith("./"),
+                        f"{path.name}/{name}: a reusable workflow must be called from this repository")
+                continue
             _steps(job, f"{path.name}/{name}")
         if path.stem == "release":
             releases.append(path)
             validate_release(workflow)
         elif path.stem == "linux-appimage":
             job = workflow["jobs"].get("appimage")
-            _build_guards(_steps(job, "appimage"), "appimage")
+            steps = _steps(job, "appimage")
+            _build_guards(steps, "appimage")
+            require("workflow_call" in workflow["on"], "the AppImage workflow must be reusable")
+            uploads = [step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")]
+            require(uploads, "appimage must upload its result as an artifact")
+            for upload in uploads:
+                settings = upload.get("with", {})
+                require(isinstance(settings, dict) and settings.get("if-no-files-found") == "error",
+                        "appimage: upload must error on missing files")
+                require(settings.get("path") == "MatrixTalk-${{ inputs.tag }}-x86_64.AppImage",
+                        "appimage: artifact path must contain the tag exactly once")
+            serialized = json.dumps(job)
+            require("gh release upload" not in serialized,
+                    "the AppImage workflow must not publish assets itself")
+            require("AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage" in serialized
+                    and "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0" in serialized
+                    and "releases/download/continuous" not in serialized,
+                    "appimage: use the verified versioned appimagetool 1.9.1 and its pinned SHA-256")
         elif path.stem == "lint":
             validate_lint(workflow)
     require(len(releases) == 1, "exactly one release.yml or release.yaml is required")

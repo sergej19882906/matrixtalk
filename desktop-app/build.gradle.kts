@@ -64,9 +64,12 @@ tasks.register<JavaExec>("engineSmokeTest") {
  */
 tasks.register<JavaExec>("loginSmokeTestNoUnsafe") {
     group = "verification"
-    description = "Smoke test on a runtime without jdk.unsupported (no sun.misc.Unsafe)"
+    description = "Smoke test against packaged ProGuard jars without jdk.unsupported (no sun.misc.Unsafe)"
     mainClass.set("com.matrix.messenger.LoginSmokeTestKt")
-    classpath = configurations["desktopRuntimeClasspath"] + files(tasks.named("desktopJar"))
+    dependsOn("createDistributable")
+    classpath = fileTree("$buildDir/compose/binaries/main/app/MatrixTalk/app") {
+        include("*.jar")
+    }
     val currentJavaHome = org.gradle.internal.jvm.Jvm.current().javaHome
     jvmArgs = listOf(
         "--module-path", File(currentJavaHome, "jmods").absolutePath,
@@ -98,7 +101,7 @@ compose.desktop {
             }
 
             linux {
-                debMaintainer = "matrix-talk@example.com"
+                debMaintainer = "MatrixTalk maintainers <sergej19882906@users.noreply.github.com>"
                 menuGroup = "Network;Chat;"
                 iconFile.set(project.file("icons/linux.png"))
             }

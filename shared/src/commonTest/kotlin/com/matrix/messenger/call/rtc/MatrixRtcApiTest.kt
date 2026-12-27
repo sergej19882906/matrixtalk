@@ -6,6 +6,9 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.Url
+import de.connect2x.trixnity.clientserverapi.client.MatrixClientServerApiBaseClient
+import de.connect2x.trixnity.clientserverapi.client.UnauthenticatedMatrixClientAuthProvider
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -60,6 +63,30 @@ class MatrixRtcApiTest {
         val events = api.stateEvents("!room:test", EVENT_MEMBERSHIP)
 
         assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun trixnityMatrixServerNotFoundIsNoStateEventEither() = runBlocking {
+        val engine = MockEngine {
+            respond(
+                content = """{"errcode":"M_NOT_FOUND","error":"Event not found."}""",
+                status = HttpStatusCode.NotFound,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val baseClient = MatrixClientServerApiBaseClient(
+            authProvider = UnauthenticatedMatrixClientAuthProvider(Url("https://example.org")),
+            httpClientEngine = engine,
+        )
+        try {
+            val api = MatrixRtcApi(baseClient.baseClient, clientOf(HttpStatusCode.OK, "[]"))
+
+            val events = api.stateEvents("!room:test", EVENT_MEMBERSHIP)
+
+            assertTrue(events.isEmpty())
+        } finally {
+            baseClient.close()
+        }
     }
 
     @Test

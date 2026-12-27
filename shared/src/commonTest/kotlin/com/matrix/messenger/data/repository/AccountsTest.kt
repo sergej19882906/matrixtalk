@@ -143,6 +143,24 @@ class AccountRegistryStoreTest {
     }
 
     @Test
+    fun failedLoginCanRestoreTheExactPreviousSnapshot() = runTest {
+        val disk = TempStore(StandardTestDispatcher(testScheduler))
+        val registry = disk.openRegistry()
+        val alice = account(newId(), USER_A).copy(
+            refreshToken = "refresh-token",
+            accessTokenExpiresInMs = 60_000,
+        )
+        val bob = account(newId(), USER_B)
+        registry.upsert(alice, makeActive = true)
+        registry.upsert(bob, makeActive = false)
+        val before = registry.read()
+
+        registry.upsert(account(newId(), USER_A).copy(deviceId = "NEW_DEVICE"), makeActive = true)
+        assertEquals(before, registry.restoreSnapshot(before))
+        assertEquals(before, disk.openRegistry().read())
+    }
+
+    @Test
     fun corruptFileIsAnErrorAndNeverAnEmptyAccountList() = runTest {
         val disk = TempStore(StandardTestDispatcher(testScheduler))
         disk.committed = "not-json".encodeToByteArray()

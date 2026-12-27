@@ -4,11 +4,13 @@ import com.matrix.messenger.data.model.MessageType
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import de.connect2x.trixnity.core.model.EventId
+import de.connect2x.trixnity.clientserverapi.client.LogoutInfo
 import de.connect2x.trixnity.core.model.events.m.room.MemberEventContent
 import de.connect2x.trixnity.core.model.events.m.room.Membership
 import de.connect2x.trixnity.core.model.events.m.room.RoomMessageEventContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -141,6 +143,41 @@ class MatrixRepositoryUtilsTest {
         assertEquals(1, dto.results.size)
         assertEquals("@bob:example.org", dto.results.first().user_id)
         assertEquals("Bob", dto.results.first().display_name)
+    }
+
+    // ---------- LogoutInfo.isTerminalLogout ----------
+
+    @Test
+    fun `terminal logout predicate mirrors the SDK`() {
+        assertFalse(LogoutInfo(isSoft = false, isLocked = true).isTerminalLogout())
+        assertTrue(LogoutInfo(isSoft = true, isLocked = true).isTerminalLogout())
+        assertTrue(LogoutInfo(isSoft = true, isLocked = false).isTerminalLogout())
+        assertTrue(LogoutInfo(isSoft = false, isLocked = false).isTerminalLogout())
+    }
+
+    // ---------- unknownTokenProvesRevoked ----------
+
+    @Test
+    fun `only a non-refreshable unknown token proves revocation`() {
+        assertTrue(unknownTokenProvesRevoked("""{"errcode":"M_UNKNOWN_TOKEN"}""", false))
+        assertTrue(unknownTokenProvesRevoked("token is not active", false))
+        assertFalse(unknownTokenProvesRevoked("""{"errcode":"M_UNKNOWN_TOKEN","soft_logout":true}""", false))
+        assertFalse(unknownTokenProvesRevoked("""{"errcode":"M_UNKNOWN_TOKEN"}""", true))
+        assertFalse(unknownTokenProvesRevoked("""{"errcode":"M_FORBIDDEN"}""", false))
+    }
+
+    // ---------- matrixServerDomain ----------
+
+    @Test
+    fun `matrix user id yields its server domain`() {
+        assertEquals("example.org", matrixServerDomain("@alice:example.org"))
+        assertEquals("example.org:8448", matrixServerDomain("@alice:example.org:8448"))
+    }
+
+    @Test
+    fun `bare server name and port are preserved`() {
+        assertEquals("example.org", matrixServerDomain("example.org"))
+        assertEquals("example.org:8448", matrixServerDomain("example.org:8448"))
     }
 
     // sanity: EventId import used by neighboring domain code compiles here too

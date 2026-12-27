@@ -16,15 +16,13 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
-  GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx4096m
-  ORG_GRADLE_PROJECT_orgGradleJvmArgs: -Xmx4096m -Dfile.encoding=UTF-8
+  GRADLE_OPTS: -Dorg.gradle.daemon=false "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
 
 jobs:
   metadata:
@@ -81,17 +79,9 @@ jobs:
           distribution: 'temurin'
           cache: gradle
       - run: chmod +x gradlew
-      # services.gradle.org degrades in long 504 waves and the wrapper gives up
-      # after 10s, so the distribution always comes from the stable Tencent mirror
-      # (unconditional: a healthy-at-HEAD primary can still die mid-download).
-      - name: Point wrapper at the Gradle distribution mirror
-        shell: bash
-        run: |
-          python -c "p='gradle/wrapper/gradle-wrapper.properties'; s=open(p,encoding='utf-8').read(); open(p,'w',encoding='utf-8',newline='').write(s.replace('https\\://services.gradle.org/distributions','https://mirrors.cloud.tencent.com/gradle'))"
-          grep distributionUrl gradle/wrapper/gradle-wrapper.properties
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: "platform-tools build-tools;36.0.0"
 
       - name: Install Android SDK 37
         run: sdkmanager "platforms;android-37.0"
@@ -100,8 +90,7 @@ jobs:
       - name: Build APK and validate release metadata
         run: |
           set -euo pipefail
-          if [ -n "$KEYSTORE_BASE64" ]; then variant=Release; else variant=Debug; fi
-          ./gradlew verifyReleaseMetadata -PreleaseTag="$RELEASE_TAG" ":app:assemble$variant"
+          ./gradlew verifyReleaseMetadata -PreleaseTag="$RELEASE_TAG" :app:assembleRelease
       - name: Verify APK version and signature
         run: python -I scripts/android-release.py verify "$RELEASE_VERSION" "$RELEASE_VERSION_CODE" "$RELEASE_TAG"
       - name: Clean up Android signing files
@@ -125,6 +114,10 @@ jobs:
       APPLE_ID: ${{ secrets.APPLE_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      # The repository has no Windows/macOS certificate secrets: the desktop
+      # packages are published unsigned, and the helpers refuse that without this
+      # explicit acknowledgement.
+      MATRIX_ALLOW_UNSIGNED_DESKTOP: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -154,18 +147,33 @@ jobs:
       - name: Grant execute permission for gradlew
         if: runner.os != 'Windows'
         run: chmod +x gradlew
-      # services.gradle.org degrades in long 504 waves and the wrapper gives up
-      # after 10s, so the distribution always comes from the stable Tencent mirror
-      # (unconditional: a healthy-at-HEAD primary can still die mid-download; the
-      # manual wrapper-dists prefill is not accepted by the wrapper on Windows).
-      - name: Point wrapper at the Gradle distribution mirror
-        shell: bash
-        run: |
-          python -c "p='gradle/wrapper/gradle-wrapper.properties'; s=open(p,encoding='utf-8').read(); open(p,'w',encoding='utf-8',newline='').write(s.replace('https\\://services.gradle.org/distributions','https://mirrors.cloud.tencent.com/gradle'))"
-          grep distributionUrl gradle/wrapper/gradle-wrapper.properties
+      # The committed wrapper pins the official distribution and its SHA-256:
+      # a rewritten mirror URL would break that guarantee.
       - name: Prepare macOS signing before packaging
         if: runner.os == 'macOS'
         run: python -I scripts/mac-release.py prepare
+      - name: Report the signing state of the desktop packages
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows)
+              if [ -n "$WIN_PFX_BASE64" ]; then
+                echo "MSI Authenticode signing is configured." >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "MSI is NOT signed: no Windows certificate secrets are configured." >> "$GITHUB_STEP_SUMMARY"
+              fi
+              ;;
+            macOS)
+              if [ -n "$MAC_CERTIFICATE_BASE64" ]; then
+                echo "DMG Developer ID signing and notarization are configured." >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "DMG is NOT signed/notarized: no macOS certificate secrets are configured." >> "$GITHUB_STEP_SUMMARY"
+              fi
+              ;;
+            *)
+              echo "Linux DEB packaging does not use Windows/macOS signing." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
       - name: Package ${{ matrix.format }}
         shell: bash
         env:
@@ -181,7 +189,7 @@ jobs:
       - name: Store check without sun.misc.Unsafe
         shell: bash
         run: ./gradlew :desktop-app:loginSmokeTestNoUnsafe
-      - name: Verify MSI version and optionally sign it
+      - name: Verify MSI version and sign it
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -197,7 +205,7 @@ jobs:
           test "${#packages[@]}" -eq 1
           test "$(dpkg-deb -f "${packages[0]}" Version)" = "$RELEASE_VERSION"
           test "$(dpkg-deb -f "${packages[0]}" Architecture)" = amd64
-      - name: Verify DMG contents and optionally notarize
+      - name: Verify DMG contents and notarize
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -224,8 +232,15 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
+  appimage:
+    needs: metadata
+    uses: ./.github/workflows/linux-appimage.yml
+    with:
+      tag: ${{ needs.metadata.outputs.tag }}
+      source_ref: ${{ needs.metadata.outputs.sha }}
+
   publish:
-    needs: [metadata, android-apk, desktop]
+    needs: [metadata, android-apk, desktop, appimage]
     runs-on: ubuntu-latest
     env:
       GH_HOST: github.com
@@ -246,6 +261,8 @@ jobs:
           pattern: '*'
           path: artifacts
           merge-multiple: true
+      - name: Restore AppImage executable bit after artifact download
+        run: chmod +x "artifacts/MatrixTalk-${RELEASE_TAG}-x86_64.AppImage"
       - name: Validate complete artifact set
         run: python -I scripts/release_metadata.py artifacts --root . --tag "$RELEASE_TAG" --directory artifacts --manifest-output artifacts/release-manifest.json
       - name: Extract exact release notes and source provenance
@@ -254,7 +271,6 @@ jobs:
           python -I scripts/release_source.py "$RELEASE_SOURCE_SHA" release-notes.md
       - name: Publish complete release (resume draft safely)
         run: python -I scripts/publish-release.py "$RELEASE_TAG" artifacts release-notes.md
-      - name: Trigger separate AppImage build
-        run: gh workflow run linux-appimage.yml --ref main -f tag="$RELEASE_TAG" -f source_ref="$RELEASE_SOURCE_SHA"
-      - name: AppImage status
-        run: printf 'AppImage is a separate workflow; publication of APK/MSI/DMG/DEB does not imply AppImage succeeded.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Release summary
+        run: |
+          printf 'Published %s with APK, MSI, DMG, DEB, AppImage and release-manifest.json.\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"

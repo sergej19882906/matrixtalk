@@ -48,7 +48,7 @@ class AuthRepositoryImpl : AuthRepository {
         runCatching { SessionStore.readProxySettings() }.getOrNull()
 
     private suspend fun httpClientFactory() =
-        createProxyHttpClientFactory(proxySettings(), onTokenInvalidated = {})
+        createProxyHttpClientFactory(proxySettings())
 
     private suspend fun httpClientEngine() = createProxyHttpClientEngine(proxySettings())
 
@@ -68,16 +68,16 @@ class AuthRepositoryImpl : AuthRepository {
     private suspend fun baseUrl(homeServer: String): String {
         val input = homeServer.trim().trimEnd('/')
         if (input.startsWith("http://") || input.startsWith("https://")) return input
-        val domain = input.removePrefix("@").substringBefore(":")
+        val domain = matrixServerDomain(input)
         val discovered = runCatching {
             withHttpEngine { engine ->
                 domain.serverDiscovery(
                     httpClientEngine = engine,
-                    httpClientConfig = createProxyHttpClientConfig {},
+                    httpClientConfig = createProxyHttpClientConfig(),
                 ).getOrNull()
             }
         }.getOrNull()
-        return discovered?.toString()?.trimEnd('/') ?: "https://$input"
+        return discovered?.toString()?.trimEnd('/') ?: "https://$domain"
     }
 
     override suspend fun loginAsApplicationService(
@@ -128,7 +128,7 @@ class AuthRepositoryImpl : AuthRepository {
             val api = MatrixClientServerApiClientImpl(
                 Url(base),
                 httpClientEngine = engine,
-                httpClientConfig = createProxyHttpClientConfig {},
+                httpClientConfig = createProxyHttpClientConfig(),
             )
             try {
                 val flows = api.authentication.getLoginTypes().getOrThrow()

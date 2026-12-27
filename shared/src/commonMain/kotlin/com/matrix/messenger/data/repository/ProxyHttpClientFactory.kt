@@ -4,8 +4,6 @@ import com.matrix.messenger.data.model.ProxySettings
 import com.matrix.messenger.data.model.ProxyType
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.HttpResponseValidator
-import io.ktor.client.statement.bodyAsText
 import io.ktor.client.engine.okhttp.OkHttpConfig
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -87,23 +85,12 @@ fun createProxyHttpClientEngine(proxy: ProxySettings?): HttpClientEngine =
         )
     }
 
-/** Common Ktor configuration for Trixnity 5 and the app's plain HTTP clients. */
-fun createProxyHttpClientConfig(
-    onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
-): HttpClientConfig<*>.() -> Unit = {
-    // Detect server-side token invalidation (M_UNKNOWN_TOKEN). UIA flows
-    // also answer 401, so the body must contain the token error to count.
-    HttpResponseValidator {
-        validateResponse { response ->
-            if (response.status.value == 401) {
-                val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                if (body.contains("M_UNKNOWN_TOKEN") || body.contains("token is not active")) {
-                    onTokenInvalidated()
-                }
-            }
-        }
-    }
-}
+/**
+ * Common Ktor configuration for Trixnity 5 and the app's plain HTTP clients.
+ * Authentication, refresh and retry belong to the SDK: reading a 401 body here could
+ * consume it before the SDK auth provider and could log out a refreshable session.
+ */
+fun createProxyHttpClientConfig(): HttpClientConfig<*>.() -> Unit = {}
 
 /**
  * Builds a plain Ktor client that routes all traffic through the user-configured proxy.
@@ -112,12 +99,10 @@ fun createProxyHttpClientConfig(
  */
 fun createProxyHttpClientFactory(
     proxy: ProxySettings?,
-    onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
 ): (HttpClientConfig<*>.() -> Unit) -> HttpClient = { extraConfig ->
     // The factory form manages the engine lifecycle: closing this HttpClient also closes OkHttp.
     HttpClient(OkHttp) {
         extraConfig(this)
-        createProxyHttpClientConfig(onTokenInvalidated).invoke(this)
         engine {
             configureProxy(
                 proxy,

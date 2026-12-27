@@ -24,7 +24,8 @@ class MacReleaseTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
         self.env_file = self.root / "github-env"
-        self.environment = mock.patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "GITHUB_ENV": str(self.env_file)}, clear=True)
+        self.environment = mock.patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "GITHUB_ENV": str(self.env_file),
+                                                       "MATRIX_ALLOW_UNSIGNED_DESKTOP": "1"}, clear=True)
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.platform = mock.patch.object(mac.sys, "platform", "darwin")
@@ -111,12 +112,26 @@ class MacReleaseTests(unittest.TestCase):
         self.assertFalse(any("notarytool" in call or "stapler" in call for call in self.calls))
 
     def test_zero_secrets_explicit_unsigned_prepare(self):
+        os.environ.pop("MATRIX_ALLOW_UNSIGNED_DESKTOP", None)
+        with self.assertRaisesRegex(mac.ReleaseError, "MATRIX_ALLOW_UNSIGNED_DESKTOP"):
+            mac.prepare()
+        os.environ["MATRIX_ALLOW_UNSIGNED_DESKTOP"] = "1"
         with mock.patch.object(mac, "run_tool") as tools:
             mac.prepare()
         tools.assert_not_called()
         self.assertEqual(self.published_environment(), {"MATRIX_MAC_SIGN": "false", "MATRIX_MAC_IDENTITY": "",
                                                        "MATRIX_MAC_KEYCHAIN": "", "MATRIX_MAC_STATE": ""})
         self.assertIn("explicitly unsigned", self.stdout.getvalue())
+
+    def test_unsigned_verify_requires_the_explicit_acknowledgement(self):
+        package = self.artifact(signed=False)
+        os.environ.pop("MATRIX_ALLOW_UNSIGNED_DESKTOP", None)
+        with self.assertRaisesRegex(mac.ReleaseError, "MATRIX_ALLOW_UNSIGNED_DESKTOP"):
+            mac.verify("1.39.0", str(package))
+        os.environ["MATRIX_ALLOW_UNSIGNED_DESKTOP"] = "1"
+        with mock.patch.object(mac, "run_tool", side_effect=self.fake_tool):
+            mac.verify("1.39.0", str(package))
+        self.assert_no_notary_or_staple()
 
     def test_partial_secret_sets_rejected_without_values(self):
         for name in mac.MAC_SECRETS:

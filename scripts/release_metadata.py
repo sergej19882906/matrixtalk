@@ -229,7 +229,8 @@ def artifact_manifest(metadata, directory):
         raise ReleaseMetadataError("artifact directory does not exist: {}".format(directory))
     version = metadata["version"]
     expected = {
-        ".apk": ("MatrixTalk-v{}.apk".format(version), "MatrixTalk-v{}-debug.apk".format(version)),
+        ".apk": ("MatrixTalk-v{}.apk".format(version),),
+        ".appimage": ("MatrixTalk-v{}-x86_64.AppImage".format(version),),
         ".msi": ("MatrixTalk-{}.msi".format(version),),
         ".dmg": ("MatrixTalk-{}.dmg".format(version),),
         ".deb": ("matrixtalk_{}_amd64.deb".format(version),),
@@ -253,8 +254,8 @@ def artifact_manifest(metadata, directory):
         asset = {"path": path.relative_to(directory).as_posix(), "type": suffix[1:]}
         if suffix == ".apk":
             debug = apk_debuggable(path)
-            if debug != path.name.endswith("-debug.apk"):
-                raise ReleaseMetadataError("APK android:debuggable does not match its filename: {}".format(path.name))
+            if debug:
+                raise ReleaseMetadataError("A release APK must not be debuggable: {}".format(path.name))
             asset["debuggable"] = debug
         digest = hashlib.sha256()
         size = 0

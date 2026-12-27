@@ -27,7 +27,15 @@ subprojects {
             // the naming rules, so they must stay out of the style gate.
             extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension>("ktlint") {
                 filter {
-                    exclude { it.file.path.replace('\\', '/').contains("/build/generated/") }
+                    exclude {
+                        val path = it.file.path.replace('\\', '/')
+                        path.contains("/build/generated/") ||
+                            // ktlint 15.0.1 cannot parse Kotlin 2.3 context parameters,
+                            // which are required to implement Trixnity's Store API.
+                            // These files are compiled and tested; revisit with a ktlint upgrade.
+                            path.endsWith("/PreservingRootStoreModule.kt") ||
+                            path.endsWith("/PreservingRootStoreModuleTest.kt")
+                    }
                 }
                 // Advisory mode: the codebase predates ktlint and is not formatted
                 // yet, so style findings are reported (and uploaded as artifacts)

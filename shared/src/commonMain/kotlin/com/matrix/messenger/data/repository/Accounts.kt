@@ -44,6 +44,9 @@ data class StoredAccount(
     val unreadRooms: Int = 0,
     /** The homeserver rejected the access token: sign in again or remove. No client is created. */
     val needsAuth: Boolean = false,
+    /** Complete classic auth data for fallback restoration after an interrupted Room init. */
+    val refreshToken: String? = null,
+    val accessTokenExpiresInMs: Long? = null,
 )
 
 /** Registry view: [activeAccountId] is null while no account can be used. */
@@ -96,14 +99,18 @@ open class AccountRegistryStore(
     /** null until the first successful read. */
     val snapshot: StateFlow<AccountsSnapshot?> = _snapshot.asStateFlow()
 
+    private fun AccountsFile.validate() {
+        require(accounts.all { ACCOUNT_ID.matches(it.id) }) { "Invalid account id" }
+        require(accounts.map { it.id }.toSet().size == accounts.size) { "Duplicate account id" }
+        require(activeAccountId == null || account(activeAccountId) != null) { "Active account is missing" }
+    }
+
     // Called with the mutex held. Credentials in a hand-edited file never reach a path.
     private suspend fun load(): AccountsFile {
         cache?.let { return it }
         val bytes = withContext(ioDispatcher) { reader(path()) }
         val file = bytes?.let { json.decodeFromString<AccountsFile>(it.decodeToString()) } ?: AccountsFile()
-        require(file.accounts.all { ACCOUNT_ID.matches(it.id) }) { "Invalid account id" }
-        require(file.accounts.map { it.id }.toSet().size == file.accounts.size) { "Duplicate account id" }
-        require(file.activeAccountId == null || file.account(file.activeAccountId) != null) { "Active account is missing" }
+        file.validate()
         cache = file
         _snapshot.value = file.snapshot()
         return file
@@ -124,6 +131,14 @@ open class AccountRegistryStore(
         copy(activeAccountId = accountId ?: accounts.firstOrNull { !it.needsAuth }?.id)
 
     suspend fun read(): AccountsSnapshot = mutex.withLock { load().snapshot() }
+
+    /** Restores the exact pre-login snapshot when adopting a new client fails. */
+    internal suspend fun restoreSnapshot(snapshot: AccountsSnapshot): AccountsSnapshot = mutex.withLock {
+        val file = AccountsFile(activeAccountId = snapshot.activeAccountId, accounts = snapshot.accounts)
+        file.validate()
+        save(file)
+        file.snapshot()
+    }
 
     /** Writes the file when absent, which is the durable marker that the migration is done. */
     suspend fun ensureCreated(): AccountsSnapshot = mutex.withLock {
@@ -284,11 +299,19 @@ open class AccountPreferencesStore(
     }
 }
 
+/** Accounts whose local data could not be removed and must be deleted on the next start. */
+@Serializable
+private data class PendingDeletions(
+    val version: Int = 1,
+    val accountIds: List<String> = emptyList(),
+)
+
 /** Where the pre-multi-account installation kept its single store and session. */
 object AccountStorage {
     private const val REGISTRY_FILE = "accounts.json"
     private const val PREFERENCES_FILE = "settings.json"
     private const val STORE_DIRECTORY = "store"
+    private const val PENDING_DELETION_FILE = "pending-deletion.json"
 
     fun registryPath(): String = joinPath(accountsRootDirectory(), REGISTRY_FILE)
     fun accountDirectory(accountId: String): String = joinPath(accountsRootDirectory(), accountId)
@@ -296,17 +319,94 @@ object AccountStorage {
 
     fun preferencesPath(accountId: String): String = joinPath(accountDirectory(accountId), PREFERENCES_FILE)
 
-    fun preferences(accountId: String): AccountPreferencesStore = AccountPreferencesStore(
-        path = { preferencesPath(accountId) },
-        reader = ::readFileBytesIfExists,
-        atomicWriter = ::writeFileBytesAtomic,
-    )
+    private val preferenceStores = mutableMapOf<String, AccountPreferencesStore>()
+    private val pendingDeletionMutex = Mutex()
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    /** Removes every local trace of an account: store, room keys and preferences. */
-    fun deleteAccountData(accountId: String): Boolean {
-        require(AccountRegistryStore.ACCOUNT_ID.matches(accountId)) { "Invalid account id" }
-        return deleteDirectory(accountDirectory(accountId))
+    /** One store/lock/cache per file: independent instances must not overwrite each other's fields. */
+    fun preferences(accountId: String): AccountPreferencesStore {
+        val path = preferencesPath(accountId)
+        return synchronized(preferenceStores) {
+            preferenceStores.getOrPut(path) {
+                AccountPreferencesStore(
+                    path = { path },
+                    reader = ::readFileBytesIfExists,
+                    atomicWriter = ::writeFileBytesAtomic,
+                )
+            }
+        }
     }
+
+    /**
+     * Removes every local trace of an account: store, room keys and preferences.
+     *
+     * A directory that could not be removed completely is remembered as pending deletion
+     * and retried on the next start, so room keys are never silently left behind.
+     */
+    suspend fun deleteAccountData(accountId: String): Boolean {
+        require(AccountRegistryStore.ACCOUNT_ID.matches(accountId)) { "Invalid account id" }
+        // Persist intent before the first destructive operation. A process death or an
+        // exception during a partial delete must still leave a retry record on disk.
+        markPendingDeletion(accountId)
+        val deleted = deleteDirectory(accountDirectory(accountId))
+        // Even a partial deletion invalidates the old cache; the retained registry entry
+        // can then be removed again without resurrecting stale preferences.
+        synchronized(preferenceStores) { preferenceStores.remove(preferencesPath(accountId)) }
+        if (deleted) clearPendingDeletion(accountId)
+        return deleted
+    }
+
+    /** Remembers an account directory whose deletion must be retried later. */
+    suspend fun deferAccountDataDeletion(accountId: String): Boolean {
+        require(AccountRegistryStore.ACCOUNT_ID.matches(accountId)) { "Invalid account id" }
+        return markPendingDeletion(accountId)
+    }
+
+    /** Deletes the directories of accounts whose removal was pending. */
+    suspend fun retryPendingDeletions(): List<String> = pendingDeletionMutex.withLock {
+        val pending = readPendingDeletions()
+        if (pending.isEmpty()) return@withLock emptyList()
+        val remaining = pending.filter { accountId ->
+            val deleted = deleteDirectory(accountDirectory(accountId))
+            if (deleted) {
+                synchronized(preferenceStores) { preferenceStores.remove(preferencesPath(accountId)) }
+            }
+            !deleted
+        }
+        if (remaining.size != pending.size) writePendingDeletions(remaining.toSet())
+        remaining
+    }
+
+    private suspend fun markPendingDeletion(accountId: String): Boolean = pendingDeletionMutex.withLock {
+        val pending = readPendingDeletions()
+        if (accountId in pending) return@withLock true
+        writePendingDeletions(pending + accountId)
+        true
+    }
+
+    private suspend fun clearPendingDeletion(accountId: String) = pendingDeletionMutex.withLock {
+        val pending = readPendingDeletions()
+        if (accountId !in pending) return@withLock
+        writePendingDeletions(pending - accountId)
+    }
+
+    private suspend fun readPendingDeletions(): Set<String> {
+        val bytes = readFileBytesIfExists(pendingDeletionPath()) ?: return emptySet()
+        val file = json.decodeFromString<PendingDeletions>(bytes.decodeToString())
+        require(file.accountIds.all { AccountRegistryStore.ACCOUNT_ID.matches(it) }) { "Invalid account id" }
+        return file.accountIds.toSet()
+    }
+
+    private suspend fun writePendingDeletions(accountIds: Set<String>) {
+        val bytes = json.encodeToString(
+            PendingDeletions.serializer(),
+            PendingDeletions(accountIds = accountIds.toList()),
+        ).encodeToByteArray()
+        writeFileBytesAtomic(pendingDeletionPath(), bytes)
+    }
+
+    private fun pendingDeletionPath(): String = joinPath(accountsRootDirectory(), PENDING_DELETION_FILE)
+
 
     private fun legacySettingsPath(): String =
         sessionStorePath().removeSuffix("session.preferences_pb") + PREFERENCES_FILE

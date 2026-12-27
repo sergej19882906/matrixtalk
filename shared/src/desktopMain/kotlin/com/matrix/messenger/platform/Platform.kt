@@ -106,15 +106,19 @@ actual fun openLocalFile(path: String) {
     }
 }
 
-actual fun exportFile(fileName: String, bytes: ByteArray) {
+actual fun exportFile(fileName: String, bytes: ByteArray): Boolean {
     val chooser = JFileChooser().apply {
         dialogTitle = currentStrings.saveFileTitle
         selectedFile = File(fileName)
     }
-    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+    if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return false
+    return runCatching {
         val file = chooser.selectedFile
         File(file.absolutePath.let { if (it.contains('.')) it else "$it.txt" }).writeBytes(bytes)
-    }
+        true
+    }.onFailure {
+        logError("Platform", "exportFile failed ($fileName)", it)
+    }.getOrDefault(false)
 }
 
 actual fun readFileBytes(path: String): ByteArray = File(path).readBytes()

@@ -1,36 +1,31 @@
 name: Linux AppImage
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
+  workflow_call:
     inputs:
       tag:
-        description: Release tag to build and attach the AppImage to
+        description: Exact release tag the AppImage is built for
         required: true
         type: string
       source_ref:
-        description: Optional recovery source commit used by the main release build
+        description: Optional recovery commit used by the main release build
         required: false
         type: string
 
 permissions:
-  contents: write
-
-concurrency:
-  group: appimage-${{ github.event.release.tag_name || inputs.tag }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   appimage:
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
 
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_ref || github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.source_ref || inputs.tag }}
           fetch-depth: 0
 
       - uses: actions/setup-python@v7
@@ -39,6 +34,7 @@ jobs:
 
       - name: Verify tag and release metadata
         run: |
+          set -euo pipefail
           python -I scripts/release_metadata.py check --root . --tag "$RELEASE_TAG"
           git merge-base --is-ancestor "refs/tags/$RELEASE_TAG" HEAD
 
@@ -50,6 +46,7 @@ jobs:
 
       - name: Build Linux application image
         run: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew verifyReleaseMetadata -PreleaseTag="$RELEASE_TAG" :desktop-app:createDistributable
 
@@ -78,17 +75,36 @@ jobs:
           Categories=Network;InstantMessaging;
           EOF
           curl -fsSL \
-            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage \
             -o appimagetool.AppImage
           chmod +x appimagetool.AppImage
+          echo "$APPIMAGETOOL_SHA256  appimagetool.AppImage" | sha256sum -c -
           ./appimagetool.AppImage --appimage-extract-and-run \
             "$app_dir" "MatrixTalk-${RELEASE_TAG}-x86_64.AppImage"
           chmod +x "MatrixTalk-${RELEASE_TAG}-x86_64.AppImage"
 
-      - name: Upload AppImage to GitHub release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_HOST: github.com
-          GH_REPO: ${{ github.repository }}
-          GH_PROMPT_DISABLED: '1'
-        run: gh release upload "$RELEASE_TAG" "MatrixTalk-${RELEASE_TAG}-x86_64.AppImage" --clobber
+      - name: Smoke test the actual AppImage
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          set +e
+          timeout 20s xvfb-run -a "./MatrixTalk-${RELEASE_TAG}-x86_64.AppImage" --appimage-extract-and-run > appimage-smoke.log 2>&1
+          status=$?
+          set -e
+          # Only a run that stays alive until the timeout is a successful smoke test.
+          if [ "$status" -ne 124 ]; then
+            cat appimage-smoke.log
+            echo "The AppImage did not stay alive during the smoke test"
+            exit 1
+          fi
+          if grep -qE "Exception in thread|InstanceCreationException|NoDefinitionFoundException|NoClassDefFoundError|UnsatisfiedLinkError|Could not create instance" appimage-smoke.log; then
+            cat appimage-smoke.log
+            exit 1
+          fi
+
+      - name: Upload the AppImage as a release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: MatrixTalk-${{ inputs.tag }}-x86_64.AppImage
+          if-no-files-found: error

@@ -43,12 +43,11 @@ internal class TrixnityRtcKeyTransport(
         for (target in targets) {
             val encrypted = olmEncryptionService
                 .encryptOlm(content, UserId(target.userId), target.deviceId)
-                .getOrNull()
-                ?: continue
+                .getOrThrow()
             byUser.getOrPut(UserId(target.userId)) { mutableMapOf() }[target.deviceId] = encrypted
         }
         if (byUser.isEmpty()) return
-        client.api.user.sendToDevice(byUser)
+        client.api.user.sendToDevice(byUser).getOrThrow()
     }
 
     override fun subscribe(handler: suspend (message: RtcEncryptionKeyMessage, senderUserId: String) -> Unit): () -> Unit =

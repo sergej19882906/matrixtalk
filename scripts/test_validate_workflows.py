@@ -34,7 +34,10 @@ def release_fixture():
                 {"name": "Prepare artifact", "run": "cp desktop-app/build/compose/binaries/main/msi/*.msi release-assets/"},
                 {"uses": "actions/upload-artifact@v4", "with": {"path": "release-assets/*", "if-no-files-found": "error"}},
             ]},
-            "publish": {"needs": ["metadata", "android-apk", "desktop"], "steps": [
+            "appimage": {"needs": "metadata", "uses": "./.github/workflows/linux-appimage.yml",
+                         "with": {"tag": "${{ needs.metadata.outputs.tag }}",
+                                  "source_ref": "${{ needs.metadata.outputs.sha }}"}},
+            "publish": {"needs": ["metadata", "android-apk", "desktop", "appimage"], "steps": [
                 {"run": 'python -I scripts/release_metadata.py artifacts --tag "$RELEASE_TAG" --directory artifacts'},
                 {"run": 'python -I scripts/release_metadata.py notes --tag "$RELEASE_TAG" --output notes.md'},
                 {"run": 'python -I scripts/publish-release.py "$RELEASE_TAG" artifacts notes.md'},
@@ -77,6 +80,40 @@ class WorkflowTests(unittest.TestCase):
                 jobs["desktop"]["strategy"]["matrix"]["include"][2]["os"] = "macos-13"
             else:
                 jobs["desktop"]["runs-on"] = "ubuntu-latest"
+            with self.subTest(mutation=mutation), self.assertRaises(validator.WorkflowValidationError):
+                validator.validate_release(workflow)
+
+    def test_debug_fallback_and_mirror_rewrite_are_rejected(self):
+        workflow = release_fixture()
+        workflow["jobs"]["android-apk"]["steps"][0]["run"] = (
+            'if [ -n "$KEYSTORE_BASE64" ]; then variant=Release; else variant=Debug; fi\n'
+            './gradlew verifyReleaseMetadata -PreleaseTag="$RELEASE_TAG" ":app:assemble$variant"')
+        with self.assertRaisesRegex(validator.WorkflowValidationError, "release variant"):
+            validator.validate_release(workflow)
+        workflow = release_fixture()
+        workflow["jobs"]["desktop"]["steps"].insert(0, {
+            "run": "python -c \"s=open('gradle/wrapper/gradle-wrapper.properties').read();"
+                   "open('gradle/wrapper/gradle-wrapper.properties','w').write("
+                   "s.replace('services.gradle.org','mirrors.cloud.tencent.com'))\""})
+        with self.assertRaisesRegex(validator.WorkflowValidationError, "Gradle distribution"):
+            validator.validate_release(workflow)
+
+    def test_publish_may_not_upload_assets_itself(self):
+        workflow = release_fixture()
+        workflow["jobs"]["publish"]["steps"].append({"run": 'gh release upload "$RELEASE_TAG" artifacts/*'})
+        with self.assertRaisesRegex(validator.WorkflowValidationError, "publish-release.py"):
+            validator.validate_release(workflow)
+
+    def test_appimage_job_must_call_the_reusable_workflow(self):
+        for mutation in ("wrong-workflow", "missing-tag", "no-needs"):
+            workflow = release_fixture()
+            job = workflow["jobs"]["appimage"]
+            if mutation == "wrong-workflow":
+                job["uses"] = "./.github/workflows/other.yml"
+            elif mutation == "missing-tag":
+                job["with"]["tag"] = "v1.0.0"
+            else:
+                job["needs"] = []
             with self.subTest(mutation=mutation), self.assertRaises(validator.WorkflowValidationError):
                 validator.validate_release(workflow)
 

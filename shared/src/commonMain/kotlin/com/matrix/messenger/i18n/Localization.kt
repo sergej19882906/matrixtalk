@@ -929,12 +929,14 @@ interface AppStrings {
     val accountNotFound: String
     val accountSessionExpiredLong: String
     val accountActiveUseLogout: String
+    val accountDataDeleteFailed: String
     fun serverDidNotEndSession(code: Int): String
     fun sessionExpiredForUser(userId: String): String
     val selectedFileEmpty: String
     val invalidStickerUrl: String
     val failedToLoadSticker: String
     val mediaTooLarge: String
+    val keyExportIncomplete: String
     val myStickers: String
     val roomPack: String
     fun packName(stateKey: String): String

@@ -55,8 +55,12 @@ expect fun platformLabel(): String
 /** Opens a downloaded attachment with the OS default application for its type. */
 expect fun openLocalFile(path: String)
 
-/** Saves [bytes] as [fileName] via the platform save dialog / share sheet. */
-expect fun exportFile(fileName: String, bytes: ByteArray)
+/**
+ * Saves [bytes] as [fileName] via the platform save dialog / share sheet.
+ * True means that Desktop saved the file or Android wrote it and opened the share sheet.
+ * Android cannot observe a later cancellation of that sheet from an application context.
+ */
+expect fun exportFile(fileName: String, bytes: ByteArray): Boolean
 
 expect fun readFileBytes(path: String): ByteArray
 

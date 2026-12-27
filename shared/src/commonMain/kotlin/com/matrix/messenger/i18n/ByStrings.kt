@@ -891,6 +891,7 @@ object ByStrings : AppStrings {
     override val accountNotFound = "Акаўнт не знойдзены"
     override val accountSessionExpiredLong = "Сесія акаўнта скончылася — увайдзіце ў яго зноў"
     override val accountActiveUseLogout = "Гэты акаўнт актыўны — выкарыстоўвайце «Выйсці»"
+    override val accountDataDeleteFailed = "Не ўдалося выдаліць лакальныя даныя акаўнта. Запіс захаваны, паўтарыце выдаленне."
     override fun serverDidNotEndSession(code: Int) = "Сервер не завяршыў сесію ($code)"
     override fun sessionExpiredForUser(userId: String) =
         "Сесія акаўнта $userId скончылася. Увайдзіце ў яго зноў праз «Дадаць акаўнт»."
@@ -898,6 +899,7 @@ object ByStrings : AppStrings {
     override val invalidStickerUrl = "Няправільны URL стыкера"
     override val failedToLoadSticker = "Не ўдалося загрузіць стыкер"
     override val mediaTooLarge = "Файл занадта вялікі — максімум 100 МБ"
+    override val keyExportIncomplete = "Не ўсе ключы ўдалося экспартаваць"
     override val myStickers = "Мае стыкеры"
     override val roomPack = "Пак пакоя"
     override fun packName(stateKey: String) = if (stateKey.isBlank()) roomPack else "Пак $stateKey"

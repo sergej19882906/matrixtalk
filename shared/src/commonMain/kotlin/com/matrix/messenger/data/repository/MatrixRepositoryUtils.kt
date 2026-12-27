@@ -6,11 +6,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import de.connect2x.trixnity.client.MatrixClient
 import de.connect2x.trixnity.client.room
 import de.connect2x.trixnity.client.serverDiscovery
 import de.connect2x.trixnity.client.store.RoomUser
 import de.connect2x.trixnity.client.user
+import de.connect2x.trixnity.clientserverapi.client.LogoutInfo
 import de.connect2x.trixnity.core.model.RoomId
 import de.connect2x.trixnity.core.model.UserId
 import de.connect2x.trixnity.core.model.events.RoomEventContent
@@ -119,6 +124,27 @@ internal fun RoomEventContent.toMessageType(): MessageType = when (this) {
     else -> MessageType.UNKNOWN
 }
 
+/** Mirrors Trixnity's loginState mapping: soft logout wins over the temporary locked state. */
+internal fun LogoutInfo.isTerminalLogout(): Boolean = isSoft || !isLocked
+
+/**
+ * Whether a 401 proves that logout needs no server request. A refresh token or soft_logout
+ * means the session may still be recoverable, so local removal must not treat it as revoked.
+ */
+internal fun unknownTokenProvesRevoked(body: String, hasRefreshToken: Boolean): Boolean {
+    if (hasRefreshToken ||
+        (!body.contains("M_UNKNOWN_TOKEN") && !body.contains("token is not active"))
+    ) return false
+    val softLogout = runCatching {
+        Json.parseToJsonElement(body).jsonObject["soft_logout"]?.jsonPrimitive?.booleanOrNull == true
+    }.getOrDefault(false)
+    return !softLogout
+}
+
+/** Extracts the server name from a bare domain or a full Matrix user ID, preserving ports. */
+internal fun matrixServerDomain(input: String): String =
+    if (input.startsWith("@")) input.substringAfter('@').substringAfter(':') else input
+
 /**
  * Resolves the homeserver base URL. A bare domain or user ID goes through
  * Matrix server discovery (.well-known) first; explicit http(s) URLs and
@@ -126,25 +152,19 @@ internal fun RoomEventContent.toMessageType(): MessageType = when (this) {
  */
 internal suspend fun normalizeHomeServer(homeServer: String): String {
     val input = homeServer.trim().trimEnd('/')
-    if (!input.startsWith("http://") && !input.startsWith("https://")) {
-        val domain = input.removePrefix("@").substringBefore(":")
-        val discovered = runCatching {
-            val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
-            val engine = createProxyHttpClientEngine(proxy)
-            try {
-                domain.serverDiscovery(
-                    httpClientEngine = engine,
-                    httpClientConfig = createProxyHttpClientConfig {},
-                ).getOrNull()
-            } finally {
-                engine.close()
-            }
-        }.getOrNull()
-        if (discovered != null) return discovered.toString().trimEnd('/')
-    }
-    var url = input
-    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-        url = "https://$url"
-    }
-    return url
+    if (input.startsWith("http://") || input.startsWith("https://")) return input
+    val domain = matrixServerDomain(input)
+    val discovered = runCatching {
+        val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
+        val engine = createProxyHttpClientEngine(proxy)
+        try {
+            domain.serverDiscovery(
+                httpClientEngine = engine,
+                httpClientConfig = createProxyHttpClientConfig(),
+            ).getOrNull()
+        } finally {
+            engine.close()
+        }
+    }.getOrNull()
+    return discovered?.toString()?.trimEnd('/') ?: "https://$domain"
 }

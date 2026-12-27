@@ -9,6 +9,8 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import de.connect2x.trixnity.core.MatrixServerException
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -50,19 +52,23 @@ internal class MatrixRtcApi(
      */
     suspend fun stateEvents(roomId: String, eventType: String): List<JsonObject> {
         val path = "/_matrix/client/v3/rooms/${roomId.encodeURLPathPart()}/state/${eventType.encodeURLPathPart()}"
-        val response = try {
-            homeserver.get(path)
+        try {
+            val response = homeserver.get(path)
+            // The same answer, when the client passes it through.
+            if (response.status.value == 404) return emptyList()
+            if (!response.status.isSuccess()) throw response.readError()
+            val element = runCatching { json.parseToJsonElement(response.bodyAsText()) }.getOrNull()
+            return (element as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+        } catch (failure: MatrixServerException) {
+            // Trixnity 5 decodes error responses itself and throws MatrixServerException,
+            // sometimes only when the response body is consumed.
+            if (failure.statusCode == HttpStatusCode.NotFound) return emptyList()
+            throw failure
         } catch (failure: ClientRequestException) {
-            // The client of the SDK refuses the answer: a 404 means that the room
-            // has no state event of this type (a room without a call).
-            if (failure.response.status.value == 404) return emptyList()
+            // Plain Ktor clients (including the focus) throw ClientRequestException instead.
+            if (failure.response.status == HttpStatusCode.NotFound) return emptyList()
             throw failure
         }
-        // The same answer, when the client passes it through.
-        if (response.status.value == 404) return emptyList()
-        if (!response.status.isSuccess()) throw response.readError()
-        val element = runCatching { json.parseToJsonElement(response.bodyAsText()) }.getOrNull()
-        return (element as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
     }
 
     /** Writes a state event and returns its event id. */

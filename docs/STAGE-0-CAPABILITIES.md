@@ -1,6 +1,8 @@
 # Этап 0 — проверка возможностей и матрица совместимости
 
-Дата проверки: 2026-12-23. Версия Trixnity: **4.9.2** (latest with persistent Realm repository modules).
+> **Исторический отчёт для Trixnity 4.9.2, а не текущая документация.** В 5.13.1 sticky sync/store API уже есть, но MatrixTalk пока читает только timeline; Android screen sharing и локальные bot SSE/transaction endpoints реализованы; локализация — RU/EN/BE; RTC использует `OlmEventHandler`. Актуальное состояние см. в `README.md`.
+
+Дата проверки: 2026-12-23. Версия Trixnity: **4.9.2** (версия, использованная для этого исторического аудита).
 Метод: инспекция классов в кэше Gradle (`trixnity-clientserverapi-*-jvm-4.9.2.jar`,
 `trixnity-client-jvm-4.9.2.jar`, `trixnity-core-jvm-4.9.2.jar`) через `javap`, плюс обзор
 собственного кода в `shared/src/commonMain` и `shared/src/{androidMain,desktopMain}`.

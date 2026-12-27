@@ -1,5 +1,6 @@
 """Offline publication regression tests; every GitHub CLI call is mocked."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -38,7 +39,8 @@ class PublishReleaseTests(unittest.TestCase):
         self.assets.mkdir()
         with zipfile.ZipFile(self.assets / "MatrixTalk-v1.42.1.apk", "w") as archive:
             archive.writestr("AndroidManifest.xml", fixtures.binary_manifest())
-        for name in ("MatrixTalk-1.42.1.msi", "MatrixTalk-1.42.1.dmg", "matrixtalk_1.42.1_amd64.deb"):
+        for name in ("MatrixTalk-1.42.1.msi", "MatrixTalk-1.42.1.dmg", "matrixtalk_1.42.1_amd64.deb",
+                     "MatrixTalk-v1.42.1-x86_64.AppImage"):
             (self.assets / name).write_bytes(b"package fixture\n")
         self.manifest = self.assets / "release-manifest.json"
         self.refresh_manifest()
@@ -68,13 +70,28 @@ class PublishReleaseTests(unittest.TestCase):
             raise subprocess.CalledProcessError(code, command, stdout, stderr)
         return subprocess.CompletedProcess(command, code, stdout, stderr)
 
-    def response(self, draft=True, include_manifest=True, omit=None, wrong_size=None):
+    def digest_of(self, path):
+        return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def response(self, draft=True, include_manifest=True, omit=None, wrong_size=None, wrong_digest=None,
+                 missing_digest=None, extra=None):
         assets = []
         for path in sorted(self.assets.iterdir()):
             if path == self.manifest and not include_manifest or path.name == omit:
                 continue
-            assets.append({"name": path.name, "size": path.stat().st_size + (1 if path.name == wrong_size else 0)})
+            digest = self.digest_of(path)
+            if path.name == wrong_digest:
+                digest = "sha256:" + "0" * 64
+            if path.name == missing_digest:
+                digest = None
+            assets.append({"name": path.name, "size": path.stat().st_size + (1 if path.name == wrong_size else 0),
+                           "digest": digest})
+        if extra:
+            assets.append({"name": extra, "size": 1, "digest": "sha256:" + "0" * 64})
         return (0, json.dumps({"isDraft": draft, "assets": assets}), "")
+
+    def empty(self, draft=True):
+        return (0, json.dumps({"isDraft": draft, "assets": []}), "")
 
     def invoke(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -85,7 +102,7 @@ class PublishReleaseTests(unittest.TestCase):
 
     def test_complete_existing_published_leaves_assets_untouched(self):
         # The badge of the latest release is checked even for an existing release.
-        self.responses = [self.response(draft=False, include_manifest=False),
+        self.responses = [self.response(draft=False),
                           (0, json.dumps([{"tagName": self.tag, "isDraft": False,
                                            "isPrerelease": False, "publishedAt": "2026-01-01T00:00:00Z"}]), ""),
                           (0, json.dumps([{"tagName": self.tag, "isLatest": True}]), "")]
@@ -96,18 +113,56 @@ class PublishReleaseTests(unittest.TestCase):
         # The assets of a public release are never touched again.
         self.assertFalse(any(command[1:3] == ["release", "upload"] for command in self.calls))
 
+    def test_published_release_without_the_manifest_is_refused(self):
+        self.responses = [self.response(draft=False, include_manifest=False)]
+        with self.assertRaisesRegex(ValueError, "Missing uploaded package"):
+            self.invoke()
+        self.assert_no_publication()
+        self.assertFalse(any(command[1:3] == ["release", "upload"] for command in self.calls))
+
+    def test_published_release_with_a_different_digest_is_refused(self):
+        self.responses = [self.response(draft=False, wrong_digest="MatrixTalk-1.42.1.msi")]
+        with self.assertRaisesRegex(ValueError, "different digest"):
+            self.invoke()
+        self.assert_no_publication()
+
+    def test_unexpected_asset_in_the_release_is_refused(self):
+        self.responses = [self.response(draft=False, extra="leftover.txt")]
+        with self.assertRaisesRegex(ValueError, "Unexpected assets"):
+            self.invoke()
+        self.assert_no_publication()
+
+    def test_missing_remote_digest_is_refused(self):
+        self.responses = [self.response(draft=False, missing_digest="MatrixTalk-1.42.1.msi")]
+        with self.assertRaisesRegex(ValueError, "no SHA-256 digest"):
+            self.invoke()
+        self.assert_no_publication()
+        self.assertFalse(any(command[1:3] == ["release", "upload"] for command in self.calls))
+
     def test_existing_draft_upload_then_publish(self):
-        self.responses = [self.response(), (0, "", ""), self.response(), (0, "[]", ""), (0, "", ""),
+        self.responses = [self.response(omit="MatrixTalk-1.42.1.msi"),
+                          (0, "", ""), self.response(), (0, "[]", ""), (0, "", ""),
                           (0, json.dumps([{"tagName": self.tag, "isLatest": True}]), "")]
         self.invoke()
-        self.assertEqual(["view", "upload", "view", "list", "edit", "list"], [call[2] for call in self.calls])
-        upload = self.calls[1]
-        self.assertEqual(5, len(upload[4:-1]))
-        self.assertIn(str(self.manifest), upload)
-        self.assertEqual("--clobber", upload[-1])
+        self.assertEqual(["view", "upload", "view", "list", "edit", "list"],
+                         [call[2] for call in self.calls])
+        upload = next(call for call in self.calls if call[2] == "upload")
+        # Only the missing asset is uploaded and nothing is replaced.
+        self.assertEqual(["MatrixTalk-1.42.1.msi"], [Path(item).name for item in upload[4:]])
+        self.assertNotIn("--clobber", upload)
         edit = next(call for call in self.calls if call[2] == "edit")
         self.assertIn("--draft=false", edit)
         self.assertIn("--latest", edit)
+
+    def test_draft_uploads_every_missing_asset_without_clobber(self):
+        self.responses = [self.empty(), (0, "", ""), self.response(),
+                          (0, "[]", ""), (0, "", ""),
+                          (0, json.dumps([{"tagName": self.tag, "isLatest": True}]), "")]
+        self.invoke()
+        upload = next(call for call in self.calls if call[2] == "upload")
+        self.assertEqual(6, len(upload[4:]))
+        self.assertNotIn("--clobber", upload)
+        self.assertIn(str(self.manifest), upload)
 
     def test_latest_numeric_lower_equal_higher_and_nonstable_versions(self):
         for tag, draft, prerelease, expected in (
@@ -121,7 +176,7 @@ class PublishReleaseTests(unittest.TestCase):
             with self.subTest(tag=tag, draft=draft, prerelease=prerelease):
                 self.calls.clear()
                 listing = [{"tagName": tag, "isDraft": draft, "isPrerelease": prerelease}]
-                self.responses = [self.response(), (0, "", ""), self.response(),
+                self.responses = [self.empty(), (0, "", ""), self.response(),
                                   (0, json.dumps(listing), ""), (0, "", ""),
                                   (0, json.dumps([{"tagName": self.tag, "isLatest": True}]), "")]
                 self.invoke()
@@ -144,29 +199,33 @@ class PublishReleaseTests(unittest.TestCase):
         # A newer line without a date cannot be ruled out as an old release.
         self.assertEqual("--latest=false", publish._latest_flag("v1.64.1", [((17, 1, 2), None)]))
         self.assertEqual("--latest", publish._latest_flag("v1.64.1", []))
+        # A newer major is not a legacy line and must block an older patch.
+        self.assertEqual("--latest=false", publish._latest_flag(
+            "v2.0.1", [((3, 0, 0), "2026-12-28T05:44:09Z")]))
+        # Only the documented legacy release is exempt, not every v17.x version.
+        self.assertEqual("--latest=false", publish._latest_flag(
+            "v1.64.1", [((17, 2, 0), "2026-12-28T05:44:09Z")]))
 
-    def test_latest_badge_is_set_through_the_api_when_it_is_missing(self):
+    def test_latest_badge_is_set_through_gh_when_it_is_missing(self):
         self.responses = [(0, json.dumps([{"tagName": "v1.64.1", "isLatest": False}]), ""),
-                          (0, '{"id": 42}', ""), (0, "owner/repo\n", ""), (0, "", ""),
+                          (0, "", ""),
                           (0, json.dumps([{"tagName": "v1.64.1", "isLatest": True}]), "")]
         publish._ensure_latest_badge("v1.64.1")
-        self.assertEqual(["gh", "api", "--method", "PATCH", "repos/owner/repo/releases/42",
-                          "-f", "make_latest=true"], self.calls[3])
+        self.assertEqual(["gh", "release", "edit", "v1.64.1", "--latest"], self.calls[1])
         # The badge is checked again after the change.
         self.assertEqual("list", self.calls[-1][2])
 
     def test_latest_badge_that_cannot_be_set_prevents_publication(self):
         self.responses = [(0, json.dumps([{"tagName": "v1.64.1", "isLatest": False}]), ""),
-                          (0, '{"id": 42}', ""), (0, "owner/repo\n", ""), (0, "", ""),
+                          (0, "", ""),
                           (0, json.dumps([{"tagName": "v1.64.1", "isLatest": False}]), "")]
         with self.assertRaises(ValueError):
             publish._ensure_latest_badge("v1.64.1")
 
-
     def test_latest_list_failure_or_invalid_schema_prevents_publication(self):
         for response in ((1, "", "network error"), (0, "{}", ""), (0, "[{}]", ""), (0, "invalid", "")):
             self.calls.clear()
-            self.responses = [self.response(), (0, "", ""), self.response(), response]
+            self.responses = [self.empty(), (0, "", ""), self.response(), response]
             with self.subTest(response=response), self.assertRaises((ValueError, subprocess.CalledProcessError)):
                 self.invoke()
             self.assert_no_publication()
@@ -176,10 +235,11 @@ class PublishReleaseTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.calls.clear()
                 self.responses = [(1, "", message), (0, '[{"tagName":"v1.42.0"}]', ""),
-                                  (0, "", ""), (0, "", ""), self.response(), (0, "[]", ""), (0, "", ""),
+                                  (0, "", ""), self.empty(), (0, "", ""), self.response(),
+                                  (0, "[]", ""), (0, "", ""),
                                   (0, json.dumps([{"tagName": self.tag, "isLatest": True}]), "")]
                 self.invoke()
-                self.assertEqual(["view", "list", "create", "upload", "view", "list", "edit", "list"],
+                self.assertEqual(["view", "list", "create", "view", "upload", "view", "list", "edit", "list"],
                                  [call[2] for call in self.calls])
                 self.assertIn("--draft", self.calls[2])
                 self.assertIn("--verify-tag", self.calls[2])
@@ -247,11 +307,11 @@ class PublishReleaseTests(unittest.TestCase):
     def test_local_paths_passed_to_cli_are_absolute(self):
         files, manifest = publish._checked_files(self.tag, self.assets, self.notes)
         self.assertTrue(all(path.is_absolute() for path in [*files, manifest]))
-        self.responses = [self.response(), (0, "", ""), self.response(), (0, "[]", ""), (0, "", ""),
+        self.responses = [self.empty(), (0, "", ""), self.response(), (0, "[]", ""), (0, "", ""),
                           (0, json.dumps([{"tagName": self.tag, "isLatest": True}]), "")]
         self.invoke()
-        upload = self.calls[1]
-        self.assertTrue(all(Path(value).is_absolute() for value in upload[4:-1]))
+        upload = next(call for call in self.calls if call[2] == "upload")
+        self.assertTrue(all(Path(value).is_absolute() for value in upload[4:]))
         edit = next(call for call in self.calls if call[2] == "edit")
         self.assertTrue(Path(edit[edit.index("--notes-file") + 1]).is_absolute())
 
@@ -285,7 +345,7 @@ class PublishReleaseTests(unittest.TestCase):
             if failed_stage == "create":
                 self.responses = [(1, "", "release not found"), (0, "[]", ""), (1, "", "error")]
             else:
-                self.responses = [self.response(), (1, "", "error")]
+                self.responses = [self.empty(), (1, "", "error")]
             with self.subTest(stage=failed_stage), self.assertRaises(subprocess.CalledProcessError):
                 self.invoke()
             self.assert_no_publication()
@@ -296,8 +356,8 @@ class PublishReleaseTests(unittest.TestCase):
                 self.calls.clear()
                 response = self.response(omit=name if issue == "missing" else None,
                                          wrong_size=name if issue == "size" else None)
-                self.responses = [self.response(), (0, "", ""), response]
-                with self.subTest(name=name, issue=issue), self.assertRaisesRegex(ValueError, "Missing or truncated"):
+                self.responses = [self.empty(), (0, "", ""), response]
+                with self.subTest(name=name, issue=issue), self.assertRaises(ValueError):
                     self.invoke()
                 self.assert_no_publication()
 
@@ -319,7 +379,8 @@ class PublishReleaseTests(unittest.TestCase):
                 self.invoke()
             self.assert_no_publication()
         self.calls.clear()
-        self.responses = [self.response(), (0, "", ""), self.response(draft=False)]
+        self.responses = [self.response(omit="MatrixTalk-1.42.1.msi"), (0, "", ""),
+                          self.response(draft=False)]
         with self.assertRaises(ValueError):
             self.invoke()
         self.assert_no_publication()

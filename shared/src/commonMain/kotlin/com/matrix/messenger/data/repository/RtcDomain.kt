@@ -108,9 +108,9 @@ internal class RtcDomain(
     /**
      * The sticky memberships (MSC4143) found in the room timeline.
      *
-     * Trixnity 4.9.2 does not expose the sticky section of the sync response, so
-     * only events that reached the timeline are seen; the sticky object is not part
-     * of the event model either, hence the recommended one-hour lifetime is assumed.
+     * Trixnity 5.13.1 exposes sticky sync/store APIs, but MatrixTalk currently consumes
+     * only timeline events. The sticky section is not read by the app, hence the
+     * recommended one-hour lifetime is assumed.
      */
     private suspend fun readStickyMembers(
         c: MatrixClient,
@@ -125,7 +125,7 @@ internal class RtcDomain(
                 .mapNotNull { it.firstOrNull() }
         }.getOrNull() ?: return emptyList()
         val raw = events.mapNotNull { timelineEvent ->
-            val content = timelineEvent.content as? StickyMemberEventContent
+            val content = timelineEvent.content?.getOrNull() as? StickyMemberEventContent
                 ?: return@mapNotNull null
             buildJsonObject {
                 put("event_id", timelineEvent.event.id.full)

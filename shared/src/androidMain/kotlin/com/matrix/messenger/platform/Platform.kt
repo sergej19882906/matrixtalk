@@ -78,9 +78,9 @@ actual fun openLocalFile(path: String) {
 
 var appContext: Context? = null
 
-actual fun exportFile(fileName: String, bytes: ByteArray) {
-    val context = appContext ?: return
-    runCatching {
+actual fun exportFile(fileName: String, bytes: ByteArray): Boolean {
+    val context = appContext ?: return false
+    return runCatching {
         val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
         val file = java.io.File(dir, fileName)
         file.writeBytes(bytes)
@@ -98,9 +98,10 @@ actual fun exportFile(fileName: String, bytes: ByteArray) {
             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
+        true
     }.onFailure {
         logError("Platform", "exportFile failed ($fileName)", it)
-    }
+    }.getOrDefault(false)
 }
 
 actual fun readFileBytes(path: String): ByteArray {
@@ -144,7 +145,7 @@ actual fun createTrixnityRepositoriesModule(directory: String): de.connect2x.tri
 
 fun openUrlWith(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         // Custom Tabs without the androidx.browser dependency: the protocol is a
         // plain intent contract. A browser that supports it shows the page in a
         // tab bound to the app; the rest just open a normal browser window.

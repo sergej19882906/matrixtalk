@@ -40,6 +40,14 @@ def signing_requested():
     return bool(present)
 
 
+def require_explicit_unsigned_release():
+    """Unsigned desktop packages are only published when the pipeline says so explicitly."""
+    if os.environ.get("MATRIX_ALLOW_UNSIGNED_DESKTOP") != "1":
+        raise ReleaseError(
+            "Unsigned macOS packages require MATRIX_ALLOW_UNSIGNED_DESKTOP=1"
+        )
+
+
 def run_tool(args, *, timeout=120, check=True):
     # Never forward diagnostics or arguments: certificate passwords and Apple
     # credentials can occur in both. notarytool JSON is consumed, not printed.
@@ -95,6 +103,8 @@ def cleanup_state(state_path):
 
 def prepare():
     requested = signing_requested()
+    if not requested:
+        require_explicit_unsigned_release()
     if os.environ.get("MATRIX_MAC_STATE"):
         raise ReleaseError("An existing signing session must be cleaned up before prepare")
     publish_env({"MATRIX_MAC_SIGN": "false", "MATRIX_MAC_IDENTITY": "",
@@ -222,6 +232,8 @@ def inspect_dmg(package, expected_version, signed):
 
 def verify(expected_version, package_path):
     requested = signing_requested()
+    if not requested:
+        require_explicit_unsigned_release()
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", expected_version):
         raise ReleaseError("Expected version must be a numeric major.minor.patch, without v")
     mode = os.environ.get("MATRIX_MAC_SIGN")
@@ -234,6 +246,7 @@ def verify(expected_version, package_path):
         raise ReleaseError("Package path must identify one existing DMG")
     inspect_dmg(package, expected_version, requested)
     if not requested:
+        require_explicit_unsigned_release()
         print("Notarization skipped: explicit unsigned release")
         return
     submission = run_tool(["xcrun", "notarytool", "submit", str(package),

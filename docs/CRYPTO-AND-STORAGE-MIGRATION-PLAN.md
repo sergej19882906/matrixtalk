@@ -4,6 +4,11 @@
 **Дата:** 2026-12-27. **Релиз:** 2.0.0 (`de.connect2x.trixnity:5.13.1-SNAPSHOT.CI-20261218.135945`).
 **Исходная версия на момент плана:** 1.64.2 (`net.folivo:trixnity-client:4.9.2`).
 
+> **Как читать документ:** разделы 1–9.2 ниже — историческая разведка состояния на декабрь 2026-го,
+> а не текущее описание кода. Актуальные координаты, тулчейн и принятые решения — в §9.3–§9.4,
+> в `README.md` и в фактических Gradle-файлах. Старые названия `net.folivo`, Realm и libolm
+> сохранены здесь только как часть истории миграции.
+
 Два пункта — про фундамент приложения, а не про отдельные функции:
 
 1. **libolm объявлен устаревшим**, matrix-org рекомендует **vodozemac**. Для мессенджера с E2EE это
@@ -47,13 +52,13 @@
 
 ## 2. Что есть в апстриме (проверено в Maven Central и в CHANGELOG GitLab)
 
-Проект Trixnity живёт в **GitLab** (`gitlab.com/trixnity/trixnity`), с 5.0.0 группа артефактов
-поменялась: `net.folivo` → **`de.connect2x`**.
+Проект Trixnity живёт в **GitLab** (`gitlab.com/connect2x/trixnity/trixnity`), с 5.0.0 группа артефактов
+поменялась: `net.folivo` → **`de.connect2x.trixnity`**.
 
 | Что нужно | Есть в апстриме | Версия в Central |
 |-----------|-----------------|-----------------|
-| Драйвер крипто (абстракция) | `de.connect2x:trixnity-crypto-driver` | 5.0.0 |
-| Драйвер **vodozemac** | `de.connect2x:trixnity-crypto-driver-vodozemac`, `trixnity-client-cryptodriver-vodozemac` | 5.0.0 |
+| Драйвер крипто (абстракция) | `de.connect2x.trixnity:trixnity-crypto-driver` | 5.0.0 |
+| Драйвер **vodozemac** | `de.connect2x.trixnity:trixnity-crypto-driver-vodozemac`, `trixnity-client-cryptodriver-vodozemac` | 5.0.0 |
 | Драйвер libolm (для отката) | `trixnity-crypto-driver-libolm`, `trixnity-client-cryptodriver-libolm` | 5.0.0 |
 | Бинарники vodozemac | `trixnity-vodozemac`, `trixnity-vodozemac-binaries` (libvodozemac 0.1.3 → **0.2.0** в 5.11.1) | 5.0.0 |
 | Хранилище AndroidX Room | `trixnity-client-repository-room` (в 5.10.0 — «Update from room to room3») | 5.0.0 |
@@ -64,7 +69,7 @@
 в SDK (у нас своя — `MessageNotificationWorker`), переход с kotlin-logging на lognity, Ktor 3, Kotlin 2.3,
 интерфейс миграций БД (`Migration`, регистрируемые в DI).
 
-**Важное ограничение по версиям:** на Maven Central из 5.x опубликован **только 5.0.0** (2026-01-23).
+**Историческое ограничение на 2026-12-27:** на Maven Central из 5.x тогда был опубликован **только 5.0.0** (2026-01-23).
 В CHANGELOG GitLab уже 5.13.0 (с обновлением libvodozemac до 0.2.0), и снапшоты публикуются в
 GitLab-репозиторий пакетов (`publishAllPublicationsToGitLabRepository`), а релизы — в Central.
 Значит, есть развилка: ждать публикации 5.x в Central, подключить зеркало GitLab или зафиксироваться
@@ -77,7 +82,7 @@ GitLab-репозиторий пакетов (`publishAllPublicationsToGitLabRep
 
 - **Версия: 2.0.0** — следующий релиз после миграции большой и ломающий (см. §10: пользователей
   нет, поэтому breaking changes и крупные скачки версии бесплатны). Линия 1.64.x — последняя в 1.x.
-- `de.connect2x:trixnity-client:5.x` + драйвер **vodozemac**; libolm из зависимостей уходит
+- `de.connect2x.trixnity:trixnity-client:5.x` + драйвер **vodozemac**; libolm из зависимостей уходит
   (до последнего релиза 5.x драйвер libolm остаётся в проекте как запасной вариант — см. §5, этап 3).
 - Хранилище: AndroidX Room (Android) и/или exposed/SQLDelight (desktop) — выбор в этапе 2;
   Realm-модуль остаётся **только** как зависимость для чтения старых данных на время миграции.
@@ -322,7 +327,7 @@ GitLab-репозиторий пакетов (`publishAllPublicationsToGitLabRep
 
 | Источник | Что доступно |
 |----------|--------------|
-| Maven Central (`de.connect2x`) | **только 5.0.0** (2026-01-23) — `trixnity-client`, `trixnity-crypto-driver-vodozemac`, `trixnity-client-cryptodriver-vodozemac`, `trixnity-client-repository-room`, `trixnity-client-repository-exposed`, `trixnity-vodozemac` + бинарники |
+| Maven Central (`de.connect2x.trixnity`) | **только 5.0.0 на 2026-01-23** (исторический снимок) — `trixnity-client`, `trixnity-crypto-driver-vodozemac`, `trixnity-client-cryptodriver-vodozemac`, `trixnity-client-repository-room`, `trixnity-client-repository-exposed`, `trixnity-vodozemac` + бинарники |
 | GitLab (`gitlab.com/connect2x/trixnity/trixnity`) | main = **5.13.0** (CHANGELOG), снапшоты — в репозитории пакетов GitLab (`publishAllPublicationsToGitLabRepository`), релизы — в Central |
 | `net.folivo` (старая группа) | до 4.22.7 (2025-11-07) — последняя с libolm |
 
@@ -375,7 +380,7 @@ Realm остаётся нетронутым, новый Room создаётся 
 | «5–8 дней на крипто» | **оценка растёт**: без импорта pickle это не «переключение драйвера», а «новая идентичность + восстановление из бэкапа» → 7–12 дней |
 | — | новый пункт: **сверить с Element** (второй клиент) — обязателен в этапе 3 |
 
-### 9.6. Открытые вопросы, которые остались (для этапа 1 и дальше)
+### 9.6. Решённые вопросы и оставшиеся открытые
 
 1. `Migration` из 5.x переносит схемы внутри нового репозитория, но не читает файлы Realm;
    перенос данных из старого формата поэтому не планируется (§10).
@@ -383,6 +388,8 @@ Realm остаётся нетронутым, новый Room создаётся 
 3. `AccountStore`/`AuthenticationStore`/`OlmCryptoStore` действительно изменились: создание клиента,
    профиль, токен и export/import ключей переписываются на API 5.13.1, а не только переименованием
    пакета. Чтение старого Realm из `Accounts.kt` удалено.
+**Остались открытыми:**
+
 4. Что именно делает новая `NotificationService` SDK и не дублирует ли она нашу
    (`MessageNotificationWorker`) — если дублирует, часть нашей логики можно убрать.
 5. Формат `m.room_key.withheld` и `excludeUntrustedDevices` (5.12.0) — нужно ли нам включать
@@ -392,8 +399,13 @@ Realm остаётся нетронутым, новый Room создаётся 
 
 ## 10. Решение о версиях и breaking changes (2026-12-27)
 
-**Пользователей у приложения нет.** Значит, ломающие изменения и крупные скачки номеров версий
-бесплатны: никто не полагается на текущее поведение, на формат локальных данных и на номера версий.
+> **Политика для 2.0.1 и последующих патчей:** сохраняем схему Room, layout `accounts/`,
+> формат `accounts.json` и контракт повторной авторизации из 2.0.0. Патч не должен требовать
+> повторной миграции у установок 2.0.0. Новые breaking changes в хранилище/крипто требуют
+> отдельного явного migration plan и нового major-релиза. Ниже — историческое решение для 2.0.0.
+
+**Историческое допущение этапа 2.0.0:** пользователей у приложения тогда не было. Значит, ломающие изменения и крупные скачки номеров версий
+были допустимы: никто не полагался на текущее поведение, на формат локальных данных и на номера версий.
 Пока пользователей не появится, действуем по этим правилам:
 
 1. **Breaking changes разрешены без оглядки на совместимость.** Меняем формат локальных данных, модель

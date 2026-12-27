@@ -36,7 +36,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
           cache: gradle
 
@@ -44,7 +44,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: "platform-tools build-tools;36.0.0"
 
       - name: Install Android SDK 37
         run: sdkmanager "platforms;android-37.0"
@@ -69,7 +69,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
           cache: gradle
 
@@ -83,15 +83,13 @@ jobs:
         run: ./gradlew :shared:compileKotlinDesktop :desktop-app:compileKotlinDesktop || ./gradlew :shared:compileKotlinDesktop :desktop-app:compileKotlinDesktop
 
       - name: Unit tests (shared, Desktop target)
-        # Known flaky native Realm crash of the test JVM (SIGABRT, no failed
-        # assertion): one retry proves the suite itself is green.
-        run: ./gradlew :shared:desktopTest || ./gradlew :shared:desktopTest
+        run: ./gradlew :shared:desktopTest
 
       - name: Package and smoke test Desktop app
         # Catches packaged-only startup regressions (DI, ProGuard, natives).
         shell: bash
         run: |
-          set -u
+          set -euo pipefail
           ./gradlew :desktop-app:createDistributable
           if [ "$RUNNER_OS" = "Linux" ]; then
             sudo apt-get update -qq && sudo apt-get install -y -qq xvfb

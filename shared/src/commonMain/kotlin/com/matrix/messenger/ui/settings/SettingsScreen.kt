@@ -1141,8 +1141,7 @@ fun SettingsScreen(
             TextButton(
                 onClick = {
                     com.matrix.messenger.platform.readAppLogs()?.let {
-                        com.matrix.messenger.platform.exportFile("matrixtalk-logs.txt", it)
-                        logsShared = true
+                        logsShared = com.matrix.messenger.platform.exportFile("matrixtalk-logs.txt", it)
                     }
                 },
                 modifier = Modifier.padding(horizontal = 16.dp)

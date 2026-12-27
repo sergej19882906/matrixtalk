@@ -882,6 +882,7 @@ object EnStrings : AppStrings {
     override val accountNotFound = "Account not found"
     override val accountSessionExpiredLong = "The account session has expired — sign in to it again"
     override val accountActiveUseLogout = "This account is active — use “Sign out”"
+    override val accountDataDeleteFailed = "Local account data could not be deleted. The entry was kept; retry removal."
     override fun serverDidNotEndSession(code: Int) = "The server did not end the session ($code)"
     override fun sessionExpiredForUser(userId: String) =
         "The session of account $userId has expired. Sign in to it again via “Add account”."
@@ -889,6 +890,7 @@ object EnStrings : AppStrings {
     override val invalidStickerUrl = "Invalid sticker URL"
     override val failedToLoadSticker = "Failed to load the sticker"
     override val mediaTooLarge = "The file is too large — the limit is 100 MiB"
+    override val keyExportIncomplete = "Not all keys could be exported"
     override val myStickers = "My stickers"
     override val roomPack = "Room pack"
     override fun packName(stateKey: String) = if (stateKey.isBlank()) roomPack else "Pack $stateKey"

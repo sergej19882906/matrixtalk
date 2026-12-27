@@ -184,6 +184,9 @@ try {
         Write-Host 'MSI signed and signtool verify /pa passed.'
     }
     else {
+        if ($env:MATRIX_ALLOW_UNSIGNED_DESKTOP -ne '1') {
+            throw 'Unsigned Windows packages require MATRIX_ALLOW_UNSIGNED_DESKTOP=1.'
+        }
         Write-Host 'Windows release explicitly unsigned: no WIN_PFX secrets configured.'
     }
 }
@@ -196,7 +199,8 @@ catch {
         'ExpectedVersion exceeds MSI ProductVersion limits (255.255.65535).',
         'PackagePath must identify one existing MSI.',
         'Embedded MSI ProductVersion does not match ExpectedVersion.',
-        'Signing secrets configured but signtool.exe was not found in PATH or a Windows SDK.'
+        'Signing secrets configured but signtool.exe was not found in PATH or a Windows SDK.',
+        'Unsigned Windows packages require MATRIX_ALLOW_UNSIGNED_DESKTOP=1.'
     )
     if ($safeMessages -ccontains $_.Exception.Message) {
         [Console]::Error.WriteLine($_.Exception.Message)

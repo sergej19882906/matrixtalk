@@ -76,6 +76,7 @@ import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -134,6 +135,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -145,6 +148,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import de.connect2x.trixnity.client.MatrixClient
+import de.connect2x.trixnity.client.MatrixClient.LoginState
 import de.connect2x.trixnity.client.createTrixnityDefaultModuleFactories
 import de.connect2x.trixnity.client.ModuleFactory
 import de.connect2x.trixnity.client.MediaStoreModule
@@ -155,6 +159,7 @@ import de.connect2x.trixnity.client.notification
 import de.connect2x.trixnity.client.cryptodriver.vodozemac.vodozemac
 import de.connect2x.trixnity.client.flattenValues
 import de.connect2x.trixnity.client.key.KeyBackupService
+import de.connect2x.trixnity.clientserverapi.model.authentication.Refresh
 import de.connect2x.trixnity.crypto.key.DeviceTrustLevel
 import de.connect2x.trixnity.crypto.olm.StoredInboundMegolmSession
 import de.connect2x.trixnity.client.create
@@ -167,8 +172,10 @@ import de.connect2x.trixnity.client.key.KeyService
 import de.connect2x.trixnity.client.verification.ActiveUserVerification
 import de.connect2x.trixnity.client.verification.SelfVerificationMethod
 import de.connect2x.trixnity.client.store.AccountStore
+import de.connect2x.trixnity.client.store.AuthenticationStore
 import de.connect2x.trixnity.client.store.KeyStore
 import de.connect2x.trixnity.client.store.OlmCryptoStore
+import de.connect2x.trixnity.client.store.repository.InboundMegolmSessionRepository
 import de.connect2x.trixnity.crypto.key.UserTrustLevel
 import org.koin.core.qualifier.named
 import de.connect2x.trixnity.client.media
@@ -271,6 +278,16 @@ import de.connect2x.trixnity.crypto.core.sha256
 import de.connect2x.trixnity.utils.toByteArray
 import de.connect2x.trixnity.utils.toByteArrayFlow
 
+private enum class ClientReleaseState { RUNNING, STOPPED, UNKNOWN }
+
+private class ClientDetachException(
+    cause: Throwable,
+    val releaseConfirmed: Boolean,
+) : IllegalStateException("Client detach failed", cause)
+
+private fun Throwable?.isReleaseConfirmed(): Boolean =
+    this == null || (this is ClientDetachException && releaseConfirmed)
+
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MatrixRepositoryImpl : MatrixRepository {
 
@@ -279,6 +296,8 @@ class MatrixRepositoryImpl : MatrixRepository {
         encodeDefaults = true
     }
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Account stores that must not be reopened until process restart after a release failure. */
+    private val quarantinedAccountIds = mutableSetOf<String>()
 
     /** MSC3488 live location broadcaster for the current user's share. */
     private var liveLocationJob: Job? = null
@@ -770,6 +789,9 @@ class MatrixRepositoryImpl : MatrixRepository {
 
     /** Migrates the pre-multi-account layout (idempotent) and restores the active account. */
     private suspend fun initializeAccountsLocked() {
+        // Directories of accounts whose removal was pending are deleted before anything opens them.
+        runCatching { AccountStorage.retryPendingDeletions() }
+            .onFailure { logError("Accounts", "Pending account deletions could not be retried", it) }
         val snapshot = try {
             AccountsDisk.ensureMigrated()
         } catch (cancelled: CancellationException) {
@@ -792,14 +814,16 @@ class MatrixRepositoryImpl : MatrixRepository {
      */
     private suspend fun clientConfiguration(
         scope: ClientScope,
-        onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
     ): de.connect2x.trixnity.client.MatrixClientConfiguration.() -> Unit {
         val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
         return {
             httpClientEngine = scope.httpEngine(proxy)
-            httpClientConfig = createProxyHttpClientConfig(onTokenInvalidated)
+            // The SDK owns refresh/retry. The repository observes loginState only after
+            // that flow has finished, rather than logging out on the first 401 response.
+            httpClientConfig = createProxyHttpClientConfig()
             modulesFactories = createTrixnityDefaultModuleFactories() + listOf<ModuleFactory>(
                 { com.matrix.messenger.data.bridge.createCustomEventContentSerializerMappingsModule() },
+                { createPreservingRootStoreModule() },
                 { scope.koinModule },
             )
         }
@@ -810,20 +834,21 @@ class MatrixRepositoryImpl : MatrixRepository {
         scope: ClientScope,
         accountId: String,
         authProviderData: MatrixClientAuthProviderData?,
-        onTokenInvalidated: () -> Unit = { TokenInvalidationDetector.trigger() },
     ): MatrixClient = MatrixClient.create(
         repositoriesModule = createTrixnityRepositoriesModule(AccountStorage.storeDirectory(accountId)),
         mediaStoreModule = MediaStoreModule.inMemory(),
         cryptoDriverModule = CryptoDriverModule.vodozemac(),
         authProviderData = authProviderData,
         coroutineContext = scope.coroutineContext,
-        configuration = clientConfiguration(scope, onTokenInvalidated),
+        configuration = clientConfiguration(scope),
     ).getOrThrow()
 
     private fun classicAuth(account: StoredAccount): MatrixClientAuthProviderData =
         MatrixClientAuthProviderData.classic(
             baseUrl = Url(account.homeServer),
             accessToken = account.accessToken,
+            accessTokenExpiresInMs = account.accessTokenExpiresInMs,
+            refreshToken = account.refreshToken,
         )
 
     /** Restores the client of the active account from its own store; offline when the store is usable. */
@@ -833,6 +858,10 @@ class MatrixRepositoryImpl : MatrixRepository {
             _connectionState.value = ConnectionState.Disconnected("No active session")
             return
         }
+        if (account.id in quarantinedAccountIds) {
+            _connectionState.value = ConnectionState.Disconnected(ACCOUNT_DATA_UNREADABLE)
+            return
+        }
         _connectionState.value = ConnectionState.Connecting
         val storeDirectory = AccountStorage.storeDirectory(account.id)
         val databaseExists = pathExists(joinPath(storeDirectory, "trixnity.db"))
@@ -840,8 +869,12 @@ class MatrixRepositoryImpl : MatrixRepository {
             // Realm cannot be read by Room and crypto state is deliberately not migrated.
             // Reusing the old token here would create new keys under the old device id instead
             // of the clean re-authentication required by the 2.0 migration.
-            AccountRegistry.markNeedsAuth(account.id)
-            _connectionState.value = ConnectionState.Disconnected(currentStrings.accountSessionExpiredLong)
+            val updated = AccountRegistry.markNeedsAuth(account.id)
+            if (updated.activeAccount != null) {
+                activateLocked(updated)
+            } else {
+                _connectionState.value = ConnectionState.Disconnected(currentStrings.accountSessionExpiredLong)
+            }
             return
         }
         // An existing Room store already contains its authentication and can be opened offline.
@@ -853,10 +886,34 @@ class MatrixRepositoryImpl : MatrixRepository {
                 val restored = withClientScope { scope ->
                     createAccountClient(scope, account.id, auth)
                 } ?: error("Restore returned no client")
-                attachClient(restored, account)
-                return
+                try {
+                    attachClient(restored, account)
+                    return
+                } catch (t: Throwable) {
+                    // A second attempt is allowed only after the rejected scope is confirmed stopped.
+                    val released = withContext(NonCancellable) {
+                        runCatching {
+                            if (client === restored) detachClient() else releaseClient(restored)
+                        }
+                    }
+                    if (!released.exceptionOrNull().isReleaseConfirmed()) {
+                        quarantinedAccountIds += account.id
+                        val failure = released.exceptionOrNull()
+                        logError("MatrixRepository", "The failed client could not be released", failure)
+                        if (t is CancellationException) throw t
+                        _connectionState.value = ConnectionState.Disconnected(ACCOUNT_DATA_UNREADABLE)
+                        return
+                    }
+                    throw t
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (t: ClientScopeNotStoppedException) {
+                quarantinedAccountIds += account.id
+                lastFailure = t
+                logError("MatrixRepository", "Session restore scope did not stop", t)
+                _connectionState.value = ConnectionState.Disconnected(ACCOUNT_DATA_UNREADABLE)
+                return
             } catch (t: Throwable) {
                 lastFailure = t
                 logError("MatrixRepository", "Session restore attempt failed", t)
@@ -879,6 +936,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                         identifier = IdentifierType.User(username),
                         password = password,
                         initialDeviceDisplayName = "MatrixTalk · ${com.matrix.messenger.platform.platformLabel()}",
+                        refreshToken = true,
                         httpClientEngine = scope.httpEngine(proxy),
                         httpClientConfig = createProxyHttpClientConfig(),
                     ).getOrThrow()
@@ -911,6 +969,7 @@ class MatrixRepositoryImpl : MatrixRepository {
                         baseUrl = Url(url),
                         token = loginToken,
                         initialDeviceDisplayName = "MatrixTalk · ${com.matrix.messenger.platform.platformLabel()}",
+                        refreshToken = true,
                         httpClientEngine = scope.httpEngine(proxy),
                         httpClientConfig = createProxyHttpClientConfig(),
                     ).getOrThrow()
@@ -941,24 +1000,106 @@ class MatrixRepositoryImpl : MatrixRepository {
         val signedIn = try {
             createClient(accountId)
         } catch (cancelled: CancellationException) {
+            // withClientScope closed the scope before it rethrew, so the directory is free.
+            withContext(NonCancellable) { deleteAccountData(accountId) }
             throw cancelled
         } catch (e: Exception) {
             logError("MatrixRepository", "$logTag failed", e)
-            deleteAccountData(accountId)
+            if (e is ClientScopeNotStoppedException) {
+                // The client may still hold its database: quarantine it and retry removal later.
+                quarantinedAccountIds += accountId
+                AccountStorage.deferAccountDataDeletion(accountId)
+            } else {
+                deleteAccountData(accountId)
+            }
             publishConnectionState(e.message ?: "Login failed")
             return LoginResult.Error(e.message ?: errorText)
         }
-        return try {
-            adoptSignedInClient(signedIn, accountId, url)
-            LoginResult.Success(signedIn.userId.full)
+        var previousSnapshot: AccountsSnapshot? = null
+        var previousClientState = if (client == null) ClientReleaseState.STOPPED else ClientReleaseState.RUNNING
+        val replacedAccount = try {
+            previousSnapshot = AccountRegistry.read()
+            previousSnapshot?.activeAccountId?.let {
+                if (it in quarantinedAccountIds) previousClientState = ClientReleaseState.UNKNOWN
+            }
+            adoptSignedInClient(signedIn, accountId, url) { previousClientState = it }
         } catch (cancelled: CancellationException) {
+            cleanUpFailedSignIn(signedIn, accountId, previousSnapshot, previousClientState)
             throw cancelled
         } catch (e: Exception) {
+            cleanUpFailedSignIn(signedIn, accountId, previousSnapshot, previousClientState)
             logError("MatrixRepository", "Signed-in client could not be adopted", e)
-            releaseClient(signedIn)
-            deleteAccountData(accountId)
             publishConnectionState(e.message ?: "Login failed")
-            LoginResult.Error(e.message ?: errorText)
+            return LoginResult.Error(e.message ?: errorText)
+        }
+        // Successful attachment is the commit point. Replacement deletion happens outside
+        // the rollback catches: later cancellation/failure must never resurrect deleted keys.
+        withContext(NonCancellable) {
+            replacedAccount?.let {
+                if (it.id in quarantinedAccountIds) {
+                    // A live scope may remain from an earlier failure: delete only after process restart.
+                    AccountStorage.deferAccountDataDeletion(it.id)
+                } else {
+                    deleteAccountData(it.id)
+                }
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        return LoginResult.Success(signedIn.userId.full)
+    }
+
+    /** Releases a rejected sign-in and restores the previous account only when both scopes are stopped. */
+    private suspend fun cleanUpFailedSignIn(
+        signedIn: MatrixClient,
+        accountId: String,
+        previousSnapshot: AccountsSnapshot?,
+        previousClientState: ClientReleaseState,
+    ) = withContext(NonCancellable) {
+        val released = runCatching {
+            if (client === signedIn) detachClient() else releaseClient(signedIn)
+        }
+        val releaseFailure = released.exceptionOrNull()
+        val newClientState = if (releaseFailure.isReleaseConfirmed()) {
+            ClientReleaseState.STOPPED
+        } else {
+            ClientReleaseState.UNKNOWN
+        }
+        if (releaseFailure != null) {
+            logError("MatrixRepository", "The rejected client cleanup reported an error", releaseFailure)
+        }
+        if (newClientState == ClientReleaseState.UNKNOWN) quarantinedAccountIds += accountId
+        if (previousClientState == ClientReleaseState.UNKNOWN) {
+            previousSnapshot?.activeAccountId?.let { quarantinedAccountIds += it }
+        }
+        val mayDelete = newClientState == ClientReleaseState.STOPPED
+        if (client == null) {
+            _connectionState.value = ConnectionState.Disconnected(currentStrings.syncStopped)
+        } else {
+            publishConnectionState()
+        }
+        if (previousSnapshot == null) {
+            // The registry could not be read, so adoption never changed it and the new ID is unreferenced.
+            if (mayDelete) deleteAccountData(accountId) else AccountStorage.deferAccountDataDeletion(accountId)
+            return@withContext
+        }
+        val restored = runCatching { AccountRegistry.restoreSnapshot(previousSnapshot) }
+            .onFailure { logError("Accounts", "Could not roll back a failed sign-in", it) }
+            .getOrNull()
+        if (restored == null) {
+            // Keep both registry entry and directory: a pending deletion here would recreate
+            // the missing-database state on the next start. The quarantine still prevents reopen.
+            return@withContext
+        }
+        // The new ID is no longer referenced by the restored registry, so deferred deletion is safe.
+        if (mayDelete) deleteAccountData(accountId) else AccountStorage.deferAccountDataDeletion(accountId)
+        if (previousClientState == ClientReleaseState.STOPPED && newClientState == ClientReleaseState.STOPPED &&
+            client == null && restored.activeAccount != null
+        ) {
+            runCatching { activateLocked(restored) }
+                .onFailure {
+                    restored.activeAccountId?.let { quarantinedAccountIds += it }
+                    logError("MatrixRepository", "Could not restore the previous account", it)
+                }
         }
     }
 
@@ -976,31 +1117,46 @@ class MatrixRepositoryImpl : MatrixRepository {
         SyncState.STOPPED -> ConnectionState.Disconnected(currentStrings.syncStopped)
     }
 
-    /** The signed-in client becomes the active account; a stale session of the same user is replaced. */
-    private suspend fun adoptSignedInClient(c: MatrixClient, accountId: String, url: String) {
+    /** The signed-in client becomes active; returns the replaced account for post-commit deletion. */
+    private suspend fun adoptSignedInClient(
+        c: MatrixClient,
+        accountId: String,
+        url: String,
+        onPreviousDetach: (ClientReleaseState) -> Unit,
+    ): StoredAccount? {
+        val auth = c.classicAuthProviderData()
         val account = StoredAccount(
             id = accountId,
             userId = c.userId.full,
             deviceId = c.deviceId,
             homeServer = url,
-            accessToken = c.classicAuthProviderData()?.accessToken.orEmpty(),
+            accessToken = auth?.accessToken.orEmpty(),
+            refreshToken = auth?.refreshToken,
+            accessTokenExpiresInMs = auth?.accessTokenExpiresInMs,
             displayName = c.profileDisplayName(),
             avatarUrl = c.profileAvatarUrl(),
         )
-        val previous = activeAccount
+        val existing = AccountRegistry.read().accounts.firstOrNull {
+            it.userId == account.userId && it.id != accountId
+        }
+        check(existing == null || existing.id !in quarantinedAccountIds) { ACCOUNT_DATA_UNREADABLE }
         val upsert = AccountRegistry.upsert(account, makeActive = true)
         try {
             detachClient()
-            // Only now may the replaced account's store be deleted: its Room database is closed.
-            upsert.replaced?.let { deleteAccountData(it.id) }
-            attachClient(c, account)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            // Keep the registry consistent with what is really running.
-            previous?.let { runCatching { AccountRegistry.setActive(it.id) } }
-            throw e
+            onPreviousDetach(ClientReleaseState.STOPPED)
+        } catch (t: Throwable) {
+            val state = if (t.isReleaseConfirmed()) {
+                ClientReleaseState.STOPPED
+            } else {
+                ClientReleaseState.UNKNOWN
+            }
+            onPreviousDetach(state)
+            throw t
         }
+        attachClient(c, account)
+        // Returning from attachClient is the commit point. The caller deletes replaced
+        // data only afterwards and never rolls the registry back from that point on.
+        return upsert.replaced
     }
 
     override suspend fun switchAccount(accountId: String) {
@@ -1008,6 +1164,7 @@ class MatrixRepositoryImpl : MatrixRepository {
             if (accountId == activeAccount?.id) return@withLock
             val target = AccountRegistry.read().account(accountId) ?: error(currentStrings.accountNotFound)
             check(!target.needsAuth) { currentStrings.accountSessionExpiredLong }
+            check(target.id !in quarantinedAccountIds) { ACCOUNT_DATA_UNREADABLE }
             activeAccount?.let { rememberUnread(it, client) }
             detachClient()
             // If the choice cannot be persisted, keep the previous account running.
@@ -1035,7 +1192,11 @@ class MatrixRepositoryImpl : MatrixRepository {
             }
             finishSignOut(account.id)
             com.matrix.messenger.ui.settings.AppLockManager.resetAfterLogout()
-            _connectionState.value = ConnectionState.Disconnected("Logged out")
+            if (activeAccount == null) {
+                _connectionState.value = ConnectionState.Disconnected("Logged out")
+            } else {
+                publishConnectionState()
+            }
             reconcilePushRegistration()
         }
     }
@@ -1044,50 +1205,123 @@ class MatrixRepositoryImpl : MatrixRepository {
         lifecycleMutex.withLock {
             val account = AccountRegistry.read().account(accountId) ?: error(currentStrings.accountNotFound)
             check(accountId != activeAccount?.id) { currentStrings.accountActiveUseLogout }
+            check(accountId !in quarantinedAccountIds) { ACCOUNT_DATA_UNREADABLE }
             // The pusher needs a valid token: forget it before the session is revoked.
             forgetPushAccount(account)
-            if (!account.needsAuth) revokeSession(account)
+            if (!account.needsAuth) {
+                revokeSession(account)
+                // If local deletion fails, this durable needsAuth entry is the pending removal.
+                AccountRegistry.markNeedsAuth(accountId)
+            }
+            check(deleteAccountData(accountId)) { currentStrings.accountDataDeleteFailed }
             AccountRegistry.remove(accountId)
-            deleteAccountData(accountId)
             reconcilePushRegistration()
         }
     }
 
-    /** A half-deleted directory still holds room keys: it is reported and retried on the next start. */
-    private fun deleteAccountData(accountId: String) {
-        if (!AccountStorage.deleteAccountData(accountId)) {
+    /** A half-deleted directory still holds room keys: report it and keep the entry for retry. */
+    private suspend fun deleteAccountData(accountId: String): Boolean {
+        val deleted = AccountStorage.deleteAccountData(accountId)
+        if (!deleted) {
             logError("Accounts", "Local data of an account was not removed completely", null)
         }
+        return deleted
     }
 
-    /** Shared tail of every sign-out: drop the client, the registry entry and the account's files. */
+    /** Shared tail of every sign-out: drop the client, then remove registry entry and files. */
     private suspend fun finishSignOut(accountId: String) {
         detachClient()
-        val snapshot = AccountRegistry.remove(accountId)
-        deleteAccountData(accountId)
+        val signedOut = AccountRegistry.markNeedsAuth(accountId)
+        val deleted = deleteAccountData(accountId)
+        val snapshot = if (deleted) AccountRegistry.remove(accountId) else signedOut
+        if (!deleted) {
+            // The needsAuth entry remains visible and removeAccount can retry the deletion.
+            _accountNotices.tryEmit(currentStrings.accountDataDeleteFailed)
+        }
         if (snapshot.activeAccount != null) activateLocked(snapshot)
     }
 
-    /** POST /logout with the account's own token; an already rejected token counts as success. */
+    /** POST /logout with the account's own token; an already revoked session counts as success. */
     private suspend fun revokeSession(account: StoredAccount) {
-        val response = authenticatedRequest(account) { http, base ->
-            http.post("$base/_matrix/client/v3/logout")
-        }
-        if (!response.status.isSuccess() && response.status != HttpStatusCode.Unauthorized) {
+        var response = logoutRequest(account)
+        if (response.status.isSuccess()) return
+        if (response.status != HttpStatusCode.Unauthorized) {
             error(currentStrings.serverDidNotEndSession(response.status.value))
         }
+        val body = response.bodyAsText()
+        val stored = AccountRegistry.read().account(account.id) ?: account
+        if (!stored.refreshToken.isNullOrBlank()) {
+            // The access token expired, but the session may still be alive: refresh it,
+            // store the rotated credentials and end the session with the new token.
+            if (!refreshAccountSession(stored)) return
+            response = logoutRequest(account)
+            if (response.status.isSuccess()) return
+            // A fresh refresh token may still exist. A second 401 is not proof of
+            // revocation; fail conservatively and let a later attempt retry refresh/logout.
+            error(currentStrings.serverDidNotEndSession(response.status.value))
+        }
+        // Only a non-refreshable M_UNKNOWN_TOKEN proves that the session is already
+        // revoked. A soft logout must not delete a still-valid session locally.
+        if (unknownTokenProvesRevoked(body, false)) return
+        error(currentStrings.serverDidNotEndSession(response.status.value))
+    }
+
+    /** Ends the session of [account] with its current access token. */
+    private suspend fun logoutRequest(account: StoredAccount): HttpResponse =
+        authenticatedRequest(account) { http, base, token ->
+            http.post("$base/_matrix/client/v3/logout") {
+                bearerAuth(token)
+            }
+        }
+
+    /**
+     * Refreshes the classic session of [account] and stores the rotated credentials.
+     * False means that the session is already gone and needs no logout request.
+     */
+    private suspend fun refreshAccountSession(account: StoredAccount): Boolean {
+        val refreshToken = account.refreshToken ?: error(currentStrings.accountSessionExpiredLong)
+        val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
+        val http = createProxyHttpClientFactory(proxy).invoke { }
+        val response = try {
+            http.post("${account.homeServer.trimEnd('/')}/_matrix/client/v3/refresh") {
+                contentType(ContentType.Application.Json)
+                setBody(apiJson.encodeToString(Refresh.Request.serializer(), Refresh.Request(refreshToken)))
+            }
+        } finally {
+            http.close()
+        }
+        if (!response.status.isSuccess()) {
+            if (response.status == HttpStatusCode.Unauthorized &&
+                unknownTokenProvesRevoked(response.bodyAsText(), false)
+            ) return false
+            error(currentStrings.serverDidNotEndSession(response.status.value))
+        }
+        val refreshed = apiJson.decodeFromString(Refresh.Response.serializer(), response.bodyAsText())
+        AccountRegistry.update(account.id) {
+            it.copy(
+                accessToken = refreshed.accessToken,
+                refreshToken = refreshed.refreshToken ?: refreshToken,
+                accessTokenExpiresInMs = refreshed.accessTokenExpiresInMs,
+            )
+        }
+        return true
     }
 
     /** Authenticated request on the homeserver of [account]; no client is needed or touched. */
     private suspend fun <T> authenticatedRequest(
         account: StoredAccount,
-        block: suspend (http: HttpClient, baseUrl: String) -> T,
+        block: suspend (http: HttpClient, baseUrl: String, accessToken: String) -> T,
     ): T {
+        val running = client
+        if (activeAccount?.id == account.id && running != null) {
+            check(syncStoredAccount(account, running)) { ACCOUNT_DATA_UNREADABLE }
+        }
+        val current = AccountRegistry.read().account(account.id) ?: account
         val proxy = runCatching { SessionStore.readProxySettings() }.getOrNull()
         // A rejected token here only concerns [account]; the active one must not be signed out.
-        val http: HttpClient = createProxyHttpClientFactory(proxy, onTokenInvalidated = {}).invoke { }
+        val http: HttpClient = createProxyHttpClientFactory(proxy).invoke { }
         return try {
-            block(http, account.homeServer.trimEnd('/'))
+            block(http, current.homeServer.trimEnd('/'), current.accessToken)
         } finally {
             http.close()
         }
@@ -1116,10 +1350,10 @@ class MatrixRepositoryImpl : MatrixRepository {
             // "kind" absent means deletion on every server; an explicit null is not equally safe.
             val element = apiJson.encodeToJsonElement(SetPushers.Request.serializer(), request).jsonObject
             val body = if (request.kind == null) JsonObject(element - "kind") else element
-            val response = authenticatedRequest(account) { http, base ->
+            val response = authenticatedRequest(account) { http, base, token ->
                 http.post("$base/_matrix/client/v3/pushers/set") {
                     contentType(ContentType.Application.Json)
-                    bearerAuth(account.accessToken)
+                    bearerAuth(token)
                     setBody(body.toString())
                 }
             }
@@ -1136,9 +1370,11 @@ class MatrixRepositoryImpl : MatrixRepository {
      * The homeserver rejected the token of the active account. Its entry stays in the
      * registry as signed out (local data kept); another account takes over if there is one.
      */
-    private suspend fun forceLogout(reason: String) {
+    private suspend fun forceLogout(reason: String, expectedClient: MatrixClient) {
         logError("MatrixRepository", "Forcing logout: $reason")
         lifecycleMutex.withLock {
+            // A cancelled collector may resume after an intentional logout/account switch.
+            if (client !== expectedClient) return@withLock
             val account = activeAccount
             detachClient()
             val snapshot = account?.let { AccountRegistry.markNeedsAuth(it.id) } ?: AccountRegistry.read()
@@ -1365,7 +1601,23 @@ class MatrixRepositoryImpl : MatrixRepository {
         val c = openStoreClient(account) ?: return emptyList()
         try {
             // Nothing may wait here: a push already brought the event, periodic ticks have none.
-            drainSync(c, longPoll = BACKGROUND_IDLE_SYNC)
+            try {
+                drainSync(c, longPoll = BACKGROUND_IDLE_SYNC)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                if (hasTerminalLogout(c)) {
+                    AccountRegistry.markNeedsAuth(account.id)
+                    return emptyList()
+                }
+                throw e
+            }
+            if (hasTerminalLogout(c)) {
+                // The SDK has finished any possible refresh attempt. LOCKED is deliberately
+                // excluded: Trixnity clears it after a successful sync.
+                AccountRegistry.markNeedsAuth(account.id)
+                return emptyList()
+            }
             val ignored = c.user.getAccountData(IgnoredUserListEventContent::class).firstOrNull()
                 ?.ignoredUsers?.keys?.map { it.full }?.toSet().orEmpty()
             val notifications = fetchBackgroundNotifications(c, roomId, eventId, ignored)
@@ -1373,27 +1625,35 @@ class MatrixRepositoryImpl : MatrixRepository {
             rememberUnread(account, c)
             return notifications
         } finally {
-            releaseClient(c)
+            runCatching { releaseClient(c) }
+                .onFailure {
+                    quarantinedAccountIds += account.id
+                    logError("Background", "The temporary client could not be released", it)
+                }
         }
     }
+
+    /** Mirrors the SDK: soft logout wins over LOCKED; only non-soft LOCKED is temporary. */
+    private suspend fun hasTerminalLogout(c: MatrixClient): Boolean =
+        c.di.get<AuthenticationStore>().getAuthentication()?.logoutInfo?.isTerminalLogout() == true
 
     /** Client bound to the account's own store; null when that store cannot be used right now. */
     private suspend fun openStoreClient(account: StoredAccount): MatrixClient? {
         // The active account may use a temporary client only while its running client is absent.
         check(client == null || account.id != activeAccount?.id) { "Two clients for one account store" }
+        if (account.id in quarantinedAccountIds) return null
         if (!pathExists(joinPath(AccountStorage.storeDirectory(account.id), "trixnity.db"))) {
             markSignedOutAsync(account.id)
             return null
         }
         return try {
             withClientScope { scope ->
-                createAccountClient(scope, account.id, null) {
-                    markSignedOutAsync(account.id)
-                }
+                createAccountClient(scope, account.id, null)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
+            if (t is ClientScopeNotStoppedException) quarantinedAccountIds += account.id
             logError("Background", "Temporary client for ${account.userId} is unavailable", t)
             null
         }
@@ -1423,7 +1683,12 @@ class MatrixRepositoryImpl : MatrixRepository {
                 notification.actions.none { it is PushAction.Notify }) continue
             val sourceEventId = notification.event.id.full
             val message = messageOf(c, notification.roomId.full, sourceEventId, ignored)
-                ?: error("Notification message is not decrypted yet")
+            if (message == null) {
+                // One poison/not-yet-decryptable event must not abort every account's pass.
+                // A specifically requested target, however, must not be reported as delivered.
+                if (roomId != null || eventId != null) error("Notification message is not decrypted yet")
+                continue
+            }
             if (message.isDeleted || message.messageType in setOf(
                     MessageType.UNKNOWN, MessageType.SYSTEM, MessageType.CALL,
                     MessageType.VERIFICATION_REQUEST,
@@ -1913,7 +2178,7 @@ class MatrixRepositoryImpl : MatrixRepository {
     override suspend fun getKeyBackupStatus(): KeyBackupStatus? {
         val c = requireClient()
         return runCatching {
-            val version = c.di.get<de.connect2x.trixnity.client.key.KeyBackupService>().version.value
+            val version = c.di.get<KeyBackupService>(named<KeyBackupService>()).version.value
             version?.let { KeyBackupStatus(version = it.version, algorithm = it.algorithm::class.simpleName) }
         }.getOrNull()
     }
@@ -2375,7 +2640,11 @@ class MatrixRepositoryImpl : MatrixRepository {
                 .onFailure { logError("MatrixRepository", logMessage, it) }
             finishSignOut(account.id)
             com.matrix.messenger.ui.settings.AppLockManager.resetAfterLogout()
-            _connectionState.value = ConnectionState.Disconnected("Logged out")
+            if (activeAccount == null) {
+                _connectionState.value = ConnectionState.Disconnected("Logged out")
+            } else {
+                publishConnectionState()
+            }
             reconcilePushRegistration()
         }
     }
@@ -2648,11 +2917,11 @@ class MatrixRepositoryImpl : MatrixRepository {
     }
 
     override suspend fun setRoomName(roomId: String, name: String) {
-        requireClient().api.room.sendStateEvent(RoomId(roomId), NameEventContent(name = name))
+        requireClient().api.room.sendStateEvent(RoomId(roomId), NameEventContent(name = name)).getOrThrow()
     }
 
     override suspend fun setRoomTopic(roomId: String, topic: String) {
-        requireClient().api.room.sendStateEvent(RoomId(roomId), TopicEventContent(topic = topic))
+        requireClient().api.room.sendStateEvent(RoomId(roomId), TopicEventContent(topic = topic)).getOrThrow()
     }
 
     override suspend fun setRoomAvatar(roomId: String, filePath: String) {
@@ -2662,18 +2931,18 @@ class MatrixRepositoryImpl : MatrixRepository {
         val contentType = runCatching { ContentType.parse(mimeTypeForFile(filePath)) }
             .getOrElse { ContentType.Application.OctetStream }
         val mxc = uploadBytes(c, bytes, contentType)
-        c.api.room.sendStateEvent(RoomId(roomId), AvatarEventContent(url = mxc))
+        c.api.room.sendStateEvent(RoomId(roomId), AvatarEventContent(url = mxc)).getOrThrow()
     }
 
     override suspend fun setRoomRetention(roomId: String, maxLifetimeMs: Long?) {
         requireClient().api.room.sendStateEvent(
             RoomId(roomId),
             com.matrix.messenger.data.retention.RoomRetentionEventContent(maxLifetimeMs = maxLifetimeMs)
-        )
+        ).getOrThrow()
     }
 
     override suspend fun enableRoomEncryption(roomId: String) {
-        requireClient().api.room.sendStateEvent(RoomId(roomId), EncryptionEventContent())
+        requireClient().api.room.sendStateEvent(RoomId(roomId), EncryptionEventContent()).getOrThrow()
     }
 
     override suspend fun kickUser(roomId: String, userId: String) {
@@ -2694,7 +2963,7 @@ class MatrixRepositoryImpl : MatrixRepository {
         val current = c.room.getState<PowerLevelsEventContent>(rId).firstOrNull()?.content
             ?: PowerLevelsEventContent()
         val updated = current.copy(users = current.users + (UserId(userId) to level))
-        c.api.room.sendStateEvent(rId, updated)
+        c.api.room.sendStateEvent(rId, updated).getOrThrow()
     }
 
     private val _mutedRooms = MutableStateFlow<Set<String>>(emptySet())
@@ -2879,18 +3148,27 @@ class MatrixRepositoryImpl : MatrixRepository {
         val pickleKey = checkNotNull(c.di.get<AccountStore>().getAccount()?.olmPickleKey) {
             currentStrings.encryptionKeysUnavailable
         }
-        val olmCryptoStore = c.di.get<OlmCryptoStore>()
+        val transactionManager = c.di.get<StoreTransactionManager>()
+        val inboundSessionRepository = c.di.get<InboundMegolmSessionRepository>()
         val backupService = c.di.get<KeyBackupService>(named<KeyBackupService>())
         val driver = c.di.get<CryptoDriver>()
 
-        // All known sessions: server key backup + local sessions not backed up yet.
+        // All known sessions: server key backup + every local session, including left rooms.
         val sessionIds = mutableSetOf<Pair<RoomId, String>>()
         val serverSessionIds = mutableSetOf<Pair<RoomId, String>>()
         val backupVersion = backupService.version.value
         if (backupVersion != null) {
-            runCatching {
-                c.api.key.getRoomKeys(backupVersion.version).getOrThrow()
-            }.getOrNull()?.rooms?.forEach { (roomId, roomBackup) ->
+            val serverRooms = try {
+                c.api.key.getRoomKeys(backupVersion.version).getOrThrow().rooms
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                // Offline export still contains every readable local key. If the server
+                // enumeration succeeded but a known session is missing, the check below fails.
+                logError("KeyBackup", "Server key enumeration unavailable; exporting local keys", e)
+                null
+            }
+            serverRooms?.forEach { (roomId, roomBackup) ->
                 roomBackup.sessions.keys.forEach { sessionId ->
                     sessionIds += roomId to sessionId
                     serverSessionIds += roomId to sessionId
@@ -2900,17 +3178,25 @@ class MatrixRepositoryImpl : MatrixRepository {
         // Pull only server-backed sessions into the local store. Calling loadMegolmSession for
         // local-only ids can wait forever when no backup version is active.
         serverSessionIds.forEach { (roomId, sessionId) ->
-            runCatching {
+            try {
                 withTimeoutOrNull(10.seconds) { backupService.loadMegolmSession(roomId, sessionId) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                // The final missing-session check turns this into an explicit incomplete export.
+                logError("KeyBackup", "Could not load a session for export", e)
             }
         }
-        val notBackedUp: Set<Pair<RoomId, String>> =
-            olmCryptoStore.notBackedUpInboundMegolmSessions.value.map { it.roomId to it.sessionId }.toSet()
-        sessionIds.addAll(notBackedUp)
+        // Read the repository directly: enumerating only current rooms would omit keys
+        // of left/archived rooms, and notBackedUpInboundMegolmSessions omits backed-up keys.
+        val localKeys = transactionManager.readTransaction { inboundSessionRepository.getAll() }
+            .filterIsInstance<StoredInboundMegolmSession.Key>()
+        val localSessionIds = localKeys.mapTo(mutableSetOf()) { it.roomId to it.sessionId }
+        sessionIds.addAll(localSessionIds)
+        val missingSessions = sessionIds - localSessionIds
+        check(missingSessions.isEmpty()) { currentStrings.keyExportIncomplete }
 
-        val exported = sessionIds.mapNotNull { (roomId, sessionId) ->
-            val stored = olmCryptoStore.getInboundMegolmSession(sessionId, roomId).firstOrNull()
-                as? StoredInboundMegolmSession.Key ?: return@mapNotNull null
+        val exported = localKeys.map { stored ->
             val exportedSessionKey = useAll(
                 {
                     driver.megolm.inboundGroupSession.fromPickle(
@@ -2929,8 +3215,8 @@ class MatrixRepositoryImpl : MatrixRepository {
                 else -> emptyList()
             }
             ExportedSession(
-                roomId = roomId.full,
-                sessionId = sessionId,
+                roomId = stored.roomId.full,
+                sessionId = stored.sessionId,
                 sessionKey = exportedSessionKey,
                 senderKey = stored.senderKey.value,
                 senderClaimedKeys = mapOf(KeyAlgorithm.Ed25519.name to stored.senderSigningKey.value),
@@ -3391,11 +3677,14 @@ class MatrixRepositoryImpl : MatrixRepository {
             c.syncState.collect { state -> _connectionState.value = connectionStateOf(state) }
         }
         clientJobs += repositoryScope.launch {
-            TokenInvalidationDetector.triggered.collect { invalid ->
-                // detachClient() inside forceLogout cancels this very job: the handover
-                // must still be completed, so it runs uncancellable.
-                if (invalid) withContext(NonCancellable) {
-                    forceLogout(currentStrings.sessionExpiredTokenRejected)
+            c.loginState.collect { state ->
+                if (state == LoginState.LOGGED_OUT || state == LoginState.LOGGED_OUT_SOFT) {
+                    // detachClient() inside forceLogout cancels this very job: the handover
+                    // must still be completed, so it runs uncancellable. The client identity
+                    // check inside forceLogout prevents a stale event logging out another account.
+                    withContext(NonCancellable) {
+                        forceLogout(currentStrings.sessionExpiredTokenRejected, c)
+                    }
                 }
             }
         }
@@ -3417,8 +3706,16 @@ class MatrixRepositoryImpl : MatrixRepository {
                 }
             }
         }
+        clientJobs += repositoryScope.launch {
+            // Persist refreshed access/refresh tokens for raw requests and fallback restoration.
+            c.di.get<AuthenticationStore>().getAuthenticationAsFlow().collect {
+                syncStoredAccount(account, c)
+            }
+        }
+        // A sign-in is not successful until its latest credentials are durable for raw requests.
+        check(syncStoredAccount(account, c)) { ACCOUNT_DATA_UNREADABLE }
+        currentCoroutineContext().ensureActive()
         c.startSync()
-        syncStoredAccount(account, c)
         clientJobs += repositoryScope.launch { reconcilePushRegistration() }
     }
 
@@ -3438,38 +3735,75 @@ class MatrixRepositoryImpl : MatrixRepository {
      * The store owns the session (token refresh, device id), so the registry copy of the
      * credentials — used by requests made without a client — is refreshed from the client.
      */
-    private suspend fun syncStoredAccount(account: StoredAccount, c: MatrixClient) {
-        val token = c.classicAuthProviderData()?.accessToken ?: return
-        val snapshot = runCatching {
+    private suspend fun syncStoredAccount(account: StoredAccount, c: MatrixClient): Boolean {
+        val auth = c.classicAuthProviderData() ?: return false
+        val snapshot = try {
             AccountRegistry.update(account.id) {
                 it.copy(
                     deviceId = c.deviceId,
-                    accessToken = token,
+                    accessToken = auth.accessToken,
+                    refreshToken = auth.refreshToken,
+                    accessTokenExpiresInMs = auth.accessTokenExpiresInMs,
                     displayName = c.profileDisplayName() ?: it.displayName,
                     avatarUrl = c.profileAvatarUrl() ?: it.avatarUrl,
                 )
             }
-        }.getOrNull() ?: return
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            logError("Accounts", "Could not persist refreshed account credentials", e)
+            return false
+        }
         snapshot.account(account.id)?.let { if (activeAccount?.id == account.id) activeAccount = it }
+        return true
     }
 
     /** Stops everything bound to the running client. Session and store stay intact. */
-    private suspend fun detachClient() {
-        stopAccountActivity()
+    private suspend fun detachClient() = withContext(NonCancellable) {
+        var firstFailure: Throwable? = null
+        fun record(t: Throwable) {
+            val previous = firstFailure
+            if (previous == null) firstFailure = t else if (previous !== t) previous.addSuppressed(t)
+            logError("MatrixRepository", "Client detach step failed", t)
+        }
+        suspend fun attempt(block: suspend () -> Unit) {
+            try {
+                block()
+            } catch (t: Throwable) {
+                // Preliminary cleanup must never skip the mandatory release below.
+                record(t)
+            }
+        }
+        val pendingAccount = activeAccount
+        val pendingClient = client
+        if (pendingAccount != null && pendingClient != null) {
+            attempt { syncStoredAccount(pendingAccount, pendingClient) }
+        }
+        attempt { stopAccountActivity() }
         clientJobs.forEach { it.cancel() }
         clientJobs.clear()
         MediaBytesProvider.resolver = null
         MediaBytesProvider.mxcResolver = null
-        com.matrix.messenger.platform.VoicePlayback.stop()
-        TokenInvalidationDetector.reset()
+        attempt { com.matrix.messenger.platform.VoicePlayback.stop() }
         _currentUser.value = null
         val old = client
         client = null
-        resetAccountState()
+        attempt { resetAccountState() }
         activeAccount = null
         accountPrefsField = null
-        stopBotService()
-        if (old != null) releaseClient(old)
+        attempt { stopBotService() }
+        var releaseConfirmed = old == null
+        try {
+            if (old != null) {
+                releaseClient(old)
+                releaseConfirmed = true
+            }
+        } catch (t: Throwable) {
+            releaseConfirmed = false
+            pendingAccount?.id?.let { quarantinedAccountIds += it }
+            record(t)
+        }
+        firstFailure?.let { throw ClientDetachException(it, releaseConfirmed) }
     }
 
     private suspend fun releaseClient(c: MatrixClient) = releaseMatrixClient(c)

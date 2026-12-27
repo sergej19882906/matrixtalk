@@ -11,9 +11,10 @@ import org.koin.core.context.startKoin
 import org.koin.java.KoinJavaComponent.getKoin
 
 /**
- * Smoke test: run against the PACKAGED classpath (ProGuard jars, optionally a
- * runtime without jdk.unsupported via --limit-modules) to reproduce the
- * installer environment where DataStore's sun.misc.Unsafe dependency was missing.
+ * Smoke test for the account store, Coil and the login path.
+ * The loginSmokeTestNoUnsafe Gradle task runs this main against the actual packaged
+ * ProGuard jars and a runtime without jdk.unsupported, reproducing the installer
+ * environment where DataStore's sun.misc.Unsafe dependency was missing.
  */
 fun main(): Unit = runBlocking {
     // Isolated profile: the test must neither touch nor migrate the real desktop data,

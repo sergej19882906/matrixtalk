@@ -217,12 +217,14 @@ class RoomSettingsViewModel(
     fun exportHistory(html: Boolean) {
         launchAction(currentStrings.failedToExportChat) {
             val bytes = matrixRepository.exportRoomHistory(roomId, html)
-            com.matrix.messenger.platform.exportFile(
-                fileName = "matrixtalk-export-" +
-                    roomId.removePrefix("!").substringBefore(":") +
-                    if (html) ".html" else ".json",
-                bytes = bytes
-            )
+            check(
+                com.matrix.messenger.platform.exportFile(
+                    fileName = "matrixtalk-export-" +
+                        roomId.removePrefix("!").substringBefore(":") +
+                        if (html) ".html" else ".json",
+                    bytes = bytes
+                )
+            ) { currentStrings.failedToExportChat }
             _message.value = currentStrings.exportReady
         }
     }

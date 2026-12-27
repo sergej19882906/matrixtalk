@@ -891,6 +891,7 @@ object RuStrings : AppStrings {
     override val accountNotFound = "Аккаунт не найден"
     override val accountSessionExpiredLong = "Сессия аккаунта истекла — войдите в него заново"
     override val accountActiveUseLogout = "Этот аккаунт активен — используйте «Выйти»"
+    override val accountDataDeleteFailed = "Не удалось удалить локальные данные аккаунта. Запись сохранена, повторите удаление."
     override fun serverDidNotEndSession(code: Int) = "Сервер не завершил сессию ($code)"
     override fun sessionExpiredForUser(userId: String) =
         "Сессия аккаунта $userId истекла. Войдите в него заново через «Добавить аккаунт»."
@@ -898,6 +899,7 @@ object RuStrings : AppStrings {
     override val invalidStickerUrl = "Некорректный URL стикера"
     override val failedToLoadSticker = "Не удалось загрузить стикер"
     override val mediaTooLarge = "Файл слишком большой — максимум 100 МБ"
+    override val keyExportIncomplete = "Не все ключи удалось экспортировать"
     override val myStickers = "Мои стикеры"
     override val roomPack = "Пак комнаты"
     override fun packName(stateKey: String) = if (stateKey.isBlank()) roomPack else "Пак $stateKey"

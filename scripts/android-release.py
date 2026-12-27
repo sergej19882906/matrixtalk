@@ -19,18 +19,26 @@ SECRET_NAMES = ("KEYSTORE_BASE64", "KEYSTORE_ALIAS", "KEYSTORE_PASSWORD", "KEY_P
 SIGNING_FILES = ("matrix-messenger.jks", "local.properties")
 STATE_DIRECTORY = ".matrix-android-signing"
 STATE_CONTENT = {"version": 1, "files": list(SIGNING_FILES)}
+# The signer of the published 2.0.0 release. A different key cannot update those
+# installations, so a release with another certificate must not be published.
+RELEASE_SIGNER_SHA256 = "40ac6b1948ca325a8005ddd85dc57b04d020517769b5e5b77f77112b8213b1b3"
+BUILD_TOOLS_VERSION = "36.0.0"
 
 
 class ReleaseError(ValueError):
     """A fixed, credential-free diagnostic safe to show in CI."""
 
 
-def signing_requested():
+def signing_requested(required=True):
     present = [name for name in SECRET_NAMES if os.environ.get(name)]
     if present and len(present) != len(SECRET_NAMES):
         missing = [name for name in SECRET_NAMES if not os.environ.get(name)]
         raise ReleaseError("Incomplete Android signing secrets; missing: " + ", ".join(missing))
-    return bool(present)
+    if not present:
+        if required:
+            raise ReleaseError("Android signing secrets are required for a release build")
+        return False
+    return True
 
 
 def sdk_root():
@@ -43,20 +51,15 @@ def sdk_root():
 def sdk_tool(name):
     if name not in ("aapt", "apksigner"):
         raise ReleaseError("Unsupported Android SDK verification tool")
-    build_tools = sdk_root() / "build-tools"
-    versions = []
-    if build_tools.is_dir():
-        for directory in build_tools.iterdir():
-            if directory.is_dir() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", directory.name):
-                versions.append(directory)
-    versions.sort(key=lambda path: tuple(int(part) for part in path.name.split(".")), reverse=True)
+    # Use the same build-tools as app/shared Gradle configuration and CI. Selecting
+    # whichever version happens to be installed locally makes verification non-reproducible.
+    directory = sdk_root() / "build-tools" / BUILD_TOOLS_VERSION
     names = (name + ".exe", name + ".bat", name + ".cmd", name) if os.name == "nt" else (name,)
-    for directory in versions:
-        for filename in names:
-            candidate = directory / filename
-            if candidate.is_file():
-                return str(candidate.resolve())
-    raise ReleaseError("Android SDK tool not found in stable build-tools: " + name)
+    for filename in names:
+        candidate = directory / filename
+        if candidate.is_file():
+            return str(candidate.resolve())
+    raise ReleaseError(f"Android SDK tool not found in build-tools {BUILD_TOOLS_VERSION}: " + name)
 
 
 def run(*args):
@@ -134,12 +137,9 @@ def cleanup():
 
 
 def prepare():
-    requested = signing_requested()
+    signing_requested()
     if Path(STATE_DIRECTORY).exists() or Path(STATE_DIRECTORY).is_symlink():
         raise ReleaseError("Existing Android signing ownership state must be cleaned up first")
-    if not requested:
-        print("No signing certificate: building a debug APK, explicitly labelled -debug")
-        return
     if any(Path(name).exists() or Path(name).is_symlink() for name in SIGNING_FILES):
         raise ReleaseError("Refusing to overwrite existing local signing files")
     sdk = sdk_root()
@@ -188,12 +188,12 @@ def prepare():
 
 
 def verify(version, code, tag):
-    signed = signing_requested()
+    signing_requested()
     if (tag != f"v{version}" or not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version)):
         raise ReleaseError("Invalid release tag/version; expected v plus numeric major.minor.patch")
     if not re.fullmatch(r"[1-9][0-9]{0,9}", str(code)) or int(code) > 2100000000:
         raise ReleaseError("Invalid Android version code; expected integer 1..2100000000")
-    variant = "release" if signed else "debug"
+    variant = "release"
     apk = Path(f"app/build/outputs/apk/{variant}/app-{variant}.apk")
     if not apk.is_file():
         raise ReleaseError("Expected " + variant + " APK is missing")
@@ -212,12 +212,13 @@ def verify(version, code, tag):
         if metadata.get(key) != value:
             raise ReleaseError("APK embedded " + key + " does not match the release metadata")
     debuggable = any(re.fullmatch(r"application-debuggable\s*", line) for line in badging.splitlines())
-    if debuggable != (not signed):
-        raise ReleaseError("Unexpected APK debug flag; expected " + ("non-debuggable release" if signed else "debuggable debug APK"))
-    run(apksigner, "verify", "--verbose", str(apk))
+    if debuggable:
+        raise ReleaseError("A release APK must not be debuggable")
+    certificates = run(apksigner, "verify", "--verbose", "--print-certs", str(apk))
+    verify_signer(certificates)
     assets = Path("release-assets")
     assets.mkdir(exist_ok=True)
-    name = f"MatrixTalk-{tag}{'' if signed else '-debug'}.apk"
+    name = f"MatrixTalk-{tag}.apk"
     destination = assets / name
     try:
         output = destination.open("xb")
@@ -229,7 +230,19 @@ def verify(version, code, tag):
     except BaseException:
         destination.unlink(missing_ok=True)
         raise
-    print(f"Verified APK {version}/{code}, {'release signature' if signed else 'debug signature'}: {name}")
+    print(f"Verified APK {version}/{code}, release signature: {name}")
+
+
+def verify_signer(certificates):
+    """Exactly one signer, and the certificate of the published 2.0.0 release."""
+    signers = re.search(r"^Number of signers:\s*(\d+)\s*$", certificates, re.MULTILINE)
+    if not signers or int(signers.group(1)) != 1:
+        raise ReleaseError("The release APK must have exactly one signer")
+    digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f]{64})\s*$", certificates, re.MULTILINE)
+    if len(digests) != 1:
+        raise ReleaseError("The release APK must have exactly one certificate digest")
+    if digests[0].lower() != RELEASE_SIGNER_SHA256:
+        raise ReleaseError("The release APK is signed with an unknown certificate")
 
 
 def main(argv=None):

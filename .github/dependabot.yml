@@ -24,93 +24,45 @@ updates:
         patterns:
           - "*livekit*"
     ignore:
-      # Every entry below was proven broken by the CI of the dependabot pull
-      # request; the reason is recorded next to the rule so that the next
-      # update can be judged in context.
-      #
-      #   - androidx.core 1.20 needs Android Gradle Plugin 9.1+, the project is on 8.11.2
-      #   - AGP 8.12+ needs a newer Gradle and a source-level migration
-      #   - ktor 3.x is a major jump for the transitive dependencies of the Matrix SDK
-      #   - vorbis-java-core 0.10 breaks the desktop audio decoder tests
-      #   - Trixnity 4.10+ needs a source-level migration of the SDK usage
-      #   - Kotlin 2.2+ / Compose 1.8+ need a matching KSP and Compose compiler
-      #   - KSP 2.1+ pulls the Kotlin 2.3 analysis API and breaks the Android lint
-      #   - koin 4.1+, navigation 2.9+ and lifecycle 2.9+ are compiled
-      #     with Kotlin 2.2+, which the Kotlin 2.1.20 compiler cannot read
-      #   - kotlinx-serialization-json 1.10+ is built with Kotlin 2.3 metadata,
-      #     which the Kotlin 2.1.20 compiler cannot read
-      #   - kotlinx-coroutines 1.10+ pulls the same kotlin-stdlib 2.3 metadata
-      #   - kotlinx-datetime 0.7+ moves Clock.System to the stdlib kotlin.time.Clock
-      #     and needs a source-level migration of the whole project
-      #   - coil 3.4+ needs the stdlib of Kotlin 2.3+ (3.5+ pulls 2.4), which
-      #     the Kotlin 2.1.20 compiler cannot read; the coil update waits for the
-      #     Kotlin upgrade
-      #   - coil-compose 3.2.0 pulls Compose foundation 1.8.0 and 3.3.0 pulls
-      #     1.8.2 while the project is pinned to Compose 1.7.3; the packaged
-      #     desktop app then fails with UnsatisfiedLinkError in skiko.
-      #     coil-compose 3.1.0 still targets Compose 1.7.3, and
-      #     coil-network-okhttp 3.3.0 already works on its own
-      #   - coil 3.6.0+ pulls Compose 1.12.0, which needs Android Gradle plugin
-      #     9.1+; 3.6.2+ additionally requires compileSdk 37
-      #   - the Compose BOM of 2025+ pulls the same Kotlin 2.2+ artefacts
-      #   - Gradle 9.4+ breaks the configuration cache of the Kotlin Gradle plugin
-      #     and Gradle 9.9 breaks AGP 8.11.2 metadata creation
-      - dependency-name: "androidx.core:core-ktx"
-        versions: ["1.20.0"]
-      - dependency-name: "androidx.core:core"
-        versions: ["1.20.0"]
+      # Current toolchain: Kotlin 2.3.21, Compose 1.13.0, AGP 9.1.1,
+      # Gradle 9.3.1 and compileSdk 37. Toolchain/SDK jumps are manual:
+      # they need a source-level migration and a full regression run.
       - dependency-name: "com.android.application"
-        versions: [">=8.12.0"]
+        versions: [">=9.2.0"]
       - dependency-name: "com.android.library"
-        versions: [">=8.12.0"]
-      - dependency-name: "io.ktor:*"
-        versions: [">=3.0.0"]
+        versions: [">=9.2.0"]
+      - dependency-name: "org.jetbrains.kotlin.android"
+        versions: [">=2.4.0"]
+      - dependency-name: "org.jetbrains.kotlin.multiplatform"
+        versions: [">=2.4.0"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+        versions: [">=2.4.0"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
+        versions: [">=2.4.0"]
+      - dependency-name: "org.jetbrains.compose"
+        versions: [">=1.14.0"]
+      # The exact Trixnity CI snapshot is pinned deliberately in shared/build.gradle.kts.
+      # Ignore every update, including newer CI snapshots, until a manual API review.
+      - dependency-name: "de.connect2x.trixnity:*"
+      # Coil 3.5+ requires a newer Kotlin stdlib than the current 2.3.21 toolchain.
+      - dependency-name: "io.coil-kt.coil3:*"
+        versions: [">=3.5.0"]
+      - dependency-name: "io.coil-kt.coil3:coil-compose"
+        versions: [">=3.5.0"]
+      # Navigation/lifecycle API changes are reviewed separately.
+      - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
+        versions: [">=2.10.0"]
+      - dependency-name: "androidx.navigation:navigation-compose"
+        versions: [">=2.10.0"]
+      - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose"
+        versions: [">=2.10.0"]
+      - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose"
+        versions: [">=2.10.0"]
+      - dependency-name: "io.insert-koin:*"
+        versions: [">=4.3.0"]
       - dependency-name: "org.gagravarr:vorbis-java-core"
         versions: ["0.10.0"]
-      - dependency-name: "net.folivo:trixnity-client"
-        versions: [">=4.10.0"]
-      - dependency-name: "net.folivo:trixnity-core"
-        versions: [">=4.10.0"]
-      - dependency-name: "net.folivo:trixnity-client-repository-realm"
-        versions: [">=4.10.0"]
-      - dependency-name: "org.jetbrains.kotlin.android"
-        versions: [">=2.2.0"]
-      - dependency-name: "org.jetbrains.kotlin.multiplatform"
-        versions: [">=2.2.0"]
-      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
-        versions: [">=2.2.0"]
-      - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
-        versions: [">=2.2.0"]
-      - dependency-name: "org.jetbrains.compose"
-        versions: [">=1.8.0"]
-      - dependency-name: "com.google.devtools.ksp"
-        versions: [">=2.1.0"]
-      - dependency-name: "org.jetbrains.kotlinx:kotlinx-datetime"
-        versions: [">=0.7.0"]
-      - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
-        versions: [">=1.10.0"]
-      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-*"
-        versions: [">=1.10.0"]
-      # androidx.navigation 2.10 needs Android Gradle Plugin 9.1+
-      - dependency-name: "androidx.navigation:navigation-compose"
-        versions: [">=2.9.0"]
-      - dependency-name: "io.insert-koin:*"
-        versions: [">=4.1.0"]
-      - dependency-name: "io.insert-koin:koin-compose-viewmodel"
-        versions: [">=4.0.4"]
-      - dependency-name: "io.coil-kt.coil3:*"
-        versions: [">=3.4.0"]
-      - dependency-name: "io.coil-kt.coil3:coil-compose"
-        versions: [">=3.2.0"]
-      - dependency-name: "androidx.compose:compose-bom"
-        versions: [">=2025.01.00"]
-      - dependency-name: "org.jetbrains.androidx.navigation:navigation-compose"
-        versions: [">=2.8.0-alpha11"]
-      - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose"
-        versions: [">=2.9.0"]
-      - dependency-name: "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose"
-        versions: [">=2.9.0"]
-      # The wrapper stays on 9.3.1 until Kotlin and AGP are upgraded together.
+      # AGP 9.2+ and this wrapper line are upgraded together manually.
       - dependency-name: "gradle-wrapper"
         versions: [">=9.4.0"]
 

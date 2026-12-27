@@ -389,8 +389,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             attempt(currentStrings.failedToExportDeviceSettings) {
                 val bytes = DeviceSettings.exportBackup()
-                com.matrix.messenger.platform.exportFile("matrixtalk-settings.json", bytes)
-                _uiState.update { it.copy(accountMessage = currentStrings.deviceSettingsExported) }
+                check(com.matrix.messenger.platform.exportFile("matrixtalk-settings.json", bytes)) {
+                    currentStrings.failedToExportDeviceSettings
+                }
+                _uiState.update { it.copy(accountMessage = currentStrings.exportReady) }
             }
         }
     }

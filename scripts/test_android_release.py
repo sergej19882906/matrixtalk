@@ -47,7 +47,7 @@ class AndroidReleaseTests(unittest.TestCase):
                            "KEYSTORE_ALIAS": "test-alias", "KEYSTORE_PASSWORD": "private-store-password",
                            "KEY_PASSWORD": "private-key-password"})
 
-    def tools(self, version="35.0.0", names=("aapt", "apksigner")):
+    def tools(self, version=android.BUILD_TOOLS_VERSION, names=("aapt", "apksigner")):
         directory = self.sdk / "build-tools" / version
         directory.mkdir(parents=True, exist_ok=True)
         for name in names:
@@ -66,12 +66,21 @@ class AndroidReleaseTests(unittest.TestCase):
         return (f"package: name='{package}' versionCode='{code}' versionName='{version}' platformBuildVersionName='15'\n"
                 "application: label='MatrixTalk'\n" + ("application-debuggable\n" if debug else ""))
 
-    def test_zero_credentials_prepare_is_explicit_debug_and_cleanup_noop(self):
+    def certificates(self, digest=None, signers=1):
+        digest = android.RELEASE_SIGNER_SHA256 if digest is None else digest
+        text = "Verifies\nNumber of signers: {}\n".format(signers)
+        for index in range(signers):
+            text += "Signer #{} certificate SHA-256 digest: {}\n".format(index + 1, digest)
+        return text
+
+    def test_zero_credentials_prepare_and_verify_are_refused(self):
         for name in android.SIGNING_FILES:
             Path(name).write_bytes(b"preexisting")
-        android.prepare()
+        with self.assertRaisesRegex(android.ReleaseError, "signing secrets are required"):
+            android.prepare()
+        with self.assertRaisesRegex(android.ReleaseError, "signing secrets are required"):
+            android.verify("1.39.0", "13900", "v1.39.0")
         android.cleanup()
-        self.assertIn("debug APK", self.stdout.getvalue())
         for name in android.SIGNING_FILES:
             self.assertEqual(Path(name).read_bytes(), b"preexisting")
         self.assertFalse(Path(android.STATE_DIRECTORY).exists())
@@ -221,76 +230,77 @@ class AndroidReleaseTests(unittest.TestCase):
         self.assertEqual(android.escape_property(" a:b=c\\d\n\r\t\f"), r"\ a\:b\=c\\d\n\r\t\f")
         self.assertEqual(android.escape_property("é😀"), r"\u00e9\ud83d\ude00")
 
-    def test_sdk_numeric_versions_fallback_and_missing_tool(self):
-        old = self.tools("9.0.0")
-        new = self.tools("35.0.0")
-        self.tools("99.0.0-rc1")
-        self.assertEqual(Path(android.sdk_tool("aapt")).parent, new)
-        shutil_names = list(new.iterdir())
-        for path in shutil_names:
+    def test_sdk_uses_only_the_pinned_build_tools(self):
+        old = self.tools("35.0.0")
+        pinned = self.tools(android.BUILD_TOOLS_VERSION)
+        self.tools("99.0.0")
+        self.assertEqual(Path(android.sdk_tool("aapt")).parent, pinned)
+        for path in pinned.iterdir():
             if path.stem == "apksigner":
                 path.unlink()
-        self.assertEqual(Path(android.sdk_tool("apksigner")).parent, old)
-        os.environ["ANDROID_HOME"] = os.environ.pop("ANDROID_SDK_ROOT")
-        self.assertEqual(Path(android.sdk_tool("aapt")).parent, new)
-        for directory in (old, new):
-            for path in directory.iterdir():
-                path.unlink()
-        with self.assertRaisesRegex(android.ReleaseError, "tool not found.*apksigner"):
+        # An apksigner from another version must not be selected silently.
+        with self.assertRaisesRegex(android.ReleaseError, "build-tools " + android.BUILD_TOOLS_VERSION):
             android.sdk_tool("apksigner")
+        self.assertTrue((old / ("apksigner.bat" if os.name == "nt" else "apksigner")).exists())
+        os.environ["ANDROID_HOME"] = os.environ.pop("ANDROID_SDK_ROOT")
+        self.assertEqual(Path(android.sdk_tool("aapt")).parent, pinned)
         with self.assertRaisesRegex(android.ReleaseError, "Unsupported"):
             android.sdk_tool("../evil")
 
-    def test_signed_and_debug_apk_verified_and_named_exactly(self):
-        for signed in (False, True):
-            with self.subTest(signed=signed):
-                if signed:
-                    self.credentials()
-                apk = self.apk(signed)
-                with mock.patch.object(android, "run", side_effect=[self.badging(debug=not signed), "Verified"]) as tools:
-                    android.verify("1.39.0", "13900", "v1.39.0")
-                self.assertEqual(tools.call_count, 2)
-                self.assertEqual(tools.call_args_list[0].args[1:], ("dump", "badging", str(apk)))
-                self.assertEqual(tools.call_args_list[1].args[1:], ("verify", "--verbose", str(apk)))
-                suffix = "" if signed else "-debug"
-                self.assertEqual(Path(f"release-assets/MatrixTalk-v1.39.0{suffix}.apk").read_bytes(), b"mock-apk")
+    def test_signed_apk_verified_and_named_exactly(self):
+        self.credentials()
+        apk = self.apk(signed=True)
+        with mock.patch.object(android, "run", side_effect=[self.badging(), self.certificates()]) as tools:
+            android.verify("1.39.0", "13900", "v1.39.0")
+        self.assertEqual(tools.call_count, 2)
+        self.assertEqual(tools.call_args_list[0].args[1:], ("dump", "badging", str(apk)))
+        self.assertEqual(tools.call_args_list[1].args[1:], ("verify", "--verbose", "--print-certs", str(apk)))
+        self.assertEqual(Path("release-assets/MatrixTalk-v1.39.0.apk").read_bytes(), b"mock-apk")
+
+    def test_unknown_signer_or_multiple_signers_are_refused(self):
+        self.credentials()
+        for certificates, message in ((self.certificates(digest="0" * 64), "unknown certificate"),
+                                       (self.certificates(signers=2), "exactly one signer")):
+            with self.subTest(message=message):
+                self.apk(signed=True)
+                with mock.patch.object(android, "run", side_effect=[self.badging(), certificates]):
+                    with self.assertRaisesRegex(android.ReleaseError, message):
+                        android.verify("1.39.0", "13900", "v1.39.0")
+        self.assertFalse(Path("release-assets").exists())
 
     def test_metadata_mismatches_block_signature_and_upload(self):
-        self.apk()
+        self.credentials()
+        self.apk(signed=True)
         for changes, field in (({"version": "1.38.0"}, "versionName"),
                                ({"version": "1.39.0-extra"}, "versionName"),
                                ({"code": "139000"}, "versionCode"),
                                ({"package": "com.matrix.messenger.other"}, "name")):
-            with self.subTest(changes=changes), mock.patch.object(android, "run", return_value=self.badging(debug=True, **changes)) as tool:
+            with self.subTest(changes=changes), mock.patch.object(android, "run", return_value=self.badging(**changes)) as tool:
                 with self.assertRaisesRegex(android.ReleaseError, "embedded " + field):
                     android.verify("1.39.0", "13900", "v1.39.0")
                 self.assertEqual(tool.call_count, 1)
         self.assertFalse(Path("release-assets").exists())
 
-    def test_debug_flag_must_match_exact_variant(self):
-        for signed in (False, True):
-            if signed:
-                self.credentials()
-            self.apk(signed)
-            for badging in (self.badging(debug=signed), self.badging(debug=False) + "application-debuggable-pretend\n"):
-                if signed and "application-debuggable-pretend" in badging:
-                    continue
-                with self.subTest(signed=signed), mock.patch.object(android, "run", return_value=badging) as tool:
-                    with self.assertRaisesRegex(android.ReleaseError, "Unexpected APK debug flag"):
-                        android.verify("1.39.0", "13900", "v1.39.0")
-                    self.assertEqual(tool.call_count, 1)
+    def test_debug_apk_is_never_publishable(self):
+        self.credentials()
+        self.apk(signed=True)
+        with mock.patch.object(android, "run", return_value=self.badging(debug=True)) as tool:
+            with self.assertRaisesRegex(android.ReleaseError, "must not be debuggable"):
+                android.verify("1.39.0", "13900", "v1.39.0")
+            self.assertEqual(tool.call_count, 1)
         self.assertFalse(Path("release-assets").exists())
 
     def test_apksigner_debug_checks_accept_unrelated_similar_marker(self):
         self.credentials()
         self.apk(signed=True)
         with mock.patch.object(android, "run", side_effect=[
-                self.badging(debug=False) + "application-debuggable-pretend\n", "Verified"]):
+                self.badging() + "application-debuggable-pretend\n", self.certificates()]):
             android.verify("1.39.0", "13900", "v1.39.0")
         self.assertTrue(Path("release-assets/MatrixTalk-v1.39.0.apk").exists())
 
     def test_aapt_native_failure_is_readable_and_suppresses_output(self):
-        self.apk()
+        self.credentials()
+        self.apk(signed=True)
         result = subprocess.CompletedProcess([], 1, "private-output", "private-password")
         with mock.patch.object(android.subprocess, "run", return_value=result):
             self.assertEqual(android.main(["verify", "1.39.0", "13900", "v1.39.0"]), 1)
@@ -300,7 +310,8 @@ class AndroidReleaseTests(unittest.TestCase):
         self.assertFalse(Path("release-assets").exists())
 
     def test_missing_apksigner_blocks_metadata_tools_and_upload(self):
-        self.apk()
+        self.credentials()
+        self.apk(signed=True)
         for path in (self.sdk / "build-tools").rglob("*"):
             if path.is_file() and path.stem == "apksigner":
                 path.unlink()
@@ -311,22 +322,24 @@ class AndroidReleaseTests(unittest.TestCase):
         self.assertFalse(Path("release-assets").exists())
 
     def test_artifact_copy_failure_removes_only_partial_output(self):
-        self.apk()
+        self.credentials()
+        self.apk(signed=True)
         assets = Path("release-assets")
         assets.mkdir()
         (assets / "keep-other-artifact").write_bytes(b"keep")
-        with mock.patch.object(android, "run", side_effect=[self.badging(debug=True), "Verified"]), \
+        with mock.patch.object(android, "run", side_effect=[self.badging(), self.certificates()]), \
                 mock.patch.object(android.shutil, "copyfileobj", side_effect=OSError("private-error")):
             self.assertEqual(android.main(["verify", "1.39.0", "13900", "v1.39.0"]), 1)
-        self.assertFalse((assets / "MatrixTalk-v1.39.0-debug.apk").exists())
+        self.assertFalse((assets / "MatrixTalk-v1.39.0.apk").exists())
         self.assertEqual((assets / "keep-other-artifact").read_bytes(), b"keep")
         self.assertNotIn("private-error", self.stderr.getvalue())
 
     def test_signature_failure_has_readable_error_no_secret_or_artifact(self):
-        self.apk()
+        self.credentials()
+        self.apk(signed=True)
         def native(args, **kwargs):
             if "badging" in args:
-                return subprocess.CompletedProcess(args, 0, self.badging(debug=True), "")
+                return subprocess.CompletedProcess(args, 0, self.badging(), "")
             return subprocess.CompletedProcess(args, 1, "private-key-password", "private-store-password")
         with mock.patch.object(android.subprocess, "run", side_effect=native):
             self.assertEqual(android.main(["verify", "1.39.0", "13900", "v1.39.0"]), 1)
@@ -345,14 +358,15 @@ class AndroidReleaseTests(unittest.TestCase):
             self.assertEqual(native.call_args.kwargs["timeout"], 120)
 
     def test_invalid_tags_codes_missing_apk_and_sdk_tools(self):
+        self.credentials()
         for version, code, tag in (("1.39.0", "13900", "v1.38.0"), ("1.039.0", "13900", "v1.039.0"),
                                    ("1.39.0", "0", "v1.39.0"), ("1.39.0", "01", "v1.39.0"),
                                    ("1.39.0", "2100000001", "v1.39.0")):
             with self.subTest(version=version, code=code), self.assertRaises(android.ReleaseError):
                 android.verify(version, code, tag)
-        with self.assertRaisesRegex(android.ReleaseError, "debug APK is missing"):
+        with self.assertRaisesRegex(android.ReleaseError, "release APK is missing"):
             android.verify("1.39.0", "13900", "v1.39.0")
-        self.apk()
+        self.apk(signed=True)
         for path in (self.sdk / "build-tools").rglob("*"):
             if path.is_file():
                 path.unlink()
@@ -360,17 +374,18 @@ class AndroidReleaseTests(unittest.TestCase):
             android.verify("1.39.0", "13900", "v1.39.0")
 
     def test_duplicate_metadata_and_existing_artifact_fail_closed(self):
-        self.apk()
-        for badging in ("", self.badging(debug=True) * 2,
-                        self.badging(debug=True).replace("package:", "package: versionName='wrong'")):
+        self.credentials()
+        self.apk(signed=True)
+        for badging in ("", self.badging() * 2,
+                        self.badging().replace("package:", "package: versionName='wrong'")):
             with self.subTest(badging=badging), mock.patch.object(android, "run", return_value=badging):
                 with self.assertRaises(android.ReleaseError):
                     android.verify("1.39.0", "13900", "v1.39.0")
         assets = Path("release-assets")
         assets.mkdir()
-        artifact = assets / "MatrixTalk-v1.39.0-debug.apk"
+        artifact = assets / "MatrixTalk-v1.39.0.apk"
         artifact.write_bytes(b"preexisting-artifact")
-        with mock.patch.object(android, "run", side_effect=[self.badging(debug=True), "Verified"]):
+        with mock.patch.object(android, "run", side_effect=[self.badging(), self.certificates()]):
             with self.assertRaisesRegex(android.ReleaseError, "overwrite.*artifact"):
                 android.verify("1.39.0", "13900", "v1.39.0")
         self.assertEqual(artifact.read_bytes(), b"preexisting-artifact")

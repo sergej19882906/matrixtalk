@@ -1,5 +1,6 @@
 """Publish a checked complete set, without replacing already published assets."""
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -70,10 +71,50 @@ def _asset_sizes(info):
     return sizes
 
 
-def _check_sizes(paths, sizes):
-    for path in paths:
-        if sizes.get(path.name) != path.stat().st_size:
-            raise ValueError(f"Missing or truncated uploaded package: {path.name}")
+def _asset_digests(info):
+    """The sha256 digests GitHub reports for the uploaded assets."""
+    if not isinstance(info, dict) or not isinstance(info.get("assets"), list):
+        raise ValueError("Invalid GitHub release assets response")
+    digests = {}
+    for item in info["assets"]:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+            raise ValueError("Invalid GitHub release asset")
+        digest = item.get("digest")
+        if digest is not None and (not isinstance(digest, str) or not digest.startswith("sha256:")):
+            raise ValueError("Invalid GitHub release asset digest")
+        digests[item["name"]] = digest
+    return digests
+
+
+def _local_digest(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return "sha256:" + digest.hexdigest()
+
+
+def _compare_remote(paths, sizes, digests, allow_missing):
+    """Names of the assets that are still missing; every present asset must match exactly."""
+    expected = {path.name: path for path in paths}
+    unexpected = sorted(set(sizes) - set(expected))
+    if unexpected:
+        raise ValueError("Unexpected assets in the release: " + ", ".join(unexpected))
+    missing = []
+    for name, path in expected.items():
+        if name not in sizes:
+            if allow_missing:
+                missing.append(path)
+                continue
+            raise ValueError(f"Missing uploaded package: {name}")
+        if sizes[name] != path.stat().st_size:
+            raise ValueError(f"Uploaded package has a different size: {name}")
+        remote = digests.get(name)
+        if remote is None:
+            raise ValueError(f"Uploaded package has no SHA-256 digest: {name}")
+        if remote != _local_digest(path):
+            raise ValueError(f"Uploaded package has a different digest: {name}")
+    return missing
 
 
 def _published_releases():
@@ -113,13 +154,12 @@ def _latest_flag(tag, releases=None):
     for version, published in (releases if releases is not None else _published_releases()):
         if version <= current:
             continue
-        if version[0] == current[0]:
-            # A newer version of the same line: the badge belongs to it.
-            return "--latest=false"
-        if published is None:
-            # A newer line without a date: it cannot be ruled out as an old
-            # release of another numbering, so the badge stays where it is.
-            return "--latest=false"
+        # v17.1.2 is the last release of the documented legacy numbering scheme and
+        # must not capture the badge from the current line. Every other newer
+        # semantic version (including a newer major) keeps the badge where it is.
+        if version == (17, 1, 2) and current[0] < 17 and published is not None:
+            continue
+        return "--latest=false"
     return "--latest"
 
 
@@ -144,13 +184,10 @@ def _release_is_latest(tag):
 
 
 def _ensure_latest_badge(tag):
-    """The badge of the latest release is checked and set through the API."""
+    """Set the badge through gh, which handles release IDs and make_latest typing."""
     if _release_is_latest(tag):
         return
-    release_id = _json(gh("release", "view", tag, "--json", "id"))["id"]
-    repository = gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").strip()
-    gh("api", "--method", "PATCH", "repos/{}/releases/{}".format(repository, release_id),
-       "-f", "make_latest=true")
+    gh("release", "edit", tag, "--latest")
     if not _release_is_latest(tag):
         raise ValueError("The release did not become the latest one")
 
@@ -158,6 +195,7 @@ def _ensure_latest_badge(tag):
 def publish(tag, directory, notes):
     root = Path(directory).resolve()
     files, manifest_path = _checked_files(tag, root, notes)
+    expected = [*files, manifest_path]
     # Absolute local paths cannot be mistaken for gh options if a directory or
     # notes filename supplied by the caller starts with '-'.
     notes = str(Path(notes).resolve())
@@ -174,24 +212,27 @@ def publish(tag, directory, notes):
         if any(item["tagName"] == tag for item in remote):
             raise ValueError("Release lookup failed for an existing release")
         gh("release", "create", tag, "--draft", "--verify-tag", "--title", f"MatrixTalk {tag}", "--notes-file", notes)
+        info = _json(gh("release", "view", tag, "--json", "isDraft,assets"))
     else:
         info = _json(existing.stdout)
-        if not isinstance(info, dict) or type(info.get("isDraft")) is not bool:
-            raise ValueError("Invalid GitHub release draft state")
-        sizes = _asset_sizes(info)
-        if not info["isDraft"]:
-            _check_sizes(files, sizes)
-            # A release that was published by hand (or by a failed run) may still
-            # miss the badge of the latest release: it is checked and set here.
-            if _latest_flag(tag) == "--latest":
-                _ensure_latest_badge(tag)
-            # A successful publish followed by a failed AppImage dispatch can be
-            # rerun safely. Never clobber assets of an already public release.
-            print(f"Release {tag} already published with all four packages; leaving assets unchanged")
-            return
-    gh("release", "upload", tag, *map(str, files), str(manifest_path), "--clobber")
+    if not isinstance(info, dict) or type(info.get("isDraft")) is not bool:
+        raise ValueError("Invalid GitHub release draft state")
+    if not info["isDraft"]:
+        # A public release must be complete: every package and the manifest are
+        # compared by size and digest before anything else is done.
+        _compare_remote(expected, _asset_sizes(info), _asset_digests(info), allow_missing=False)
+        # A release that was published by hand (or by a failed run) may still
+        # miss the badge of the latest release: it is checked and set here.
+        if _latest_flag(tag) == "--latest":
+            _ensure_latest_badge(tag)
+        print(f"Release {tag} already published with the complete asset set; leaving assets unchanged")
+        return
+    missing = _compare_remote(expected, _asset_sizes(info), _asset_digests(info), allow_missing=True)
+    if missing:
+        # A draft may still miss assets; they are uploaded without replacing anything.
+        gh("release", "upload", tag, *map(str, missing))
     info = _json(gh("release", "view", tag, "--json", "isDraft,assets"))
-    _check_sizes([*files, manifest_path], _asset_sizes(info))
+    _compare_remote(expected, _asset_sizes(info), _asset_digests(info), allow_missing=False)
     if info.get("isDraft") is not True:
         raise ValueError("Release is no longer a draft; refusing to change public metadata")
     latest = _latest_flag(tag)
@@ -200,7 +241,7 @@ def publish(tag, directory, notes):
         # The badge of the latest release is checked: the CLI does not always
         # move it, and a release that was published by hand may miss it.
         _ensure_latest_badge(tag)
-    print(f"Published {tag} with APK, MSI, DMG and DEB")
+    print(f"Published {tag} with APK, MSI, DMG, DEB and AppImage")
 
 
 if __name__ == "__main__":
