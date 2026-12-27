@@ -14,6 +14,7 @@ import com.matrix.messenger.i18n.Localization
 import com.matrix.messenger.i18n.currentStrings
 import com.matrix.messenger.i18n.withDetail
 import com.matrix.messenger.platform.MediaDeviceInfo
+import com.matrix.messenger.platform.logError
 import com.matrix.messenger.platform.listAudioInputDevices
 import com.matrix.messenger.platform.listVideoInputDevices
 import com.matrix.messenger.ui.chat.ChatDisplayManager
@@ -262,18 +263,21 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
-            // Media devices (desktop: real enumeration; Android: cameras only)
-            val audio = listAudioInputDevices()
-            val video = listVideoInputDevices()
-            val savedAudio = SessionStore.readAudioInputDevice()
-            val savedVideo = SessionStore.readVideoDevice()
-            _uiState.value = _uiState.value.copy(
-                audioInputDevices = audio,
-                videoDevices = video,
-                // keep the saved selection only if the device is still present
-                selectedAudioInput = savedAudio?.takeIf { saved -> audio.any { it.id == saved } },
-                selectedVideoDevice = savedVideo?.takeIf { saved -> video.any { it.id == saved } }
-            )
+            // Media devices (desktop: real enumeration; Android: cameras only).
+            // A missing/broken camera or camera permission must not crash the whole settings screen.
+            attempt(currentStrings.failedToLoadDevices) {
+                val audio = listAudioInputDevices()
+                val video = listVideoInputDevices()
+                val savedAudio = SessionStore.readAudioInputDevice()
+                val savedVideo = SessionStore.readVideoDevice()
+                _uiState.value = _uiState.value.copy(
+                    audioInputDevices = audio,
+                    videoDevices = video,
+                    // keep the saved selection only if the device is still present
+                    selectedAudioInput = savedAudio?.takeIf { saved -> audio.any { it.id == saved } },
+                    selectedVideoDevice = savedVideo?.takeIf { saved -> video.any { it.id == saved } }
+                )
+            }
         }
     }
 
@@ -685,7 +689,8 @@ class SettingsViewModel(
         true
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (t: Exception) {
+        logError("Settings", message, t)
         reportError(message)
         false
     }
