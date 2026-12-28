@@ -6,7 +6,7 @@
 ## 1. Цель и принципы
 
 Перенести MatrixTalk на iOS (iPhone, затем iPad), максимально переиспользуя
-`shared/src/commonMain`. Оценка: **8–12+ недель**; критический путь - звонки и push.
+`shared/commonMain`. Оценка: **8–12+ недель**; критический путь - звонки и push.
 
 Принципы:
 
@@ -30,14 +30,13 @@
   - `javax.crypto`: `call/e2ee/MediaKeys.kt`;
   - плюс точечные JVM-вызовы без импортов (`MessageDigest`, `File`, `System.*`,
     `String.format`).
-- Текущий тулчейн: Trixnity 5.13.1-SNAPSHOT.CI-20261218.135945
-  (client, repository-room, cryptodriver-vodozemac, csapi), Room 3.0.3, Ktor Darwin 3.5.2 (планируется для iosMain),
-  Compose 1.13.0, Koin 4.2.2, kotlinx-coroutines 1.11.0, Coil 3.4.0.
-  У `trixnity-client-cryptodriver-vodozemac` есть iOS-таргеты; перед портом надо заново
-  проверить native-бинарники vodozemac и iOS-варианты остальных зависимостей.
-- **Навигация:** используемая `navigation-compose:2.9.2` публикует iosArm64,
-  iosSimulatorArm64 и iosX64. Артефактного блокера больше нет; нужна проверка
-  навигации и UIKit-интеграции на реальном iOS sample build.
+- Зависимости с iOS-артефактами (проверено на Maven Central): Trixnity 4.9.2
+  (client, repository-realm, csapi), Realm Kotlin, Ktor Darwin 2.3.12,
+  Compose UI UIKit 1.7.1, Koin 4.0.0, kotlinx-coroutines 1.9.0, Coil 3.0.4.
+- **Блокер:** `navigation-compose:2.8.0-alpha10` не публикует `iosarm64` (404).
+  Проверено на Maven Central: iOS-артефакты навигации есть только начиная с
+  `2.10.0-alpha01` (последняя — `2.10.0`). Обновление навигации затрагивает все
+  платформы, поэтому это отдельный шаг с проверкой Android/Desktop.
 - Звонки: собственный LiveKit-движок над `org.webrtc` (Android) и
   `webrtc-java` (Desktop). На iOS нужен свой `RtcPlatform`/`WebRtcEngine` actual.
 - Push на Android: UnifiedPush/ntfy. На iOS UnifiedPush недоступен: нужен APNs.
@@ -84,8 +83,8 @@ iosApp/                 Xcode-проект: SwiftUI-оболочка + Compose U
     iOS - CommonCrypto (`CCCrypt`, `CCHmac`);
   - `MessageDigest`, `File`, `System.*`, `String.format` → `expect/actual` или
     kotlinx-datetime.
-- Проверить Room и vodozemac на iOS (file protection, путь `store/trixnity.db`, native-бинарники).
-- Проверить navigation-compose 2.9.2 на реальном iOS sample build (артефакты для iOS уже опубликованы).
+- Проверить Realm на iOS (file protection, путь хранилища).
+- Поднять навигацию до версии с iOS или выбрать замену.
 - **DoD:** `:shared:compileKotlinIosSimulatorArm64` зелёный; общие тесты
   (`commonTest`) проходят на iOS-симуляторе.
 
@@ -175,8 +174,9 @@ iosApp/                 Xcode-проект: SwiftUI-оболочка + Compose U
 2. **Push-инфраструктура**: нужен APNs-шлюз; ntfy на iOS не даёт мгновенной
    доставки. Нужен план для self-hosted пользователей.
 3. **VoIP push**: нарушение правил CallKit ведёт к прекращению приложения.
-4. **Compose iOS 1.13.0**: производительность шрифтов/анимаций; navigation 2.9.2 требует проверки на sample build, хотя iOS-артефакты уже есть.
-5. **Room/vodozemac/Trixnity на iOS**: защита файлов, память, краши нативного слоя.
+4. **Compose iOS 1.7.1**: зрелость версии, производительность шрифтов/анимаций;
+   навигация без iosarm64-артефакта.
+5. **Realm/Trixnity на iOS**: защита файлов, память, краши нативного слоя.
 6. **App Store**: background modes, privacy manifest, review звонков и push.
 7. **CI**: macOS-раннеры дорогие и медленные; подпись требует секретов.
 
