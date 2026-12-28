@@ -87,7 +87,7 @@ kotlin {
             implementation("androidx.sqlite:sqlite-bundled:2.7.1")
 
             // Ktor (required by Trixnity)
-            implementation("io.ktor:ktor-client-core:3.5.2")
+            implementation("io.ktor:ktor-client-core:3.6.3")
             implementation("io.ktor:ktor-client-okhttp:3.5.2")
             // @Resource endpoint annotations for custom Matrix endpoints (user reports)
             implementation("io.ktor:ktor-resources:3.5.2")
