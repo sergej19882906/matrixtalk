@@ -72,7 +72,7 @@ kotlin {
             implementation("io.insert-koin:koin-compose-viewmodel-navigation:4.2.2")
 
             // The local Matrix API of the bot: the program of the bot talks to the client.
-            implementation("io.ktor:ktor-server-core:3.5.2")
+            implementation("io.ktor:ktor-server-core:3.6.3")
             implementation("io.ktor:ktor-server-cio:3.5.2")
 
             // Trixnity Matrix SDK
