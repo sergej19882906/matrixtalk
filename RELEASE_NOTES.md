@@ -1,5 +1,34 @@
 # Matrix Talk — История версий
 
+## 2.0.2
+**Дата:** 2026-12-28 — исправление вылета настроек Android и дублей в меню аккаунта.
+
+### 🛠️ Исправлено
+- **Android: открытие настроек больше не падает** — вместо удалённого в Android Material3 1.5.0
+  перегруза `Modifier.menuAnchor()` используется `menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)`.
+  Прежний вызов компилировался из-за несовпадения версий Compose Multiplatform/Material3 и приводил
+  к `NoSuchMethodError` в `MediaDeviceSelector` при первом же показе экрана настроек.
+  Проверено на эмуляторе Android API 36.1: экран настроек открывается и отображает профиль, тему и остальные секции.
+- **Меню аккаунта без дублей** — удалены повторные пункты «Боты» и «Настройки»; теперь каждый из них
+  отображается один раз в нижней группе меню перед «Выйти».
+
+### 📦 Зависимости
+- В релиз включены обновления из `main` после 2.0.1: Ktor 3.6.3 и lognity 2.4.0.
+
+### Проверки
+- 346 desktop-тестов discovered: 343 passed, 3 skipped (LiveKit integration), 0 failures.
+- 328 Android unit-тестов: 328 passed, 0 failures.
+- Android-сборка (debug APK), desktop-компиляция, `ktlintCheck` в advisory mode,
+  133 Python-теста в `scripts/`, 16 Docker configuration tests и валидация workflows.
+- Ручная Android/E2EE-приёмка с Element **продолжается** и не считается завершённой.
+- MSI и DMG в 2.0.2 неподписанные, как в 2.0.0 и 2.0.1.
+
+### Сборка
+- `versionCode`: 95, `versionName`: 2.0.2, Desktop `packageVersion`: 2.0.2
+- Цепочка версий: **2.0.0 / 93 → 2.0.1 / 94 → 2.0.2 / 95**.
+
+---
+
 ## 2.0.1
 **Дата:** 2026-12-27 — аудит миграции, исправления RTC/CI и актуализация документации.
 

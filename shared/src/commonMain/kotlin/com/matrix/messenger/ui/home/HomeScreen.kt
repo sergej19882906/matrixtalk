@@ -270,22 +270,6 @@ fun HomeScreen(
                                     profileDialogVisible = true
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text(strings.botsTitle) },
-                                leadingIcon = { Icon(Icons.Default.SmartToy, contentDescription = null) },
-                                onClick = {
-                                    avatarMenuExpanded = false
-                                    onBots()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.settings) },
-                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                onClick = {
-                                    avatarMenuExpanded = false
-                                    onSettings()
-                                }
-                            )
                             // --- other accounts: tap to switch, Element X account switcher style ---
                             if (otherAccounts.isNotEmpty()) {
                                 HorizontalDivider()

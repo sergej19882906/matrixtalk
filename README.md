@@ -286,28 +286,28 @@ GitHub Actions:
 - Windows MSI (Authenticode): `WIN_PFX_BASE64`, `WIN_PFX_PASSWORD`. Без обоих секретов пакет неподписанный; частичный набор — ошибка. Неподписанная публикация требует явного `MATRIX_ALLOW_UNSIGNED_DESKTOP=1` в окружении сборки.
 - macOS DMG (codesign + нотаризация): `MAC_CERTIFICATE_BASE64`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_SPECIFIC_PASSWORD`. Без сертификатов пакет неподписанный; если настройка начата, требуется полный набор. Секреты в журналы не выводятся.
 
-Сейчас настроены только Android signing secrets: **MSI и DMG 2.0.1 публикуются неподписанными**, как в 2.0.0. Это ограничение также указано в release notes и summary релизного workflow.
+Сейчас настроены только Android signing secrets: **MSI и DMG 2.0.2 публикуются неподписанными**, как в 2.0.0 и 2.0.1. Это ограничение также указано в release notes и summary релизного workflow.
 
 ### Выпуск версии
 
 Единый источник версии — корневой `gradle.properties`:
 
 ```properties
-releaseVersion=2.0.1
-androidVersionCode=94
+releaseVersion=2.0.2
+androidVersionCode=95
 ```
 
 Android `versionName`, Desktop `packageVersion` и встроенная версия для «О приложении» берутся из `releaseVersion`; `versionCode` должен увеличиваться при каждом Android-релизе. Не редактируйте номера в нескольких Gradle-файлах.
 
-Добавьте точный заголовок `## 2.0.1` в `RELEASE_NOTES.md`, обновите README и проверьте изменения перед коммитом/публикацией:
+Добавьте точный заголовок `## 2.0.2` в `RELEASE_NOTES.md`, обновите README и проверьте изменения перед коммитом/публикацией:
 
 ```bash
 python3 -I -m unittest discover -s scripts -p 'test_*.py'
-./gradlew verifyReleaseMetadata -PreleaseTag=v2.0.1
+./gradlew verifyReleaseMetadata -PreleaseTag=v2.0.2
 # После проверки и коммита:
 git push origin main
-git tag -a v2.0.1 -m "MatrixTalk 2.0.1"
-git push origin v2.0.1
+git tag -a v2.0.2 -m "MatrixTalk 2.0.2"
+git push origin v2.0.2
 ```
 
 В исходных тегах v1.40.0–v1.42.0 ошибочно остались метаданные **1.39.0 / versionCode 59**, а публикация ожидала отключённый `macos-13`. Исправления опубликованы как **v1.42.1 / 63**; старые теги не перемещаются. Для восстановления старой версии ручной Release принимает `tag` и `source_ref`: исходники — отдельный потомок исходного тега с исправленной сборкой и номером этой версии. Точный SHA записывается в release notes. Gradle-дистрибутив берётся только из зафиксированной в `gradle/wrapper/gradle-wrapper.properties` ссылки с SHA-256; зеркальные подмены URL удалены. Публикация проверяет размер и SHA-256 каждого ассета и требует полный набор, поэтому незавершённый релиз остаётся черновиком. Фактическую публикацию и содержимое пакетов проверяйте в GitHub Releases, а не только по имени тега.
