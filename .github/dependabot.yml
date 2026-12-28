@@ -16,6 +16,12 @@ updates:
           - "org.jetbrains.kotlin.plugin.compose"
           - "org.jetbrains.kotlin.plugin.serialization"
           - "org.jetbrains.compose"
+      ktor:
+        patterns:
+          - "io.ktor:*"
+      lognity:
+        patterns:
+          - "de.connect2x.lognity:*"
       trixnity:
         patterns:
           - "io.github.robinmc*"

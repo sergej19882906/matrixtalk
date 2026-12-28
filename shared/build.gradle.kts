@@ -73,7 +73,7 @@ kotlin {
 
             // The local Matrix API of the bot: the program of the bot talks to the client.
             implementation("io.ktor:ktor-server-core:3.6.3")
-            implementation("io.ktor:ktor-server-cio:3.5.2")
+            implementation("io.ktor:ktor-server-cio:3.6.3")
 
             // Trixnity Matrix SDK
             val trixnityVersion = "5.13.1-SNAPSHOT.CI-20261218.135945"
@@ -88,9 +88,9 @@ kotlin {
 
             // Ktor (required by Trixnity)
             implementation("io.ktor:ktor-client-core:3.6.3")
-            implementation("io.ktor:ktor-client-okhttp:3.5.2")
+            implementation("io.ktor:ktor-client-okhttp:3.6.3")
             // @Resource endpoint annotations for custom Matrix endpoints (user reports)
-            implementation("io.ktor:ktor-resources:3.5.2")
+            implementation("io.ktor:ktor-resources:3.6.3")
 
             // Coil 3 (KMP image loading)
             implementation("io.coil-kt.coil3:coil-compose:3.4.0")
@@ -101,7 +101,7 @@ kotlin {
 
             // Logging (Trixnity 5 logs through lognity)
             implementation("de.connect2x.lognity:lognity-api:2.4.0")
-            implementation("de.connect2x.lognity:lognity-core:2.2.0")
+            implementation("de.connect2x.lognity:lognity-core:2.4.0")
         }
 
         androidMain.dependencies {
