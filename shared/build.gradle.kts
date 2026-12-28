@@ -143,7 +143,7 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
             // The mock engine answers the HTTP requests of the local API without
             // a server: the answers of the homeserver can be tested as they are.
-            implementation("io.ktor:ktor-client-mock:3.5.2")
+            implementation("io.ktor:ktor-client-mock:3.6.3")
         }
     }
 }
