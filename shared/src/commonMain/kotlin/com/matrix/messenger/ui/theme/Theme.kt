@@ -1,13 +1,17 @@
 package com.matrix.messenger.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -132,12 +136,50 @@ fun MatrixMessengerTheme(
     val bubbleColors = if (palette == ThemePalette.TELEGRAM || palette == ThemePalette.TELEGRAM_AMOLED) {
         telegramBubbleColors(dark)
     } else null
+    val animatedScheme = animateSchemeColors(colorScheme)
     CompositionLocalProvider(LocalBubbleColors provides bubbleColors) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = animatedScheme,
             typography = appTypography().scaled(fontScale),
             shapes = ElementShapes,
             content = content
         )
     }
+}
+
+/**
+ * Smooth 250ms cross-fade of the key scheme colors when the theme mode or
+ * palette changes (Telegram switches its dark mode with a soft fade).
+ */
+@Composable
+private fun animateSchemeColors(scheme: ColorScheme): ColorScheme {
+    val spec = tween<Color>(250)
+    fun c(color: Color): Color {
+        val state by animateColorAsState(color, spec)
+        return state
+    }
+    return scheme.copy(
+        primary = c(scheme.primary),
+        onPrimary = c(scheme.onPrimary),
+        primaryContainer = c(scheme.primaryContainer),
+        onPrimaryContainer = c(scheme.onPrimaryContainer),
+        secondary = c(scheme.secondary),
+        secondaryContainer = c(scheme.secondaryContainer),
+        tertiary = c(scheme.tertiary),
+        background = c(scheme.background),
+        onBackground = c(scheme.onBackground),
+        surface = c(scheme.surface),
+        onSurface = c(scheme.onSurface),
+        surfaceVariant = c(scheme.surfaceVariant),
+        onSurfaceVariant = c(scheme.onSurfaceVariant),
+        surfaceContainerLowest = c(scheme.surfaceContainerLowest),
+        surfaceContainerLow = c(scheme.surfaceContainerLow),
+        surfaceContainer = c(scheme.surfaceContainer),
+        surfaceContainerHigh = c(scheme.surfaceContainerHigh),
+        surfaceContainerHighest = c(scheme.surfaceContainerHighest),
+        outline = c(scheme.outline),
+        outlineVariant = c(scheme.outlineVariant),
+        error = c(scheme.error),
+        errorContainer = c(scheme.errorContainer)
+    )
 }
