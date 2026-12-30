@@ -55,7 +55,9 @@ enum class ThemePalette(val displayName: String) {
     fun colors(dark: Boolean): PaletteColors = when (this) {
         DEFAULT -> throw UnsupportedOperationException("DEFAULT keeps the base scheme")
         TELEGRAM -> if (dark) telegramDark else telegramLight
-        TELEGRAM_AMOLED -> telegramAmoled
+        // AMOLED is a dark-only variant: in light mode it falls back to
+        // Telegram Day, exactly like Telegram's own AMOLED setting.
+        TELEGRAM_AMOLED -> if (dark) telegramAmoled else telegramLight
         NORD -> if (dark) nordDark else nordLight
         DRACULA -> if (dark) draculaDark else draculaLight
         CATPPUCCIN -> if (dark) catppuccinMocha else catppuccinLatte
