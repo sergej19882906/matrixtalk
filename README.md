@@ -10,6 +10,10 @@
 
 ## Возможности
 
+### 🎨 Оформление и темы
+- ✅ **Дизайн в стиле Telegram (2.1.0)**: палитры «Telegram» и «Telegram AMOLED» (Night-поверхности и чистый чёрный для OLED), баблы с хвостиками и цветными галочками, плавная смена темы за 250ms, свайпы по строкам чатов (прочитано / архив), иконка-монограмма «MT», генерируемая CI из SVG-мастеров
+- ✅ Классическая тема Element X и палитры Nord / Dracula / Catppuccin / Gruvbox / Solarized / Monokai Pro / Everforest; светлая / тёмная / системная
+
 ### 💬 Мессенджер
 - ✅ Вход по логину/паролю, по Matrix access token и через **SSO/OIDC** (браузер + deep link `matrixtalk://sso/callback`), server discovery (.well-known)
 - ✅ **Регистрация в приложении** с UIA-этапами (dummy, terms, email, регистрационный токен; recaptcha — через веб-fallback) и **сброс пароля** по email
