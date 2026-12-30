@@ -12,7 +12,7 @@
   </defs>
   <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#tg)"/>
   <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#shine)"/>
-  <text x="256" y="261" text-anchor="middle"
+  <text x="256" y="337" text-anchor="middle"
         font-family="Inter" font-size="224" font-weight="800" letter-spacing="-12"
         fill="#FFFFFF">MT</text>
 </svg>
