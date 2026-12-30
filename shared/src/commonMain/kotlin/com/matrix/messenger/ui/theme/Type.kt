@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Modern Inter typography: tight tracking, clear hierarchy, comfortable line heights. */
+/** Telegram-inspired Inter typography: compact titles, 14.5sp message text, tight tracking. */
 @Composable
 fun appTypography(): Typography {
     val font = interFontFamily()
@@ -22,9 +22,9 @@ fun appTypography(): Typography {
         headlineMedium = TextStyle(
             fontFamily = font,
             fontWeight = FontWeight.Bold,
-            fontSize = 28.sp,
-            lineHeight = 36.sp,
-            letterSpacing = (-0.4).sp
+            fontSize = 21.sp,
+            lineHeight = 26.sp,
+            letterSpacing = (-0.3).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = font,
@@ -43,44 +43,44 @@ fun appTypography(): Typography {
         titleMedium = TextStyle(
             fontFamily = font,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
             letterSpacing = 0.sp
         ),
         titleSmall = TextStyle(
             fontFamily = font,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            letterSpacing = 0.1.sp
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.sp
         ),
         bodyLarge = TextStyle(
             fontFamily = font,
             fontWeight = FontWeight.Normal,
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
-            letterSpacing = 0.1.sp
+            fontSize = 14.5.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = font,
             fontWeight = FontWeight.Normal,
-            fontSize = 15.sp,
-            lineHeight = 21.sp,
-            letterSpacing = 0.1.sp
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            letterSpacing = 0.sp
         ),
         bodySmall = TextStyle(
             fontFamily = font,
             fontWeight = FontWeight.Normal,
             fontSize = 13.sp,
             lineHeight = 18.sp,
-            letterSpacing = 0.1.sp
+            letterSpacing = 0.sp
         ),
         labelLarge = TextStyle(
             fontFamily = font,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
+            fontSize = 15.5.sp,
             lineHeight = 20.sp,
-            letterSpacing = 0.1.sp
+            letterSpacing = 0.sp
         ),
         labelMedium = TextStyle(
             fontFamily = font,
@@ -92,9 +92,9 @@ fun appTypography(): Typography {
         labelSmall = TextStyle(
             fontFamily = font,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            letterSpacing = 0.2.sp
+            fontSize = 11.5.sp,
+            lineHeight = 14.sp,
+            letterSpacing = 0.sp
         )
     )
 }

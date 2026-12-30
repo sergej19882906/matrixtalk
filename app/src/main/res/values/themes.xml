@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MatrixMessenger" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.MatrixMessenger" parent="android:Theme.Material.NoActionBar">
+        <!-- Pre-12 splash: brand white window background while Compose boots. -->
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
 </resources>

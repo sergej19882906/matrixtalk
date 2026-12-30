@@ -26,6 +26,8 @@ data class PaletteColors(
  */
 enum class ThemePalette(val displayName: String) {
     DEFAULT("Element"),
+    TELEGRAM("Telegram"),
+    TELEGRAM_AMOLED("Telegram AMOLED"),
     NORD("Nord"),
     DRACULA("Dracula"),
     CATPPUCCIN("Catppuccin"),
@@ -38,6 +40,8 @@ enum class ThemePalette(val displayName: String) {
     val preview: List<Color>
         get() = when (this) {
             DEFAULT -> listOf(Color(0xFF0FA57F), Color(0xFF0FA57F).copy(alpha = 0.6f), Color(0xFF8A4A62))
+            TELEGRAM -> listOf(TelegramBlue, TelegramAccentDark, TelegramOnline)
+            TELEGRAM_AMOLED -> listOf(TelegramBlueDeep, Color(0xFF000000), TelegramOnline)
             NORD -> listOf(nordDark.primary, nordDark.secondary, nordDark.tertiary)
             DRACULA -> listOf(draculaDark.primary, draculaDark.secondary, draculaDark.tertiary)
             CATPPUCCIN -> listOf(catppuccinMocha.primary, catppuccinMocha.secondary, catppuccinMocha.tertiary)
@@ -50,6 +54,8 @@ enum class ThemePalette(val displayName: String) {
     /** Variant colors for the requested darkness. */
     fun colors(dark: Boolean): PaletteColors = when (this) {
         DEFAULT -> throw UnsupportedOperationException("DEFAULT keeps the base scheme")
+        TELEGRAM -> if (dark) telegramDark else telegramLight
+        TELEGRAM_AMOLED -> telegramAmoled
         NORD -> if (dark) nordDark else nordLight
         DRACULA -> if (dark) draculaDark else draculaLight
         CATPPUCCIN -> if (dark) catppuccinMocha else catppuccinLatte
@@ -189,4 +195,51 @@ private val everforestLight = PaletteColors(
     surfaceLow = Color(0xFFF4F0D9), surface = Color(0xFFF4F0D9), surfaceHigh = Color(0xFFE5E1CB),
     surfaceVariant = Color(0xFFE5E1CB), onSurfaceVariant = Color(0xFF6B7B84),
     outline = Color(0xFFA8A48E),
+)
+
+// Telegram Desktop-inspired palettes.
+private val telegramDark = PaletteColors(
+    primary = TelegramBlueDeep,
+    onPrimary = Color.White,
+    secondary = TelegramAccentDark,
+    tertiary = TelegramOnline,
+    background = TelegramDarkBackground,
+    onBackground = TelegramDarkOnSurface,
+    surfaceLow = TelegramDarkSurfaceLow,
+    surface = TelegramDarkSurface,
+    surfaceHigh = TelegramDarkSurfaceHigh,
+    surfaceVariant = TelegramDarkPanel,
+    onSurfaceVariant = TelegramDarkOnSurfaceVariant,
+    outline = TelegramDarkOutline,
+)
+
+private val telegramLight = PaletteColors(
+    primary = TelegramBlueDeep,
+    onPrimary = Color.White,
+    secondary = TelegramAccent,
+    tertiary = TelegramOnline,
+    background = TelegramLightBackground,
+    onBackground = TelegramLightOnSurface,
+    surfaceLow = TelegramLightSurfaceLow,
+    surface = TelegramLightSurface,
+    surfaceHigh = TelegramLightSurfaceHigh,
+    surfaceVariant = TelegramLightPanel,
+    onSurfaceVariant = TelegramLightOnSurfaceVariant,
+    outline = TelegramLightOutline,
+)
+
+// Telegram AMOLED: pure-black surfaces for OLED screens, same bubbles as Night.
+private val telegramAmoled = PaletteColors(
+    primary = TelegramBlueDeep,
+    onPrimary = Color.White,
+    secondary = TelegramAccentDark,
+    tertiary = TelegramOnline,
+    background = Color(0xFF000000),
+    onBackground = TelegramDarkOnSurface,
+    surfaceLow = Color(0xFF0B1116),
+    surface = Color(0xFF121A23),
+    surfaceHigh = Color(0xFF1A2430),
+    surfaceVariant = Color(0xFF0E1621),
+    onSurfaceVariant = TelegramDarkOnSurfaceVariant,
+    outline = TelegramDarkOutline,
 )

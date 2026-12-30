@@ -63,3 +63,47 @@ val AvatarColors = listOf(
     Color(0xFF5C56F5), // indigo
     Color(0xFF74D12C)  // yellow
 )
+
+
+/*
+ * Telegram-inspired palette.
+ * Brand blue 0xFF2AABEE is Telegram's brand blue; the list accent
+ * 0xFF3390EC follows Telegram Desktop / Telegram Web (Day).
+ */
+
+// Brand
+val TelegramBlue = Color(0xFF2AABEE)
+val TelegramBlueDeep = Color(0xFF229ED9)
+val TelegramAccent = Color(0xFF3390EC)      // light theme interactive accent
+val TelegramAccentDark = Color(0xFF5288C1)  // dark theme interactive accent
+
+// Dark theme (Telegram Desktop "Night"): deep blue-slate surfaces.
+val TelegramDarkBackground = Color(0xFF17212B)
+val TelegramDarkPanel = Color(0xFF0E1621)
+val TelegramDarkSurfaceLow = Color(0xFF18222C)
+val TelegramDarkSurface = Color(0xFF1C2733)
+val TelegramDarkSurfaceHigh = Color(0xFF202B36)
+val TelegramDarkOnSurface = Color(0xFFF5F5F5)
+val TelegramDarkOnSurfaceVariant = Color(0xFF7F91A4)
+val TelegramDarkOutline = Color(0xFF101921)
+val TelegramDarkBubbleIn = Color(0xFF182533)
+val TelegramDarkBubbleOut = Color(0xFF2B5278)
+val TelegramDarkError = Color(0xFFFF595E)
+
+// Light theme (Telegram Day): airy whites with a cool blue tint.
+val TelegramLightBackground = Color(0xFFFFFFFF)
+val TelegramLightPanel = Color(0xFFF4F4F5)
+val TelegramLightSurfaceLow = Color(0xFFFAFAFB)
+val TelegramLightSurface = Color(0xFFF4F4F5)
+val TelegramLightSurfaceHigh = Color(0xFFE9EBEC)
+val TelegramLightOnSurface = Color(0xFF000000)
+val TelegramLightOnSurfaceVariant = Color(0xFF707579)
+val TelegramLightOutline = Color(0xFFE9EBEC)
+val TelegramLightBubbleIn = Color(0xFFFFFFFF)
+val TelegramLightBubbleOut = Color(0xFFEEFFDE)
+val TelegramLightError = Color(0xFFE53935)
+
+// Semantic
+val TelegramOnline = Color(0xFF4DCE5D)
+val TelegramChecksLight = Color(0xFF4FAE58)  // checkmarks on outgoing light bubbles
+val TelegramChecksDark = Color(0xFF8AC1F5)

@@ -7,6 +7,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -79,13 +80,13 @@ private val LightColorScheme = lightColorScheme(
     scrim = Color(0xFF000000)
 )
 
-// Modern rounded scale: tight controls, soft cards and capsules.
+// Telegram-style rounded scale: pill inputs, 14dp message bubbles, soft cards.
 private val ElementShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(14.dp),   // message bubbles
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
@@ -126,10 +127,17 @@ fun MatrixMessengerTheme(
         )
     }
     val fontScale = com.matrix.messenger.ui.chat.ChatDisplayManager.fontSize.collectAsState().value.scale
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = appTypography().scaled(fontScale),
-        shapes = ElementShapes,
-        content = content
-    )
+    // Telegram palettes swap in dedicated message-bubble tokens; other palettes
+    // keep the base Element-style bubbles from the Material color scheme.
+    val bubbleColors = if (palette == ThemePalette.TELEGRAM || palette == ThemePalette.TELEGRAM_AMOLED) {
+        telegramBubbleColors(dark)
+    } else null
+    CompositionLocalProvider(LocalBubbleColors provides bubbleColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = appTypography().scaled(fontScale),
+            shapes = ElementShapes,
+            content = content
+        )
+    }
 }
