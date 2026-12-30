@@ -1,0 +1,71 @@
+name: iOS
+
+# Manual-only until ios-port phase 1 adds the iOS targets to :shared.
+# After phase 1 add:
+#   on:
+#     push:
+#       branches: [main, ios-port]
+#     pull_request:
+#       branches: [main, ios-port]
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  ios-simulator:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - run: chmod +x gradlew
+
+      - name: Detect iOS targets
+        id: targets
+        run: |
+          if grep -q "iosSimulatorArm64" shared/build.gradle.kts; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "iOS targets are not configured yet (ios-port phase 1); nothing to build."
+          fi
+
+      - name: Compile shared iOS targets
+        if: steps.targets.outputs.enabled == 'true'
+        run: ./gradlew :shared:compileKotlinIosSimulatorArm64 :shared:compileKotlinIosArm64
+
+      - name: Unit tests (shared, iOS simulator)
+        if: steps.targets.outputs.enabled == 'true'
+        # Task name verified against the target name chosen in phase 1.
+        run: ./gradlew :shared:iosSimulatorTestIosSimulatorArm64
+
+  # Unlocked in phase 6 together with the release signing secrets:
+  #
+  # testflight:
+  #   if: startsWith(github.ref, 'refs/tags/ios-v')
+  #   runs-on: macos-15
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #     - uses: actions/setup-java@v6
+  #       with: { java-version: '21', distribution: 'temurin', cache: gradle }
+  #     - run: chmod +x gradlew
+  #     - name: Decode signing material
+  #       run: |
+  #         base64 -d <<< "$IOS_CERTIFICATE_BASE64" > cert.p12
+  #         base64 -d <<< "$IOS_PROVISIONING_PROFILE_BASE64" > profile.mobileprovision
+  #     - name: Build and upload to TestFlight
+  #       run: fastlane pilot upload --ipa build/MatrixTalk.ipa
+  # Secrets (see docs/IOS-PORT-PLAN.md, section 9):
+  # IOS_CERTIFICATE_BASE64, IOS_CERTIFICATE_PASSWORD,
+  # IOS_PROVISIONING_PROFILE_BASE64, APPSTORE_API_KEY_ID,
+  # APPSTORE_API_ISSUER_ID, APPSTORE_API_PRIVATE_KEY

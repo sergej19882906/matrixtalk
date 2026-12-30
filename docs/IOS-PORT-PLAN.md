@@ -220,5 +220,33 @@ macOS-раннеры в проекте уже используются (`release
 - TestFlight требует Apple Developer Program, App ID и entitlements
   (Push Notifications, Background Modes, VoIP).
 
+### 9.1. Разработка без Mac (полностью на GitHub)
+
+Разрабатывать iOS-порт можно без macOS-машины, весь цикл - через GitHub:
+
+- **Компиляция и тесты.** `.github/workflows/ios.yml` (в этом же коммите)
+  собирает `:shared:compileKotlinIosSimulatorArm64`, `:shared:compileKotlinIosArm64`
+  и гоняет общие тесты на симуляторе раннера `macos-15`. Пока iOS-таргетов нет,
+  workflow запускается вручную (`workflow_dispatch`) и корректно завершается
+  сообщением «targets not configured»; после фазы 1 добавляется триггер на
+  push/PR в `ios-port`.
+- **Артефакты.** Сборки скачиваются из артефактов workflow. Установка на
+  устройство - через TestFlight (после настройки подписи, раздел 9) или
+  AltStore/Sideloadly для dev-сборок.
+- **Подпись и TestFlight.** Настраивается один раз: сертификат и provisioning
+  в секреты, fastlane/match (или xcodebuild + App Store Connect API key) в
+  workflow по тегу `ios-vX.Y.Z`. Секрета «нужен Mac для подписи» не существует -
+  подпись это просто файлы в Secrets.
+
+Цена отказа от Mac:
+
+- отладка на устройстве - по CI-логам и TestFlight-фидбеку, без LLDB/Instruments
+  под рукой (PushKit, CallKit, камера проверяются только на железе);
+- медленный цикл: сборка iOS-раннером 10-20 минут вместо минут локальной
+  инкрементальной сборки; экономить помогает Gradle-кэш и узкие задачи
+  (compile вместо assemble);
+- минут macOS для приватного репо в 10 раз дороже; публичный репозиторий
+  бесплатен.
+
 CI не входит в критический путь: сначала `iosApp`-проект (фаза 0), затем
 симуляторная сборка, затем подпись.
