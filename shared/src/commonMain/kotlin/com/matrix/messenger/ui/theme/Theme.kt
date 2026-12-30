@@ -154,32 +154,50 @@ fun MatrixMessengerTheme(
 @Composable
 private fun animateSchemeColors(scheme: ColorScheme): ColorScheme {
     val spec = tween<Color>(250)
-    fun c(color: Color): Color {
-        val state by animateColorAsState(color, spec)
-        return state
-    }
+    val primary by animateColorAsState(scheme.primary, spec)
+    val onPrimary by animateColorAsState(scheme.onPrimary, spec)
+    val primaryContainer by animateColorAsState(scheme.primaryContainer, spec)
+    val onPrimaryContainer by animateColorAsState(scheme.onPrimaryContainer, spec)
+    val secondary by animateColorAsState(scheme.secondary, spec)
+    val secondaryContainer by animateColorAsState(scheme.secondaryContainer, spec)
+    val tertiary by animateColorAsState(scheme.tertiary, spec)
+    val background by animateColorAsState(scheme.background, spec)
+    val onBackground by animateColorAsState(scheme.onBackground, spec)
+    val surface by animateColorAsState(scheme.surface, spec)
+    val onSurface by animateColorAsState(scheme.onSurface, spec)
+    val surfaceVariant by animateColorAsState(scheme.surfaceVariant, spec)
+    val onSurfaceVariant by animateColorAsState(scheme.onSurfaceVariant, spec)
+    val surfaceContainerLowest by animateColorAsState(scheme.surfaceContainerLowest, spec)
+    val surfaceContainerLow by animateColorAsState(scheme.surfaceContainerLow, spec)
+    val surfaceContainer by animateColorAsState(scheme.surfaceContainer, spec)
+    val surfaceContainerHigh by animateColorAsState(scheme.surfaceContainerHigh, spec)
+    val surfaceContainerHighest by animateColorAsState(scheme.surfaceContainerHighest, spec)
+    val outline by animateColorAsState(scheme.outline, spec)
+    val outlineVariant by animateColorAsState(scheme.outlineVariant, spec)
+    val error by animateColorAsState(scheme.error, spec)
+    val errorContainer by animateColorAsState(scheme.errorContainer, spec)
     return scheme.copy(
-        primary = c(scheme.primary),
-        onPrimary = c(scheme.onPrimary),
-        primaryContainer = c(scheme.primaryContainer),
-        onPrimaryContainer = c(scheme.onPrimaryContainer),
-        secondary = c(scheme.secondary),
-        secondaryContainer = c(scheme.secondaryContainer),
-        tertiary = c(scheme.tertiary),
-        background = c(scheme.background),
-        onBackground = c(scheme.onBackground),
-        surface = c(scheme.surface),
-        onSurface = c(scheme.onSurface),
-        surfaceVariant = c(scheme.surfaceVariant),
-        onSurfaceVariant = c(scheme.onSurfaceVariant),
-        surfaceContainerLowest = c(scheme.surfaceContainerLowest),
-        surfaceContainerLow = c(scheme.surfaceContainerLow),
-        surfaceContainer = c(scheme.surfaceContainer),
-        surfaceContainerHigh = c(scheme.surfaceContainerHigh),
-        surfaceContainerHighest = c(scheme.surfaceContainerHighest),
-        outline = c(scheme.outline),
-        outlineVariant = c(scheme.outlineVariant),
-        error = c(scheme.error),
-        errorContainer = c(scheme.errorContainer)
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        secondaryContainer = secondaryContainer,
+        tertiary = tertiary,
+        background = background,
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceContainerLowest = surfaceContainerLowest,
+        surfaceContainerLow = surfaceContainerLow,
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = surfaceContainerHigh,
+        surfaceContainerHighest = surfaceContainerHighest,
+        outline = outline,
+        outlineVariant = outlineVariant,
+        error = error,
+        errorContainer = errorContainer
     )
 }
