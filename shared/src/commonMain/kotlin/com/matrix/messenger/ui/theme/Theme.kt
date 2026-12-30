@@ -136,8 +136,28 @@ fun MatrixMessengerTheme(
     val bubbleColors = if (palette == ThemePalette.TELEGRAM || palette == ThemePalette.TELEGRAM_AMOLED) {
         telegramBubbleColors(dark)
     } else null
+    // The bubbles join the same 250ms cross-fade as the scheme colors.
+    val bubbleSpec = tween<Color>(250)
+    val bubbleOut by animateColorAsState(bubbleColors?.outgoing ?: Color.Transparent, bubbleSpec)
+    val bubbleOnOut by animateColorAsState(bubbleColors?.onOutgoing ?: Color.Transparent, bubbleSpec)
+    val bubbleOutMeta by animateColorAsState(bubbleColors?.outgoingMeta ?: Color.Transparent, bubbleSpec)
+    val bubbleIn by animateColorAsState(bubbleColors?.incoming ?: Color.Transparent, bubbleSpec)
+    val bubbleOnIn by animateColorAsState(bubbleColors?.onIncoming ?: Color.Transparent, bubbleSpec)
+    val bubbleInMeta by animateColorAsState(bubbleColors?.incomingMeta ?: Color.Transparent, bubbleSpec)
+    val bubbleQuoteMine by animateColorAsState(bubbleColors?.replyQuoteMine ?: Color.Transparent, bubbleSpec)
+    val bubbleQuoteOther by animateColorAsState(bubbleColors?.replyQuoteOther ?: Color.Transparent, bubbleSpec)
+    val animatedBubbles = if (bubbleColors != null) BubbleColors(
+        outgoing = bubbleOut,
+        onOutgoing = bubbleOnOut,
+        outgoingMeta = bubbleOutMeta,
+        incoming = bubbleIn,
+        onIncoming = bubbleOnIn,
+        incomingMeta = bubbleInMeta,
+        replyQuoteMine = bubbleQuoteMine,
+        replyQuoteOther = bubbleQuoteOther
+    ) else null
     val animatedScheme = animateSchemeColors(colorScheme)
-    CompositionLocalProvider(LocalBubbleColors provides bubbleColors) {
+    CompositionLocalProvider(LocalBubbleColors provides animatedBubbles) {
         MaterialTheme(
             colorScheme = animatedScheme,
             typography = appTypography().scaled(fontScale),

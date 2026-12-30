@@ -1611,6 +1611,10 @@ internal fun MessageItem(
                             modifier = Modifier.clickable(enabled = itemClickEnabled) { itemClick() },
                             horizontalAlignment = if (message.isMine) Alignment.End else Alignment.Start
                         ) {
+                            // Telegram palettes give borderless media the same corner
+                            // radius and meta colors as their text bubbles.
+                            val tgBubbles = LocalBubbleColors.current
+                            val mediaCorner = if (tgBubbles != null) 14.dp else 16.dp
                             when {
                                 message.messageType == MessageType.LOCATION &&
                                     (message.location != null || message.liveBeacon != null) -> {
@@ -1630,11 +1634,11 @@ internal fun MessageItem(
                                     val mediaModifier = when (message.messageType) {
                                         MessageType.STICKER -> Modifier
                                             .widthIn(max = 160.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(mediaCorner))
                                             .clickable(enabled = onOpenImage != null) { onOpenImage?.invoke() }
                                         else -> Modifier
                                             .widthIn(max = 280.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(mediaCorner))
                                             .clickable(enabled = onOpenImage != null) { onOpenImage?.invoke() }
                                     }
                                     AsyncImage(
@@ -1645,6 +1649,10 @@ internal fun MessageItem(
                                     )
                                 }
                             }
+                            val mediaMetaColor = when {
+                                message.isMine -> tgBubbles?.outgoingMeta ?: MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> tgBubbles?.incomingMeta ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                             Row(
                                 modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1654,13 +1662,13 @@ internal fun MessageItem(
                                     Text(
                                         text = strings.editedShort,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = mediaMetaColor
                                     )
                                 }
                                 Text(
                                     text = TimeFormat.timeOnly(message.timestamp),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = mediaMetaColor
                                 )
                             }
                         }

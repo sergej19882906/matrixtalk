@@ -426,7 +426,12 @@ class SettingsViewModel(
 
     fun setThemePalette(palette: ThemePalette) {
         viewModelScope.launch {
-            attempt(currentStrings.failedToSavePalette) { ThemeManager.set(palette) }
+            attempt(currentStrings.failedToSavePalette) {
+                ThemeManager.set(palette)
+                // AMOLED is a dark-only variant: picking it switches the mode to
+                // dark, exactly like Telegram's own AMOLED setting.
+                if (palette == ThemePalette.TELEGRAM_AMOLED) ThemeManager.set(ThemeMode.DARK)
+            }
         }
     }
 
