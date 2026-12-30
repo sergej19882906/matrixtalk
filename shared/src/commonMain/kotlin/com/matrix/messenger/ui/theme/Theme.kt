@@ -79,13 +79,13 @@ private val LightColorScheme = lightColorScheme(
     scrim = Color(0xFF000000)
 )
 
-// Modern rounded scale: tight controls, soft cards and capsules.
+// Telegram-style rounded scale: pill inputs, 14dp message bubbles, soft cards.
 private val ElementShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(14.dp),   // message bubbles
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
