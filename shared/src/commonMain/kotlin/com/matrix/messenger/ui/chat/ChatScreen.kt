@@ -149,6 +149,7 @@ import com.matrix.messenger.platform.rememberVideoRecorder
 import com.matrix.messenger.platform.rememberFilePicker
 import com.matrix.messenger.ui.components.DateSeparator
 import com.matrix.messenger.ui.theme.ElementAmber
+import com.matrix.messenger.ui.theme.LocalBubbleColors
 import com.matrix.messenger.ui.components.MatrixAvatar
 import com.matrix.messenger.ui.components.TimeFormat
 import com.matrix.messenger.ui.components.ImageViewer
@@ -1667,32 +1668,37 @@ internal fun MessageItem(
                         // Element X bubble: outgoing = primary with onPrimary content,
                         // incoming = surfaceContainerHigh. The 4.dp "tail" corner sits at
                         // the bottom on each side and stays flattened where messages group.
+                        // Telegram palettes provide dedicated bubble tokens via
+                        // LocalBubbleColors; other palettes keep the Element style.
+                        val tgBubbles = LocalBubbleColors.current
                         val bubbleColor = when {
                             !bubbles -> Color.Transparent
-                            message.isMine -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            message.isMine -> tgBubbles?.outgoing ?: MaterialTheme.colorScheme.primary
+                            else -> tgBubbles?.incoming ?: MaterialTheme.colorScheme.surfaceContainerHigh
                         }
                         val bubbleContentColor = when {
                             !bubbles -> MaterialTheme.colorScheme.onSurface
-                            message.isMine -> MaterialTheme.colorScheme.onPrimary
-                            else -> MaterialTheme.colorScheme.onSurface
+                            message.isMine -> tgBubbles?.onOutgoing ?: MaterialTheme.colorScheme.onPrimary
+                            else -> tgBubbles?.onIncoming ?: MaterialTheme.colorScheme.onSurface
                         }
                         val bubbleSecondaryColor = when {
                             !bubbles -> MaterialTheme.colorScheme.onSurfaceVariant
-                            message.isMine -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            message.isMine -> tgBubbles?.outgoingMeta ?: MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
+                            else -> tgBubbles?.incomingMeta ?: MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         val bubbleAccentColor = when {
                             !bubbles -> MaterialTheme.colorScheme.primary
-                            message.isMine -> MaterialTheme.colorScheme.onPrimary
+                            message.isMine -> tgBubbles?.onOutgoing ?: MaterialTheme.colorScheme.onPrimary
                             else -> MaterialTheme.colorScheme.primary
                         }
+                        val bubbleCornerBig = if (tgBubbles != null) 14.dp else 20.dp
+                        val bubbleCornerTail = if (tgBubbles != null) 4.dp else 6.dp
                         Surface(
                             shape = RoundedCornerShape(
-                                topStart = if (!message.isMine && groupedWithPrevious) 6.dp else 20.dp,
-                                topEnd = if (message.isMine && groupedWithPrevious) 6.dp else 20.dp,
-                                bottomStart = if (groupedWithNext) 6.dp else 20.dp,
-                                bottomEnd = if (groupedWithNext) 6.dp else 20.dp
+                                topStart = if (!message.isMine && groupedWithPrevious) bubbleCornerTail else bubbleCornerBig,
+                                topEnd = if (message.isMine && groupedWithPrevious) bubbleCornerTail else bubbleCornerBig,
+                                bottomStart = if (groupedWithNext) bubbleCornerTail else bubbleCornerBig,
+                                bottomEnd = if (groupedWithNext) bubbleCornerTail else bubbleCornerBig
                             ),
                             color = bubbleColor,
                             contentColor = bubbleContentColor,
@@ -1704,9 +1710,9 @@ internal fun MessageItem(
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (message.isMine) {
-                                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.15f)
+                                            tgBubbles?.replyQuoteMine ?: MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.15f)
                                         } else {
-                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                                            tgBubbles?.replyQuoteOther ?: MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
                                         },
                                         contentColor = bubbleContentColor,
                                         modifier = Modifier.padding(bottom = 6.dp)
