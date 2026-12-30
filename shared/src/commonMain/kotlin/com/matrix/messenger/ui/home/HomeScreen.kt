@@ -69,6 +69,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1127,15 +1130,61 @@ private fun RoomItem(
     var menuExpanded by remember { mutableStateOf(false) }
     val hasUnread = room.unreadCount > 0
     val highlighted = hasUnread || room.isMarkedUnread
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest
-        else Color.Transparent
+    // Telegram-style row swipes: right toggles the read mark,
+    // left archives (or restores) the room. The row always snaps back.
+    val swipeState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onMarkUnread(!highlighted)
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onToggleArchive()
+                    false
+                }
+                else -> false
+            }
+        }
+    )
+    SwipeToDismissBox(
+        state = swipeState,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (highlighted) Icons.Default.MarkChatRead else Icons.Default.MarkChatUnread,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Icon(
+                        imageVector = if (isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
     ) {
-        Row(
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+            color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest
+            else Color.Transparent
+        ) {
+            Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = if (compact) 58.dp else 76.dp)
@@ -1351,6 +1400,7 @@ private fun RoomItem(
                     }
                 }
             }
+        }
         }
     }
 }
