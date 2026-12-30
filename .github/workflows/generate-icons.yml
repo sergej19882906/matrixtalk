@@ -1,0 +1,44 @@
+name: Generate app icons
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'branding/icons/*.svg'
+      - 'scripts/generate_icons.py'
+      - '.github/workflows/generate-icons.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Inter font and SVG renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-inter libcairo2
+          pip install cairosvg pillow
+
+      - name: Render icons from SVG masters
+        run: python scripts/generate_icons.py
+
+      - name: Commit regenerated icons
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A icons app/src/main/res branding
+          if git diff --cached --quiet; then
+            echo "No icon changes to commit"
+          else
+            git commit -m "chore(icons): regenerate platform icons from SVG masters"
+            git push
+          fi

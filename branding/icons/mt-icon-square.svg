@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="tg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2AABEE"/>
+      <stop offset="100%" stop-color="#229ED9"/>
+    </linearGradient>
+  </defs>
+  <!-- Full-bleed square for the Android adaptive-icon background layer.
+       The launcher applies its own circle/squircle mask on top. -->
+  <rect x="0" y="0" width="512" height="512" fill="url(#tg)"/>
+</svg>
